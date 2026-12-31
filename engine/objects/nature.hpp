@@ -85,13 +85,13 @@ private:
 
     const GroundTextures& ground;
     std::vector<Tree> placed;
-    std::vector<int> rootNodes;  // of each tree
+    std::vector<int> rootNodes;  // of each tree, packed as in packNodes()
     std::vector<Model> models;
     std::vector<GLint> firstLights;
     Sunlight flatLight;
     Sunlight hyperbolicLight;
-    GLuint textures[2] = {};  // triangles, nodes
-    GLuint buffers[2] = {};   // triangles, nodes
+    GLuint textures[3] = {};  // triangles, nodes, edges
+    GLuint buffers[3] = {};
     GLuint vertexArray = 0;
 };
 

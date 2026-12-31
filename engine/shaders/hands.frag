@@ -88,6 +88,15 @@ float sleeveDistance(vec3 p, out vec2 place)
     along /= size;
     float way = dot(p - wrist.xyz, along) / size;
     vec3 fromAxis = p - wrist.xyz - way * size * along;
+
+    // Far from the sleeve, a simple bound will do: folds are less than 5 mm deep.
+    float widest = mix(0.034, 0.055, clamp((way - sleeveStart) / (1.0 - sleeveStart), 0.0, 1.0)) + 0.0045;
+    float apart = max(length(fromAxis) - widest, (sleeveStart - way) * size);
+    if (apart > 0.004)
+    {
+        place = vec2(0.0);
+        return 0.7 * apart;
+    }
     vec3 side = normalize(cross(along, handBack));
     float angle = atan(dot(fromAxis, side), dot(fromAxis, cross(side, along)));
     place = vec2(way * size, angle);

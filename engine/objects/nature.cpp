@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <stdexcept>
 #include <string>
 
@@ -23,7 +24,6 @@ static const int firstTextureUnit = 1;
 static const float shadowReach = 32.0f;  // units; the longest shadows end inside this
 
 static_assert(sizeof(TreeVertex) == 8 * sizeof(float));
-static_assert(sizeof(TreeNode) == 8 * sizeof(float));
 
 static void uploadSand(GLuint texture, const SandTexture& sand)
 {
@@ -41,19 +41,79 @@ static void uploadSand(GLuint texture, const SandTexture& sand)
     }
 }
 
-static void uploadNumbers(GLuint buffer, GLuint texture, const void* data, std::size_t bytes)
+// The two children of a node, made small, because reading them is most of the work of
+// following a ray. Shaders read this as four entries of four numbers.
+struct NodePair
 {
-    // A buffer texture lets shaders read a plain list of numbers. Each entry is a vec4.
+    std::uint16_t lowA[3];
+    std::uint16_t highA[3];
+    std::uint16_t lowB[3];
+    std::uint16_t highB[3];
+    std::uint16_t inA[2];  // what is in it: the lower and upper half of one number
+    std::uint16_t inB[2];
+};
+static_assert(sizeof(NodePair) == 32);
+
+// What is in a node as one number: 4 * first triangle + number of triangles, or 4 * the
+// pair of its children. A node holds at most three triangles, see tree_model.cpp.
+static std::uint32_t contentsOf(const TreeNode& node, std::size_t firstTriangle, std::size_t firstPair)
+{
+    const std::size_t first = static_cast<std::size_t>(node.first);
+    const std::size_t count = static_cast<std::size_t>(node.count);
+    return static_cast<std::uint32_t>(count > 0 ? 4 * (firstTriangle + first) + count
+                                                : 4 * (firstPair + (first - 1) / 2));
+}
+
+// Positions become whole numbers from 0 to 65535 across the tree. Boxes are rounded
+// outwards, so that they never lose a leaf.
+static void packNodes(const TreeModel& model, std::size_t firstTriangle, std::vector<NodePair>& pairs)
+{
+    const std::size_t firstPair = pairs.size();
+    const glm::vec3 origin = model.nodes.front().low;
+    const glm::vec3 scale = 65535.0f / (model.nodes.front().high - origin);
+    const auto packBox = [&](const TreeNode& node, std::uint16_t* low, std::uint16_t* high)
+    {
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            const float from = std::floor((node.low[axis] - origin[axis]) * scale[axis]) - 1.0f;
+            const float to = std::ceil((node.high[axis] - origin[axis]) * scale[axis]) + 1.0f;
+            low[axis] = static_cast<std::uint16_t>(std::clamp(from, 0.0f, 65535.0f));
+            high[axis] = static_cast<std::uint16_t>(std::clamp(to, 0.0f, 65535.0f));
+        }
+    };
+
+    // The first node is the whole tree. After it, the children always come in pairs.
+    for (std::size_t i = 1; i + 1 < model.nodes.size(); i += 2)
+    {
+        NodePair pair;
+        packBox(model.nodes[i], pair.lowA, pair.highA);
+        packBox(model.nodes[i + 1], pair.lowB, pair.highB);
+        const std::uint32_t inA = contentsOf(model.nodes[i], firstTriangle, firstPair);
+        const std::uint32_t inB = contentsOf(model.nodes[i + 1], firstTriangle, firstPair);
+        pair.inA[0] = static_cast<std::uint16_t>(inA & 0xFFFFu);
+        pair.inA[1] = static_cast<std::uint16_t>(inA >> 16);
+        pair.inB[0] = static_cast<std::uint16_t>(inB & 0xFFFFu);
+        pair.inB[1] = static_cast<std::uint16_t>(inB >> 16);
+        pairs.push_back(pair);
+    }
+}
+
+// Each entry of the list has four numbers, stored in the given format.
+static void uploadNumbers(GLuint buffer, GLuint texture, GLenum format, const void* data,
+                          std::size_t bytes)
+{
+    // A buffer texture lets shaders read a plain list of numbers.
+    const std::size_t entrySize = format == GL_RGBA16UI ? 8 : 16;
     GLint limit = 0;
     glGetIntegerv(GL_MAX_TEXTURE_BUFFER_SIZE, &limit);
-    if (bytes / (4 * sizeof(float)) > static_cast<std::size_t>(limit))
+    if (bytes / entrySize > static_cast<std::size_t>(limit))
     {
         throw std::runtime_error("the trees are too detailed for this graphics card");
     }
     glBindBuffer(GL_TEXTURE_BUFFER, buffer);
     glBufferData(GL_TEXTURE_BUFFER, static_cast<GLsizeiptr>(bytes), data, GL_STATIC_DRAW);
     glBindTexture(GL_TEXTURE_BUFFER, texture);
-    glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, buffer);
+    glTexBuffer(GL_TEXTURE_BUFFER, format, buffer);
 }
 
 GroundTextures::GroundTextures(const SandTexture& ripples, const SandTexture& grains,
@@ -89,32 +149,39 @@ Nature::Nature(const std::vector<Tree>& trees, const std::vector<TreeModel>& tre
 
     // Join all models into one list, shifting their indices to match.
     std::vector<TreeVertex> vertices;
-    std::vector<TreeNode> nodes;
-    std::vector<int> firstNode;
+    std::vector<NodePair> nodes;
+    std::vector<int> roots;
     for (const TreeModel& model : treeModels)
     {
-        firstNode.push_back(static_cast<int>(nodes.size()));
+        roots.push_back(static_cast<int>(contentsOf(model.nodes.front(), vertices.size() / 3, nodes.size())));
+        packNodes(model, vertices.size() / 3, nodes);
         models.push_back({static_cast<GLint>(vertices.size()),
                           static_cast<GLsizei>(model.vertices.size()), model.crownCenter,
                           model.crownRadius, model.nodes.front().low, model.nodes.front().high});
-        for (TreeNode node : model.nodes)
-        {
-            node.first += static_cast<float>(node.count > 0.0f ? vertices.size() / 3
-                                                               : static_cast<std::size_t>(firstNode.back()));
-            nodes.push_back(node);
-        }
         vertices.insert(vertices.end(), model.vertices.begin(), model.vertices.end());
     }
     for (const Tree& tree : placed)
     {
-        rootNodes.push_back(firstNode.at(static_cast<std::size_t>(tree.model)));
+        rootNodes.push_back(roots.at(static_cast<std::size_t>(tree.model)));
     }
 
     glActiveTexture(GL_TEXTURE0);
-    glGenTextures(2, textures);
-    glGenBuffers(2, buffers);
-    uploadNumbers(buffers[0], textures[0], vertices.data(), vertices.size() * sizeof(TreeVertex));
-    uploadNumbers(buffers[1], textures[1], nodes.data(), nodes.size() * sizeof(TreeNode));
+    // What rays need of each triangle: a corner, and the way from there to the other two.
+    std::vector<glm::vec4> edges;
+    edges.reserve(vertices.size());
+    for (std::size_t i = 0; i < vertices.size(); i += 3)
+    {
+        const glm::vec3& corner = vertices[i].position;
+        edges.emplace_back(corner, 0.0f);
+        edges.emplace_back(vertices[i + 1].position - corner, 0.0f);
+        edges.emplace_back(vertices[i + 2].position - corner, 0.0f);
+    }
+
+    glGenTextures(3, textures);
+    glGenBuffers(3, buffers);
+    uploadNumbers(buffers[0], textures[0], GL_RGBA32F, vertices.data(), vertices.size() * sizeof(TreeVertex));
+    uploadNumbers(buffers[1], textures[1], GL_RGBA16UI, nodes.data(), nodes.size() * sizeof(NodePair));
+    uploadNumbers(buffers[2], textures[2], GL_RGBA32F, edges.data(), edges.size() * sizeof(glm::vec4));
 
     // The same triangles, for drawing them the ordinary way.
     glGenVertexArrays(1, &vertexArray);
@@ -297,8 +364,8 @@ void Nature::makeShadow(Geometry geometry)
 Nature::~Nature()
 {
     glDeleteVertexArrays(1, &vertexArray);
-    glDeleteTextures(2, textures);
-    glDeleteBuffers(2, buffers);
+    glDeleteTextures(3, textures);
+    glDeleteBuffers(3, buffers);
     for (const Sunlight* light : {&flatLight, &hyperbolicLight})
     {
         glDeleteTextures(1, &light->shadow);
@@ -318,7 +385,7 @@ void Nature::use(GLuint program, Geometry geometry) const
     } used[] = {
         {"sandRipples", GL_TEXTURE_2D, ground.textures[0]},      {"sandGrains", GL_TEXTURE_2D, ground.textures[1]},
         {"groundMap", GL_TEXTURE_2D, ground.textures[2]},        {"treeTriangles", GL_TEXTURE_BUFFER, textures[0]},
-        {"treeNodes", GL_TEXTURE_BUFFER, textures[1]},    {"sandShadow", GL_TEXTURE_2D, light.shadow},
+        {"treeNodes", GL_TEXTURE_BUFFER, textures[1]},  {"treeEdges", GL_TEXTURE_BUFFER, textures[2]},    {"sandShadow", GL_TEXTURE_2D, light.shadow},
         {"treeLight", GL_TEXTURE_BUFFER, light.treeLight},
     };
     glUseProgram(program);

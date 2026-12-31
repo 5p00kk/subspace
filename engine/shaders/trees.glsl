@@ -6,7 +6,8 @@
 #define MAX_TREES 16   // must match nature.cpp
 
 uniform samplerBuffer treeTriangles;  // 6 entries per triangle: (position, v), (normal, u)
-uniform samplerBuffer treeNodes;      // 2 entries per node: (low, first), (high, count)
+uniform samplerBuffer treeEdges;      // 3 entries per triangle: a corner, and the way to the other two
+uniform usamplerBuffer treeNodes;     // 4 entries per pair of nodes, see NodePair in nature.cpp
 
 uniform int treeCount;
 uniform vec4 treePlace[MAX_TREES];      // foot of the trunk, and size
@@ -15,7 +16,7 @@ uniform vec3 treeLeafColor[MAX_TREES];
 uniform vec2 treeTurn[MAX_TREES];       // cosine and sine of the angle it is turned by
 uniform vec3 treeLow[MAX_TREES];        // box around it, in its own frame
 uniform vec3 treeHigh[MAX_TREES];
-uniform int treeRoot[MAX_TREES];
+uniform int treeRoot[MAX_TREES];        // packed like the nodes
 
 // Sunlight on every corner of every tree, made by tree_light.frag. Corner i of
 // treeTriangles is entry treeFirstLight + i.
@@ -69,47 +70,52 @@ struct TreeHit
 // "from + nearest * move". With "anyHit" it stops at the first one it happens on.
 bool searchTree(int tree, vec3 from, vec3 move, bool anyHit, inout float nearest, inout TreeHit hit)
 {
-    vec3 inverseMove = invert(move);
-    int waiting[32];
-    int count = 0;
-    int node = treeRoot[tree];
-    bool found = false;
-
-    if (enterBox(treeLow[tree], treeHigh[tree], from, inverseMove, nearest) > 1e29)
+    if (enterBox(treeLow[tree], treeHigh[tree], from, invert(move), nearest) > 1e29)
     {
         return false;
     }
 
-    int first = int(texelFetch(treeNodes, 2 * node).w);
-    int triangles = int(texelFetch(treeNodes, 2 * node + 1).w);
+    // Boxes are stored as whole numbers from 0 to 65535 across the tree. Measuring the
+    // ray in those as well is cheaper than converting every box.
+    vec3 scale = 65535.0 / (treeHigh[tree] - treeLow[tree]);
+    vec3 start = (from - treeLow[tree]) * scale;
+    vec3 inverseMove = invert(move * scale);
+
+    int waiting[32];
+    int count = 0;
+    int node = treeRoot[tree];
+    bool found = false;
     for (int guard = 0; guard < 600; ++guard)
     {
-        if (triangles == 0)
+        if ((node & 3) == 0)
         {
             // Look into the closer of the two boxes first and remember the other.
-            vec4 lowA = texelFetch(treeNodes, 2 * first);
-            vec4 highA = texelFetch(treeNodes, 2 * first + 1);
-            vec4 lowB = texelFetch(treeNodes, 2 * first + 2);
-            vec4 highB = texelFetch(treeNodes, 2 * first + 3);
-            float a = enterBox(lowA.xyz, highA.xyz, from, inverseMove, nearest);
-            float b = enterBox(lowB.xyz, highB.xyz, from, inverseMove, nearest);
+            uvec4 one = texelFetch(treeNodes, node);
+            uvec4 two = texelFetch(treeNodes, node + 1);
+            uvec4 three = texelFetch(treeNodes, node + 2);
+            uvec4 inside = texelFetch(treeNodes, node + 3);
+            float a = enterBox(vec3(one.xyz), vec3(one.w, two.xy), start, inverseMove, nearest);
+            float b = enterBox(vec3(two.zw, three.x), vec3(three.yzw), start, inverseMove, nearest);
             if (min(a, b) < 1e29)
             {
+                int nodeA = int(inside.x | (inside.y << 16));
+                int nodeB = int(inside.z | (inside.w << 16));
                 if (max(a, b) < 1e29 && count < 32)
                 {
-                    waiting[count++] = a <= b ? first + 1 : first;
+                    waiting[count++] = a <= b ? nodeB : nodeA;
                 }
-                first = int(a <= b ? lowA.w : lowB.w);
-                triangles = int(a <= b ? highA.w : highB.w);
+                node = a <= b ? nodeA : nodeB;
                 continue;
             }
         }
-        for (int i = first; i < first + triangles; ++i)
+        int first = node >> 2;
+        int end = first + (node & 3);
+        for (int i = first; i < end; ++i)
         {
             // Moeller-Trumbore: solve for the hit point in terms of the corners.
-            vec3 corner = texelFetch(treeTriangles, 6 * i).xyz;
-            vec3 edge1 = texelFetch(treeTriangles, 6 * i + 2).xyz - corner;
-            vec3 edge2 = texelFetch(treeTriangles, 6 * i + 4).xyz - corner;
+            vec3 corner = texelFetch(treeEdges, 3 * i).xyz;
+            vec3 edge1 = texelFetch(treeEdges, 3 * i + 1).xyz;
+            vec3 edge2 = texelFetch(treeEdges, 3 * i + 2).xyz;
             vec3 p = cross(move, edge2);
             float scale = 1.0 / dot(edge1, p);
             vec3 offset = from - corner;
@@ -133,8 +139,6 @@ bool searchTree(int tree, vec3 from, vec3 move, bool anyHit, inout float nearest
             break;
         }
         node = waiting[--count];
-        first = int(texelFetch(treeNodes, 2 * node).w);
-        triangles = int(texelFetch(treeNodes, 2 * node + 1).w);
     }
     return found;
 }
@@ -146,6 +150,15 @@ int nearTrees(vec3 from, vec3 to)
     vec3 move = to - from;
     for (int tree = 0; tree < treeCount; ++tree)
     {
+        // Most trees are ruled out by a circle around them, seen from above.
+        vec2 apart = treePlace[tree].xz - from.xz;
+        float part = clamp(dot(apart, move.xz) / max(dot(move.xz, move.xz), 1e-9), 0.0, 1.0);
+        vec2 passing = apart - part * move.xz;
+        vec2 widest = max(abs(treeLow[tree].xz), abs(treeHigh[tree].xz)) + 0.15;
+        if (dot(passing, passing) > dot(widest, widest) * treePlace[tree].w * treePlace[tree].w)
+        {
+            continue;
+        }
         vec3 start = toTree(tree, from);
         vec3 inverseMove = invert(turnToTree(tree, move) / treePlace[tree].w);
         // A little margin, because the real ray bends away from this straight line.

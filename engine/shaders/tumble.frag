@@ -49,23 +49,31 @@ vec4 conjugate(vec4 q)
     return vec4(-q.xyz, q.w);
 }
 
-void rayChange(vec4 q, vec3 w, out vec4 dq, out vec3 dw)
+// How the angular velocity changes (Euler's equation).
+vec3 spinChange(vec3 w)
 {
-    dq = 0.5 * vec4(q.w * w + cross(q.xyz, w), -dot(q.xyz, w));
-    dw = cross(moments * w, w) / moments;
+    return cross(moments * w, w) / moments;
 }
 
-// One fourth-order Runge-Kutta step.
+// One fourth-order step. The angular velocity does not depend on the orientation, so it
+// goes first. The orientation then follows in a single turn: the average angular velocity,
+// corrected for the axis moving meanwhile (a Magnus expansion).
 void advance(inout vec4 q, inout vec3 w, float h)
 {
-    vec4 dq1, dq2, dq3, dq4;
-    vec3 dw1, dw2, dw3, dw4;
-    rayChange(q, w, dq1, dw1);
-    rayChange(q + 0.5 * h * dq1, w + 0.5 * h * dw1, dq2, dw2);
-    rayChange(q + 0.5 * h * dq2, w + 0.5 * h * dw2, dq3, dw3);
-    rayChange(q + h * dq3, w + h * dw3, dq4, dw4);
-    q = normalize(q + h / 6.0 * (dq1 + 2.0 * dq2 + 2.0 * dq3 + dq4));
-    w += h / 6.0 * (dw1 + 2.0 * dw2 + 2.0 * dw3 + dw4);
+    vec3 dw1 = spinChange(w);
+    vec3 dw2 = spinChange(w + 0.5 * h * dw1);
+    vec3 dw3 = spinChange(w + 0.5 * h * dw2);
+    vec3 dw4 = spinChange(w + h * dw3);
+    vec3 end = w + h / 6.0 * (dw1 + 2.0 * dw2 + 2.0 * dw3 + dw4);
+    vec3 middle = 0.5 * (w + end) + 0.125 * h * (dw1 - dw4);
+    vec3 turn = h / 12.0 * (w + 4.0 * middle + end) + h * h / 24.0 * cross(w, end);
+    float square = dot(turn, turn);
+
+    // Sine and cosine of half the angle, as series: the steps are short.
+    float s = 1.0 - square * (1.0 / 6.0 - square * (1.0 / 120.0 - square / 5040.0));
+    float c = 1.0 - square * (0.5 - square * (1.0 / 24.0 - square / 720.0));
+    q = vec4(q.w * s * turn + c * q.xyz + s * cross(q.xyz, turn), c * q.w - s * dot(q.xyz, turn));
+    w = end;
 }
 
 // Face colours in the order +X -X +Y -Y +Z -Z, as on the cube in the other spaces.
