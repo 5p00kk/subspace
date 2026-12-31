@@ -2,6 +2,8 @@
 
 #include <imgui.h>
 
+#include <string>
+
 // The quiet building blocks of the menu, drawn on top of Dear ImGui.
 namespace widgets
 {
@@ -16,8 +18,8 @@ void endMenu();
 // A small heading, with its key on the right. The key may be null, here and below.
 void heading(const char* text, const char* key = nullptr);
 
-// Dim text that wraps.
-void note(const char* text);
+// Dim text that wraps, or bright if it matters.
+void note(const char* text, bool important = false);
 
 // A row of words to choose from. True if another one was chosen.
 bool choice(const char* id, const char* const* names, int count, int& chosen);
@@ -35,6 +37,16 @@ bool more(const char* label);
 // A thin line with a knob. True while it is being changed. "even" makes equal steps
 // multiply the value instead of adding to it.
 bool slider(const char* label, float& value, float low, float high, bool even = false);
+
+// The same for whole numbers.
+bool slider(const char* label, int& value, int low, int high);
+
+// A line of text to edit. True when Enter is pressed.
+bool field(const char* label, std::string& text);
+
+// One rule: a symbol, and the text that takes its place. "removed" is set when its cross is
+// clicked.
+bool rule(const char* id, std::string& symbol, std::string& text, bool& removed);
 
 void gap(float height);
 

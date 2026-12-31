@@ -136,8 +136,9 @@ GroundTextures::~GroundTextures()
 }
 
 Nature::Nature(const std::vector<Tree>& trees, const std::vector<TreeModel>& treeModels,
-               const GroundTextures& sharedGround)
+               const GroundTextures& sharedGround, Look ownLook)
     : ground(sharedGround),
+      look(ownLook),
       placed(trees)
 {
     if (placed.size() > maxTrees)
@@ -203,6 +204,13 @@ Nature::Nature(const std::vector<Tree>& trees, const std::vector<TreeModel>& tre
             standing.push_back(translation(geometry, glm::dvec3(place.x, 0.0, place.z)) *
                                translation(geometry, glm::dvec3(0.0, place.y, 0.0)));
         }
+    }
+}
+
+void Nature::prepare(Geometry geometry)
+{
+    if (sunlightIn(geometry).shadow == 0)
+    {
         makeShadow(geometry);
         makeTreeLight(geometry);
     }
@@ -212,8 +220,9 @@ GLuint Nature::loadLightProgram(const char* fragmentFile, Geometry geometry) con
 {
     const GLuint program =
         loadProgram({"fullscreen.vert"}, {"look.glsl", "ground.glsl", "sand.glsl", "trees.glsl",
-                                          "desert.glsl", fragmentFile}, Look::Pretty);
+                                          "desert.glsl", fragmentFile}, look);
     use(program, geometry);
+    const glm::vec3 light = lightDirection(look);
     const bool hyperbolic = geometry == Geometry::Hyperbolic;
     std::vector<glm::mat4> treeFromWorld;
     for (const glm::dmat4& model : treeModels(geometry))
@@ -226,7 +235,7 @@ GLuint Nature::loadLightProgram(const char* fragmentFile, Geometry geometry) con
     glUniform1i(glGetUniformLocation(program, "hyperbolic"), hyperbolic ? 1 : 0);
     glUniform1f(glGetUniformLocation(program, "unitsPerRadius"),
                 hyperbolic ? static_cast<float>(1.0 / radiiPerUnit()) : 1.0f);
-    glUniform3fv(glGetUniformLocation(program, "sunDirection"), 1, glm::value_ptr(sunDirection));
+    glUniform3fv(glGetUniformLocation(program, "sunDirection"), 1, glm::value_ptr(light));
     return program;
 }
 
@@ -294,6 +303,7 @@ void Nature::makeTreeLight(Geometry geometry)
     glTexBuffer(GL_TEXTURE_BUFFER, GL_R8, light.treeLightBuffer);
 
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glUseProgram(0);
     glDeleteProgram(program);
     glDeleteVertexArrays(1, &emptyVertexArray);
     glDeleteFramebuffers(1, &framebuffer);
@@ -306,7 +316,7 @@ void Nature::makeShadow(Geometry geometry)
     glGenTextures(1, &shadow);
 
     const int size = 2048;
-    const int passes = 16;
+    const int passes = look == Look::Lab ? 40 : 16;  // big lamps make softer shadows
 
     glBindTexture(GL_TEXTURE_2D, shadow);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R16F, size, size, 0, GL_RED, GL_FLOAT, nullptr);
@@ -344,6 +354,7 @@ void Nature::makeShadow(Geometry geometry)
     glDisable(GL_BLEND);
 
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glUseProgram(0);
     glDeleteProgram(program);
     glDeleteVertexArrays(1, &emptyVertexArray);
     glDeleteFramebuffers(1, &framebuffer);

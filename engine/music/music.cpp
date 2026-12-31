@@ -1,7 +1,5 @@
 #include "engine/music/music.hpp"
 
-#include "engine/music/music_synth.hpp"
-
 #include <dlfcn.h>
 
 #include <cstdint>
@@ -71,9 +69,9 @@ void Music::setVolume(float volume)
     wantedVolume = volume;
 }
 
-void Music::setDark(bool dark)
+void Music::setMood(Mood mood)
 {
-    wantedDark = dark;
+    wantedMood = mood;
 }
 
 void Music::startCapture(const std::string& path)
@@ -123,7 +121,7 @@ void Music::play()
     float volume = 0.0f;
     while (!stopping)
     {
-        synth.setDark(wantedDark);
+        synth.setMood(wantedMood);
         synth.render(samples.data(), samples.size() / 2);
         const float goal = wantedVolume;
         for (std::size_t i = 0; i < samples.size(); i += 2)

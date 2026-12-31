@@ -8,6 +8,7 @@
 #include "engine/objects/nature.hpp"
 #include "engine/rendering/render_settings.hpp"
 
+#include <functional>
 #include <vector>
 
 namespace engine
@@ -38,6 +39,7 @@ private:
     struct World
     {
         std::vector<Object> boxes;
+        std::vector<Object> rocks;  // made when the jungle look is first used
         Mesh startTile;
         Mesh tile;
         Mesh solidTile;
@@ -46,17 +48,25 @@ private:
 
     static World makeWorld(Geometry geometry, const std::vector<Box>& boxes);
     static void destroyWorld(World& world);
+    static std::vector<Object> makeRockObjects(Geometry geometry);
 
     void drawSimple(const World& world, const glm::dmat4& view, const glm::mat4& projection);
-    // Pretty or ugly: they differ in colours and in "nature".
-    void drawPretty(const World& world, const Nature& nature, Geometry geometry,
+    // All other looks: they differ in colours and in "nature".
+    void drawPretty(World& world, const Nature& nature, Geometry geometry,
                     const glm::dmat4& view, const glm::mat4& projection, float aspect,
-                    const RenderSettings& settings);
+                    const RenderSettings& settings, int height);
+
+    // The room around the trees, which are drawn already. "prepare" returns a program that
+    // is ready to use.
+    void drawLab(const glm::dmat4& view, const std::function<GLuint(LookProgram&)>& prepare,
+                 int height);
 
     LookProgram simplePrograms;
     LookProgram sandPrograms;
     LookProgram treePrograms;
     LookProgram skyPrograms;
+    LookProgram rockPrograms;
+    LookProgram roomPrograms;
     GLuint emptyVertexArray = 0;
     World flatWorld;
     World hyperbolicWorld;

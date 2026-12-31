@@ -8,17 +8,17 @@ add_library(imgui STATIC
   ${IMGUI}/imgui_draw.cpp
   ${IMGUI}/imgui_tables.cpp
   ${IMGUI}/imgui_widgets.cpp
+  ${IMGUI}/misc/cpp/imgui_stdlib.cpp
   ${IMGUI}/backends/imgui_impl_glfw.cpp
   ${IMGUI}/backends/imgui_impl_opengl3.cpp
 )
 target_compile_features(imgui PUBLIC cxx_std_20)
-target_include_directories(imgui SYSTEM PUBLIC ${IMGUI} ${IMGUI}/backends)
+target_include_directories(imgui SYSTEM PUBLIC ${IMGUI} ${IMGUI}/backends ${IMGUI}/misc/cpp)
 target_link_libraries(imgui PUBLIC glfw ${CMAKE_DL_LIBS})
 
-add_executable(app draw_timer.cpp main.cpp panel.cpp scene.cpp widgets.cpp)
-target_compile_options(app PRIVATE -Wall -Wextra)
-target_compile_definitions(app PRIVATE
-  PROJECT_FOLDER="${PROJECT_SOURCE_DIR}"
-  MENU_FONT="${IMGUI}/misc/fonts/Karla-Regular.ttf"
-)
-target_link_libraries(app PRIVATE engine::engine imgui)
+# What the apps have in common: the menu's looks, and window and mouse handling.
+add_library(shared STATIC draw_timer.cpp menu.cpp widgets.cpp)
+target_compile_options(shared PRIVATE -Wall -Wextra)
+target_compile_definitions(shared PRIVATE MENU_FONT="${IMGUI}/misc/fonts/Karla-Regular.ttf")
+target_include_directories(shared PUBLIC ${PROJECT_SOURCE_DIR}/apps)
+target_link_libraries(shared PUBLIC engine::core imgui)

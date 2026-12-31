@@ -16,6 +16,8 @@ LookProgram::LookProgram(std::vector<std::string> vertexFiles, std::vector<std::
 
 LookProgram::~LookProgram()
 {
+    // Deleting a program that is still in use spoils the first picture of the next one.
+    glUseProgram(0);
     for (const GLuint program : programs)
     {
         glDeleteProgram(program);  // ignores those that were never made

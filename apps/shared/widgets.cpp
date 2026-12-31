@@ -1,6 +1,8 @@
-#include "widgets.hpp"
+#include "shared/widgets.hpp"
 
 #include "engine/core/gl.hpp"
+
+#include <imgui_stdlib.h>
 
 #include <algorithm>
 #include <cmath>
@@ -16,9 +18,12 @@ static const ImVec4 lineColor(0.31f, 0.28f, 0.27f, 1.0f);
 static const ImVec4 accentColor(0.85f, 0.63f, 0.41f, 1.0f);
 static const ImVec4 backColor(0.075f, 0.066f, 0.074f, 0.88f);
 
+static const ImVec4 fieldColor(0.17f, 0.15f, 0.16f, 1.0f);
+
 static const float textSize = 17.0f;
 static const float smallSize = 14.0f;
 static const float rowHeight = 27.0f;
+static const float labelWidth = 96.0f;
 
 static ImU32 color(const ImVec4& value)
 {
@@ -66,7 +71,11 @@ void setStyle()
     style.WindowPadding = ImVec2(22.0f, 20.0f);
     style.ItemSpacing = ImVec2(0.0f, 0.0f);
     style.CellPadding = ImVec2(13.0f, 0.0f);
+    style.FramePadding = ImVec2(8.0f, 4.0f);
+    style.FrameRounding = 5.0f;
     style.Colors[ImGuiCol_WindowBg] = backColor;
+    style.Colors[ImGuiCol_FrameBg] = fieldColor;
+    style.Colors[ImGuiCol_TextSelectedBg] = ImVec4(accentColor.x, accentColor.y, accentColor.z, 0.35f);
     style.Colors[ImGuiCol_Text] = textColor;
 
     // Comes with Dear ImGui. Its built-in font does as well if this one is missing.
@@ -136,13 +145,13 @@ void heading(const char* text, const char* key)
     ImGui::Dummy(ImVec2(width, smallSize + 5.0f));
 }
 
-void note(const char* text)
+void note(const char* text, bool important)
 {
     const float width = ImGui::GetContentRegionAvail().x;
     const ImVec2 corner = ImGui::GetCursorScreenPos();
     const ImVec2 size = ImGui::GetFont()->CalcTextSizeA(smallSize, 1e6f, width, text);
     ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), smallSize, ImVec2(corner.x, corner.y + 3.0f),
-                                        color(dimColor), text, nullptr, width);
+                                        color(important ? accentColor : dimColor), text, nullptr, width);
     ImGui::Dummy(ImVec2(width, size.y + 6.0f));
 }
 
@@ -255,9 +264,10 @@ bool more(const char* label)
     return *open;
 }
 
-bool slider(const char* label, float& value, float low, float high, bool even)
+// "step" is what values are rounded to, and "format" how they are shown.
+static bool sliderIn(const char* label, float& value, float low, float high, bool even, float step,
+                     const char* format)
 {
-    const float labelWidth = 96.0f;
     const float valueWidth = 42.0f;
     const ImVec2 corner = ImGui::GetCursorScreenPos();
     const float width = ImGui::GetContentRegionAvail().x;
@@ -271,7 +281,7 @@ bool slider(const char* label, float& value, float low, float high, bool even)
     {
         const float part = std::clamp((ImGui::GetIO().MousePos.x - left) / (right - left), 0.0f, 1.0f);
         const float wanted = even ? low * std::pow(high / low, part) : low + part * (high - low);
-        const float rounded = std::clamp(std::round(wanted * 100.0f) / 100.0f, low, high);
+        const float rounded = std::clamp(std::round(wanted / step) * step, low, high);
         changed = rounded != value;
         value = rounded;
     }
@@ -287,10 +297,64 @@ bool slider(const char* label, float& value, float low, float high, bool even)
     lines->AddCircleFilled(ImVec2(knob, middle), 4.0f + 1.5f * bright, color(accentColor), 20);
 
     char number[16];
-    std::snprintf(number, sizeof(number), "%.2f", static_cast<double>(value));
+    std::snprintf(number, sizeof(number), format, static_cast<double>(value));
     write(ImVec2(corner.x, corner.y + 4.0f), mix(dimColor, textColor, 0.55f), textSize, label);
     writeKey(corner, width, rowHeight, number);
     return changed;
+}
+
+bool slider(const char* label, float& value, float low, float high, bool even)
+{
+    return sliderIn(label, value, low, high, even, 0.01f, "%.2f");
+}
+
+bool slider(const char* label, int& value, int low, int high)
+{
+    float number = static_cast<float>(value);
+    const bool changed = sliderIn(label, number, static_cast<float>(low), static_cast<float>(high), false,
+                                  1.0f, "%.0f");
+    value = static_cast<int>(std::lround(number));
+    return changed;
+}
+
+static bool editText(const char* id, std::string& text, float width)
+{
+    ImGui::SetNextItemWidth(width);
+    return ImGui::InputText(id, &text, ImGuiInputTextFlags_EnterReturnsTrue);
+}
+
+bool field(const char* label, std::string& text)
+{
+    const ImVec2 corner = ImGui::GetCursorScreenPos();
+    const float width = ImGui::GetContentRegionAvail().x;
+    write(ImVec2(corner.x, corner.y + 4.0f), mix(dimColor, textColor, 0.55f), textSize, label);
+    ImGui::SetCursorScreenPos(ImVec2(corner.x + labelWidth, corner.y));
+    ImGui::PushID(label);
+    const bool entered = editText("##text", text, width - labelWidth);
+    ImGui::PopID();
+    gap(5.0f);
+    return entered;
+}
+
+bool rule(const char* id, std::string& symbol, std::string& text, bool& removed)
+{
+    const float symbolWidth = 32.0f;
+    const float equalsWidth = 26.0f;
+    const float crossWidth = 24.0f;
+    const ImVec2 corner = ImGui::GetCursorScreenPos();
+    const float width = ImGui::GetContentRegionAvail().x;
+    ImGui::PushID(id);
+    bool entered = editText("##symbol", symbol, symbolWidth);
+    write(ImVec2(corner.x + symbolWidth + 9.0f, corner.y + 4.0f), dimColor, textSize, "=");
+    ImGui::SetCursorScreenPos(ImVec2(corner.x + symbolWidth + equalsWidth, corner.y));
+    entered = editText("##text", text, width - symbolWidth - equalsWidth - crossWidth) || entered;
+    ImGui::SetCursorScreenPos(ImVec2(corner.x + width - crossWidth, corner.y));
+    removed = ImGui::InvisibleButton("remove", ImVec2(crossWidth, rowHeight));
+    const ImVec4 tint = ImGui::IsItemHovered() ? accentColor : dimColor;
+    write(ImVec2(corner.x + width - widthOf("x", textSize), corner.y + 4.0f), tint, textSize, "x");
+    ImGui::PopID();
+    gap(5.0f);
+    return entered;
 }
 
 } // namespace widgets

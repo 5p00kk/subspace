@@ -56,7 +56,7 @@ static void sendBoxes(GLuint program, const std::vector<Box>& boxes)
 
 static std::vector<std::string> floorSpace(const std::string& lightFile)
 {
-    return {"look.glsl", "ground.glsl", "sand.glsl", "ash.glsl", "trees.glsl", "floor_rays.glsl", lightFile};
+    return {"look.glsl", "ground.glsl", "sand.glsl", "ash.glsl", "moss.glsl", "trees.glsl", "floor_rays.glsl", lightFile};
 }
 
 RayRenderer::RayRenderer(const std::vector<Box>& sceneBoxes)
@@ -303,7 +303,7 @@ void RayRenderer::drawFloorSpace(const Camera& camera, const Nature* nature,
         glUniform1f(glGetUniformLocation(program, "stretchX"), -morph.strength);
         glUniform1f(glGetUniformLocation(program, "stretchZ"), -morph.strength * morph.shape);
     }
-    finish(settings.look, settings.look == Look::Ugly, width, height);
+    finish(settings.look, settings.look == Look::Ugly || settings.look == Look::Jungle, width, height);
 }
 
 void RayRenderer::drawTumbleSpace(const FreeCamera& camera, const RenderSettings& settings, int width,

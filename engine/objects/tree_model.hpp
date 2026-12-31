@@ -45,7 +45,7 @@ struct Tree
     glm::vec3 position;  // of the foot of the trunk; see groundHeight() for y
     float yaw;           // radians
     float scale;
-    int model;            // from 0 to treeModelCount - 1
+    int model;            // from 0 to treeModelCount - 1, or one of the scene's own
     glm::vec3 leafColor;  // linear light
 };
 

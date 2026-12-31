@@ -1,11 +1,9 @@
 #include "panel.hpp"
 
 #include "engine/objects/phone.hpp"
-#include "widgets.hpp"
+#include "shared/widgets.hpp"
 
 #include <imgui.h>
-#include <imgui_impl_glfw.h>
-#include <imgui_impl_opengl3.h>
 
 #include <cstdio>
 #include <iterator>
@@ -13,29 +11,8 @@
 using namespace engine;
 
 Panel::Panel(GLFWwindow* window)
+    : menu(window)
 {
-    ImGui::CreateContext();
-    ImGui::GetIO().IniFilename = nullptr;  // do not leave an imgui.ini behind
-    widgets::setStyle();
-    ImGui_ImplGlfw_InitForOpenGL(window, true);
-    ImGui_ImplOpenGL3_Init("#version 330 core");
-}
-
-Panel::~Panel()
-{
-    ImGui_ImplOpenGL3_Shutdown();
-    ImGui_ImplGlfw_Shutdown();
-    ImGui::DestroyContext();
-}
-
-bool Panel::wantsMouse()
-{
-    return ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantCaptureMouse;
-}
-
-bool Panel::wantsKeyboard()
-{
-    return ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantTextInput;
 }
 
 static void drawWindControls(Settings& settings)
@@ -125,9 +102,9 @@ static void drawMenu(Settings& settings, Panel::Actions& actions, double drawing
 
     widgets::heading("Look", "P");
     const char* looks[] = {"Simple", "Pretty", "Ugly"};
-    static_assert(std::size(looks) == lookCount);
+    static_assert(std::size(looks) == looksShown);
     int look = static_cast<int>(settings.look);
-    widgets::choice("look", looks, lookCount, look);
+    widgets::choice("look", looks, looksShown, look);
     settings.look = static_cast<Look>(look);
     widgets::gap(pause);
 
@@ -222,23 +199,7 @@ static void drawMenu(Settings& settings, Panel::Actions& actions, double drawing
 Panel::Actions Panel::draw(Settings& settings, bool mouseCaptured, double drawingTime, const std::string& place,
                            bool recording, const std::string& recordingStatus)
 {
-    // While the mouse steers the camera it must not hover or drag the panel, and the
-    // panel must not bring back the cursor.
-    const ImGuiConfigFlags mouseFlags = ImGuiConfigFlags_NoMouse | ImGuiConfigFlags_NoMouseCursorChange;
-    ImGuiIO& io = ImGui::GetIO();
-    if (mouseCaptured)
-    {
-        io.ConfigFlags |= mouseFlags;
-    }
-    else
-    {
-        io.ConfigFlags &= ~mouseFlags;
-    }
-
-    ImGui_ImplOpenGL3_NewFrame();
-    ImGui_ImplGlfw_NewFrame();
-    ImGui::NewFrame();
-
+    menu.begin(mouseCaptured);
     Actions actions;
     if (widgets::beginMenu("Menu", 362.0f))
     {
@@ -246,7 +207,6 @@ Panel::Actions Panel::draw(Settings& settings, bool mouseCaptured, double drawin
     }
     widgets::endMenu();
 
-    ImGui::Render();
-    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    menu.end();
     return actions;
 }

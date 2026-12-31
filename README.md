@@ -1,6 +1,6 @@
 # subspace
 
-A C++20 / OpenGL 3.3 engine for walking through non-Euclidean spaces. See [examples/minimal.cpp](examples/minimal.cpp) for a minimal example.
+A C++20 / OpenGL 3.3 engine for walking through non-Euclidean spaces. See [apps/minimal/main.cpp](apps/minimal/main.cpp) for a minimal example.
 
 ## Dependencies
 
@@ -16,5 +16,16 @@ cd subspace
 mkdir build && cd build
 cmake ..
 make -j2
-../run-nvidia.sh   # or bin/app on other graphics cards
 ```
+
+## Run
+
+From the `subspace` folder:
+
+```sh
+./run-nvidia.sh hyperspace   # walk through curved spaces
+./run-nvidia.sh plants       # grow a plant
+./run-nvidia.sh minimal      # the smallest example
+```
+
+On other graphics cards, run `build/bin/hyperspace` and so on.

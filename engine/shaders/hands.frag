@@ -66,6 +66,27 @@ vec3 skinAt(vec3 p, inout vec3 normal, out float gloss)
     return color;
 }
 
+// Yellow rubber: smooth and shiny, with wrinkles where the fingers bend.
+vec3 gloveAt(vec3 p, out float gloss)
+{
+    vec3 color = vec3(0.60, 0.37, 0.018);
+    gloss = 0.9;
+    for (int i = 0; i < FINGERS; ++i)
+    {
+        int j = i * JOINTS;
+        for (int k = 1; k < JOINTS - 1; ++k)
+        {
+            vec4 joint = joints[j + k];
+            vec3 along = normalize(joints[j + k + 1].xyz - joints[j + k - 1].xyz);
+            float way = dot(p - joint.xyz, along);
+            float near = length(p - joint.xyz) / joint.w;
+            float wrinkle = 0.5 + 0.5 * sin(way * 2600.0 + 5.0 * skyNoise(p.xy * 260.0 + p.z * 190.0));
+            color *= 1.0 - 0.20 * wrinkle * exp(-0.7 * near * near);
+        }
+    }
+    return color * (0.94 + 0.12 * skyNoise(p.xy * 90.0 + p.z * 70.0));
+}
+
 void main()
 {
     vec3 p = place;
@@ -81,7 +102,12 @@ void main()
         color = clothColor * (1.0 + 0.16 * weave * exp(-0.5 * pow(pixelSize * length(p) * 2600.0, 2.0)));
         color *= 0.85 + 0.3 * skyNoise(vec2(onCloth.x * 60.0, onCloth.y * 4.0));
         color = ugly ? vec3(0.10 * dot(color, vec3(1.0))) : color;
+        color = lab ? vec3(1.05 * dot(color, vec3(1.0))) : color;  // a white coat
         color *= 1.0 - 0.35 * exp(-pow((onCloth.x - 0.009) / 0.0009, 2.0));  // the seam
+    }
+    else if (lab)
+    {
+        color = gloveAt(p, gloss);
     }
     else
     {
@@ -118,7 +144,7 @@ void main()
     float grazing = pow(1.0 - max(dot(normal, -direction), 0.0), 5.0);
     float shine = gloss * 0.35 * pow(max(dot(normal, halfway), 0.0), 40.0) * step(0.0, facingSun);
     vec3 light = lightSurface(color, facingSun, dot(normal, cameraUp), lit, sky, shine);
-    if (!cloth)
+    if (!cloth && !lab)
     {
         // Light travels a little way through skin and comes out red.
         float soft = max((facingSun + 0.35) / 1.35, 0.0) - max(facingSun, 0.0);

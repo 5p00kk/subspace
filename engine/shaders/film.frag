@@ -1,5 +1,6 @@
 
-// Laid over the finished ugly picture: film grain, dark corners and an unsteady light.
+// Laid over the finished picture of the ugly and jungle looks: film grain and dark
+// corners, and in the ugly look an unsteady light.
 // The result is blended as 2 * this * picture, so 0.5 changes nothing. Joined after
 // look.glsl.
 
@@ -25,6 +26,16 @@ void main()
 
     vec2 fromMiddle = (screen - 0.5) * vec2(min(aspect, 1.9), 1.0);
     float corners = 1.0 - 0.80 * smoothstep(0.25, 1.05, length(fromMiddle));
+    if (jungle)
+    {
+        // An old video tape: a trace of coarser grain, softer corners and faded, greenish colours.
+        float coarse = grainAt(floor(gl_FragCoord.xy / 3.0), frame + 7.0) - 0.5;
+        float lines = 1.0 - 0.006 * step(0.5, fract(gl_FragCoord.y / 4.0));
+        corners = mix(1.0, corners, 0.55);
+        outColor = vec4(vec3(0.49, 0.52, 0.47) * corners * lines *
+                            (1.0 + 0.012 * grain + 0.013 * clumps + 0.015 * coarse), 1.0);
+        return;
+    }
     float flicker = 1.0 + 0.035 * (grainAt(vec2(3.0, 5.0), frame) - 0.5) +
                     0.03 * sin(lookTime * 1.7) * sin(lookTime * 0.61);
     outColor = vec4(vec3(0.5 * corners * flicker * (1.0 + 0.30 * grain + 0.26 * clumps)), 1.0);

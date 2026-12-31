@@ -2,6 +2,9 @@
 
 #include "engine/rendering/render_settings.hpp"
 
+// The looks this program offers: simple, pretty and ugly.
+constexpr int looksShown = 3;
+
 // Everything the control panel can change: how to draw, and how this program behaves.
 struct Settings : engine::RenderSettings
 {
