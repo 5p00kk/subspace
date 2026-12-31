@@ -3,6 +3,7 @@
 #include "engine/core/floor.hpp"
 #include "engine/core/uniforms.hpp"
 #include "engine/core/view.hpp"
+#include "engine/objects/lab.hpp"
 #include "engine/objects/rocks.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -81,6 +82,8 @@ RasterRenderer::RasterRenderer(const std::vector<Box>& boxes, MoldPainter& paint
       rockPrograms({"rock.vert"}, natureShader({"moss.glsl", "space.glsl", "rock.frag"})),
       roomPrograms({"lab_size.glsl", "lab.vert"},
                    natureShader({"moss.glsl", "lab_size.glsl", "lab.glsl", "lab_room.frag"})),
+      curvedRoomPrograms({"curved_lab.vert"},
+                         natureShader({"moss.glsl", "lab_size.glsl", "lab.glsl", "curved_lab.glsl", "curved_lab_room.frag"})),
       moldPainter(painter),
       flatWorld(makeWorld(Geometry::Flat, boxes)),
       hyperbolicWorld(makeWorld(Geometry::Hyperbolic, boxes))
@@ -89,6 +92,7 @@ RasterRenderer::RasterRenderer(const std::vector<Box>& boxes, MoldPainter& paint
 
 RasterRenderer::~RasterRenderer()
 {
+    destroyMesh(curvedRoom);
     destroyWorld(hyperbolicWorld);
     destroyWorld(flatWorld);
 }
@@ -198,6 +202,20 @@ bool RasterRenderer::isVisible(const Frame& frame, std::size_t index)
     return *std::max_element(std::begin(beyond), std::end(beyond)) < 8;
 }
 
+float RasterRenderer::glowOf(const Frame& frame, std::size_t index)
+{
+    const RenderSettings& settings = frame.settings;
+    switch (frame.nature.kind(index))
+    {
+    case TreeKind::Terminal:
+        return settings.terminalGlow;
+    case TreeKind::Cord:
+        return std::max(settings.moldGlow, settings.cordGlow);
+    default:
+        return settings.moldGlow;
+    }
+}
+
 void RasterRenderer::drawTrees(const Frame& frame)
 {
     std::vector<std::size_t> visible;
@@ -221,6 +239,7 @@ void RasterRenderer::drawTrees(const Frame& frame)
             setUniform(program, "scale", tree.scale);
             setUniform(program, "yaw", tree.yaw);
             setUniform(program, "tree", static_cast<int>(i));
+            setUniform(program, "moldGlow", glowOf(frame, i));
             setUniform(program, "firstLight", frame.nature.firstLight(i));
             frame.nature.drawTree(i);
         }
@@ -280,11 +299,17 @@ void RasterRenderer::drawSky(const Frame& frame)
 
 void RasterRenderer::drawLab(const Frame& frame)
 {
+    if (frame.geometry == Geometry::Hyperbolic)
+    {
+        drawCurvedLab(frame);
+        return;
+    }
     const GLuint program = prepare(roomPrograms, frame);
     setUniform(program, "view", glm::mat4(frame.view));
     setUniform(program, "eyePosition", glm::vec3(frame.world.worldFromCamera[3]));
     setUniform(program, "sunDirection", lightDirection(Look::Lab));
     setUniform(program, "pixelAngle", pixelSize(frame.height));
+    setUniform(program, "switchGlow", frame.settings.switchGlow);
 
     // Which box to draw, and which of its sides to leave out; must match lab_size.glsl.
     const auto drawBox = [&](int box, GLenum hidden)
@@ -302,6 +327,21 @@ void RasterRenderer::drawLab(const Frame& frame)
     glDisable(GL_CULL_FACE);
 }
 
+void RasterRenderer::drawCurvedLab(const Frame& frame)
+{
+    if (curvedRoom.vertexArray == 0)
+    {
+        curvedRoom = uploadMesh(makeCurvedLab());
+    }
+    const GLuint program = prepare(curvedRoomPrograms, frame);
+    setUniform(program, "view", glm::mat4(frame.view));
+    setUniform(program, "pixelAngle", pixelSize(frame.height));
+    setUniform(program, "switchGlow", frame.settings.switchGlow);
+    glEnable(GL_CULL_FACE);
+    curvedRoom.draw();
+    glDisable(GL_CULL_FACE);
+}
+
 void RasterRenderer::drawMold(const Frame& frame)
 {
     for (std::size_t i = 0; i < frame.nature.trees().size(); ++i)
@@ -310,13 +350,16 @@ void RasterRenderer::drawMold(const Frame& frame)
         const glm::dmat4& model = frame.nature.treeModels(frame.geometry)[i];
         MoldPainter::Place place;
         place.projection = frame.projection;
-        place.model = glm::mat4(model);
-        place.modelView = glm::mat4(frame.view * model);
+
+        const bool cord = frame.nature.kind(i) == TreeKind::Cord;
+        const glm::dmat4 pulled = translation(frame.geometry, glm::dvec3(0.0, cord ? -frame.settings.cordPull : 0.0, 0.0)) * model;
+        place.model = glm::mat4(pulled);
+        place.modelView = glm::mat4(frame.view * pulled);
         place.eye = frame.world.worldFromCamera[3];
         place.scale = tree.scale;
         place.yaw = tree.yaw;
         place.tree = static_cast<int>(i);
-        moldPainter.draw(frame.nature.mold(i), frame.nature, place, frame.settings.moldGlow, frame.height);
+        moldPainter.draw(frame.nature.mold(i), frame.nature, place, glowOf(frame, i), frame.height);
     }
 }
 

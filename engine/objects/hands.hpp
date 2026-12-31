@@ -28,6 +28,10 @@ public:
     Hands(const Hands&) = delete;
     Hands& operator=(const Hands&) = delete;
 
+    // Snaps the fingers of one hand. The click comes this many seconds later.
+    void snapFingers(bool left = false);
+    static constexpr float timeToClick = 0.34f;
+
     // "look" is how far we turned in this frame, in radians: left and up.
     void update(const Motion& motion, const glm::vec2& look, float seconds);
 
@@ -52,6 +56,7 @@ private:
     Motion motion;
     glm::vec2 sway{0.0f};  // the hands lag behind when we look around
     double time = 0.0;
+    float sinceSnap[2] = {100.0f, 100.0f};  // seconds since that movement began: left, right
     ArmPose poses[2];       // left, right
     ArmPose poseSpeeds[2];  // how fast each part of them changes
 };

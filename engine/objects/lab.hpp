@@ -1,10 +1,29 @@
 #pragma once
 
+#include "engine/core/camera.hpp"
+#include "engine/core/mesh.hpp"
+#include "engine/objects/tree_model.hpp"
+
+#include <vector>
+
 namespace engine
 {
 
 // The lab look has a level floor, and a planter in the middle. Plants there start this high
 // above the floor.
-constexpr float labPlanterTop = 0.35f;  // units; must match lab.glsl
+constexpr float labPlanterTop = 0.35f;  // units; must match lab_size.glsl
+
+// The lab in hyperbolic space. There is no big room with four walls there: they would never
+// meet. But one with ten walls can have a right angle in every corner. The colour of a vertex
+// holds the part it belongs to and its number, see curved_lab.glsl.
+std::vector<Vertex> makeCurvedLab();
+
+// Whether we look at the light switch beside the door, from close by. In both labs.
+bool aimsAtSwitch(const Camera& camera);
+
+// A cord of mold for the dark look, that hangs down from high above. Its position is the place
+// on the floor below it. It turns the light on again, if you like.
+TreeModel makeCord();
+bool aimsAtCord(const Camera& camera, const Tree& cord);
 
 } // namespace engine

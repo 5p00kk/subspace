@@ -7,6 +7,7 @@
 
 #include <future>
 #include <string>
+#include <vector>
 
 // Grows plants on another thread, so that walking stays smooth, and then puts them in the
 // scene. If the wishes change faster than plants grow, only the latest one counts.
@@ -21,15 +22,18 @@ public:
 
     // Call once per frame. Follows the settings, and chooses the look and the space of the
     // picture: those of a tree, or the dark for mold, which slowly begins to glow. Tells the
-    // settings how far F goes, if that was to be chosen.
-    void update(Settings& settings, double seconds, engine::Renderer& renderer, engine::RenderSettings& picture);
+    // settings how far F goes, if that was to be chosen. A finished plant waits while "hold" is
+    // true.
+    void update(Settings& settings, bool hold, double seconds, engine::Renderer& renderer, engine::RenderSettings& picture);
 
     // How the last plant turned out, and whether it could not grow.
     const std::string& message() const;
     bool failed() const;
 
 private:
-    void enterTheDark(engine::Renderer& renderer, engine::RenderSettings& picture);
+    // Puts everything in its place in the current look.
+    void arrange(const Settings& settings, engine::Renderer& renderer, engine::Look look, std::vector<engine::TreeModel> models = {});
+    void enterTheDark(const Settings& settings, engine::Renderer& renderer, engine::RenderSettings& picture);
     void harvest(Settings& settings, engine::Renderer& renderer, engine::RenderSettings& picture);
 
     // What to make of the rules.
@@ -41,6 +45,7 @@ private:
         bool operator==(const Kind&) const = default;
     };
 
+    const std::vector<engine::TreeModel> furniture = makeFurniture();
     engine::LSystem wish;
     Kind kind;
     bool waiting = false;  // the wish is not growing yet
@@ -55,7 +60,9 @@ private:
     Kind growingAs;
 
     bool moldIsThere = false;
-    double glow = 0.0;  // from 0 to 1, since the mold is there
+    bool terminalIsThere = true;
+    double sinceDark = 0.0;  // seconds since the light went off
+    double sinceGlow = 0.0;  // seconds since the mold began to glow
     std::string text;
     bool broken = false;
 };

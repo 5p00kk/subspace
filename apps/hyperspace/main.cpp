@@ -187,6 +187,10 @@ static void run(GLFWwindow* window)
             app.takeScreenshot = app.takeScreenshot || actions.screenshot;
             app.toggleRecording = app.toggleRecording || actions.record;
         }
+        else
+        {
+            Menu::ignoreInput();
+        }
 
         glfwSwapBuffers(window);
     }

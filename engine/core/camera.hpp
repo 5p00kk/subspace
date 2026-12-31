@@ -32,6 +32,10 @@ public:
     // Distance and direction from the origin along the floor, in units.
     glm::dvec3 floorOffset() const;
 
+    // Whether the middle of our view is on something this big around "point", within "reach".
+    // Both in units.
+    bool looksAt(const glm::dvec4& point, double size, double reach) const;
+
     // world -> camera
     glm::dmat4 view() const;
 

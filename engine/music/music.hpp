@@ -26,6 +26,23 @@ public:
 
     void setMood(Mood mood);
 
+    // The snap of two fingers, "volume" loud. It is heard this many seconds later, because some
+    // sound is always prepared in advance.
+    void playSnap(float volume);
+    static constexpr double delay = 0.15;
+
+    // The same, but deeper, and it sounds as if something breaks.
+    void playDeepSnap(float volume);
+
+    // A loud click that cuts the music off. After a moment of silence a ringing rises, for
+    // "timeToWhite" seconds in all. Then it fades, and the music slowly comes back.
+    void playPassage(float volume);
+    static constexpr double timeToWhite = 1.4;
+    static constexpr double timeToRing = 0.3;  // after the click
+
+    // The click of a light switch.
+    void playSwitch(float volume);
+
     // Also write what is played to a file, as plain 32-bit left and right samples.
     void startCapture(const std::string& path);
     void stopCapture();
@@ -36,6 +53,10 @@ private:
     std::atomic<bool> stopping{false};
     std::atomic<float> wantedVolume{0.0f};
     std::atomic<Mood> wantedMood{Mood::Calm};
+    std::atomic<float> wantedSnap{0.0f};  // how loud, or 0 for none
+    std::atomic<float> wantedDeepSnap{0.0f};
+    std::atomic<float> wantedPassage{0.0f};
+    std::atomic<float> wantedSwitch{0.0f};
     std::mutex captureMutex;
     std::ofstream capture;
     std::thread thread;

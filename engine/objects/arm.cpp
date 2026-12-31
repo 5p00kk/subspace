@@ -13,7 +13,8 @@ static ArmPose blend(const ArmPose& a, const ArmPose& b, float part)
 {
     return {glm::mix(a.wrist, b.wrist, part),       glm::mix(a.elbow, b.elbow, part),
             glm::mix(a.pointing, b.pointing, part), glm::mix(a.back, b.back, part),
-            glm::mix(a.curl, b.curl, part),         glm::mix(a.spread, b.spread, part)};
+            glm::mix(a.curl, b.curl, part),         glm::mix(a.spread, b.spread, part),
+            glm::mix(a.pinch, b.pinch, part),       glm::mix(a.flick, b.flick, part)};
 }
 
 ArmPose makePose(const Motion& motion, const glm::vec2& sway, double time, bool left)
@@ -51,10 +52,40 @@ ArmPose makePose(const Motion& motion, const glm::vec2& sway, double time, bool 
     pose.wrist.y -= drop;
     pose.elbow.y -= 0.6f * drop;
 
+    pose.wrist.y -= 0.22f * motion.lowered;
+    pose.elbow.y -= 0.18f * motion.lowered;
+
     const glm::vec3 lag(left ? -sway.x : sway.x, -sway.y, 0.0f);
     pose.wrist += lag;
     pose.elbow += 0.5f * lag;
     return pose;
+}
+
+ArmPose raiseToSnap(const ArmPose& pose, float seconds, float timeToClick)
+{
+    const float up = glm::smoothstep(0.0f, 0.16f, seconds) * (1.0f - glm::smoothstep(timeToClick + 0.22f, timeToClick + 0.50f, seconds));
+    if (up <= 0.0f)
+    {
+        return pose;
+    }
+    ArmPose raised = pose;
+    raised.wrist = {0.115f, -0.095f, -0.36f};
+    raised.elbow = {0.30f, -0.36f, -0.10f};
+    raised.pointing = {-0.30f, 0.80f, -0.60f};
+    raised.back = {0.55f, 0.45f, 0.65f};
+    raised.curl = 0.55f;
+    raised.spread = 0.1f;
+
+    // The whole hand gives way a little when the finger lands.
+    const float after = seconds - timeToClick;
+    if (after > 0.0f)
+    {
+        raised.wrist += 0.030f * std::exp(-9.0f * after) * glm::vec3(0.3f, -1.0f, -0.4f);
+    }
+    ArmPose result = blend(pose, raised, up);
+    result.pinch = up;
+    result.flick = glm::smoothstep(-0.015f, 0.030f, after);
+    return result;
 }
 
 // A bone that starts at "origin" and points along z.
@@ -91,6 +122,14 @@ Arm makeArm(const ArmPose& pose, double time, bool left)
         {{0.0320f, -0.001f, 0.078f}, {0.034f, 0.020f, 0.018f}, 0.28f, 0.85f},
     };
 
+    // While snapping, each finger is bent in its own way.
+    const float middlePressed = 1.12f;
+    const float bent[] = {0.38f, glm::mix(middlePressed, 1.62f, pose.flick), 1.30f, 1.40f};
+    const auto curlOf = [&](int finger)
+    {
+        return glm::mix(pose.curl, bent[finger], pose.pinch);
+    };
+
     Arm arm;
     arm.back = back;
     arm.bones[0] = makeBone(pose.wrist, pose.elbow - pose.wrist, back);
@@ -108,7 +147,8 @@ Arm makeArm(const ArmPose& pose, double time, bool left)
                                            (left ? 2.0f : 0.0f));
         const float fan = finger.outwards * (0.25f + 0.75f * pose.spread);
         const glm::vec3 straight = glm::normalize(ahead + fan * across);
-        float bend = 0.55f * pose.curl;
+        const float curl = curlOf(i);
+        float bend = 0.55f * curl;
         for (int part = 0; part < 3; ++part)
         {
             const glm::vec3 direction = straight * std::cos(bend) - back * std::sin(bend);
@@ -118,18 +158,46 @@ Arm makeArm(const ArmPose& pose, double time, bool left)
             const float thickness[] = {0.0087f, 0.0077f, 0.0063f};
             joints[part + 2] = glm::vec4(position, thickness[part] * finger.thickness);
             arm.nails[i] = up;
-            bend += pose.curl * (0.85f + 0.16f * static_cast<float>(i)) + own;
+            bend += curl * (0.85f + 0.16f * static_cast<float>(i)) + own;
         }
     }
 
     // The thumb folds across the palm instead of into it.
     const float fold = std::min(0.6f * pose.curl, 0.75f);
     glm::vec4* thumb = arm.joints + 4 * jointCount;
-    const glm::vec3 out = glm::normalize(-0.62f * across * (1.0f + 0.5f * pose.spread) - 0.18f * back + 0.80f * ahead);
+    glm::vec3 out = glm::normalize(-0.62f * across * (1.0f + 0.5f * pose.spread) - 0.18f * back + 0.80f * ahead);
     const glm::vec3 in = glm::normalize(ahead + 0.7f * across - 0.55f * back);
-    const glm::vec3 middle = glm::normalize(glm::mix(out, in, 0.25f + 0.55f * fold));
-    const glm::vec3 last = glm::normalize(glm::mix(out, in, 0.30f + 0.90f * fold));
+    glm::vec3 middle = glm::normalize(glm::mix(out, in, 0.25f + 0.55f * fold));
+    glm::vec3 last = glm::normalize(glm::mix(out, in, 0.30f + 0.90f * fold));
     glm::vec3 position = place(-0.012f, -0.006f, 0.010f);
+    if (pose.pinch > 0.0f)
+    {
+        // Reach for the tip of the middle finger, and slide past it once that is gone.
+        const glm::vec3 reaching = glm::normalize(-0.42f * across - 0.55f * back + 0.72f * ahead);
+        const glm::vec3 from = position + 0.048f * reaching;
+        glm::vec3 tip = place(fingers[1].knuckle.x, fingers[1].knuckle.y, fingers[1].knuckle.z);
+        float bend = 0.55f * middlePressed;
+        for (const float length : fingers[1].lengths)
+        {
+            tip += length * (ahead * std::cos(bend) - back * std::sin(bend));
+            bend += 1.01f * middlePressed;
+        }
+        const glm::vec3 beside = place(-0.022f, -0.030f, 0.104f);  // the side of the index finger
+        glm::vec3 goal = glm::mix(tip - 0.012f * glm::normalize(tip - from), beside, pose.flick) - from;
+        const float a = 0.032f;
+        const float b = 0.025f;
+        const float distance = glm::clamp(glm::length(goal), 0.012f, 0.999f * (a + b));
+        goal = glm::normalize(goal);
+
+        // Two bones of known length: the joint between them bends away from the palm.
+        const float along = (a * a - b * b + distance * distance) / (2.0f * distance);
+        const glm::vec3 away = -across - 0.6f * back;
+        const glm::vec3 sideways = glm::normalize(away - goal * glm::dot(away, goal));
+        const glm::vec3 joint = along * goal + std::sqrt(std::max(a * a - along * along, 0.0f)) * sideways;
+        out = glm::normalize(glm::mix(out, reaching, pose.pinch));
+        middle = glm::normalize(glm::mix(middle, joint / a, pose.pinch));
+        last = glm::normalize(glm::mix(last, (distance * goal - joint) / b, pose.pinch));
+    }
     thumb[0] = glm::vec4(position, 0.0120f);
     thumb[1] = glm::vec4(position += 0.022f * out, 0.0145f);
     thumb[2] = glm::vec4(position += 0.026f * out, 0.0125f);

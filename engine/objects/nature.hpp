@@ -31,6 +31,9 @@ public:
     // Works out the sunlight in one geometry, unless that is done. Needed before drawing in it.
     void prepare(Geometry geometry);
 
+    // What is on the screens of terminals, and how brightly their buttons shine.
+    void setScreen(GLuint picture, float button);
+
     // Select a program made with natureShader(), and give it what it needs. Sunlight falls
     // differently in each geometry; bent light uses the flat one.
     void use(GLuint program, Geometry geometry) const;
@@ -47,6 +50,8 @@ public:
     // Empty if the tree is not mold.
     const MoldMesh& mold(std::size_t index) const;
 
+    TreeKind kind(std::size_t index) const;
+
     const std::vector<Tree>& trees() const;
 
     // The box around a tree, in its own frame and before it is turned and scaled.
@@ -60,6 +65,8 @@ private:
         GLsizei vertexCount;
         glm::vec3 crownCenter;
         float crownRadius;
+        float moldLight;
+        TreeKind kind;
         glm::vec3 low;  // box around it
         glm::vec3 high;
         MoldMesh mold = {};
@@ -93,6 +100,8 @@ private:
     GLuint textures[3] = {};  // triangles, nodes, edges
     GLuint buffers[3] = {};
     GLuint vertexArray = 0;
+    GLuint screen = 0;
+    float buttonLight = 0.0f;
 };
 
 } // namespace engine

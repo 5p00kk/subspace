@@ -42,6 +42,14 @@ public:
     // is for now and then, not for every frame.
     void setTrees(std::vector<Tree> trees, std::vector<TreeModel> models = {});
 
+    // The picture on the screens of terminals, see terminal.hpp. Stays yours; it needs mipmaps.
+    // They are switched off if it is 0.
+    // "button" is how brightly their violet buttons shine, from 0 to 1.
+    void setScreen(GLuint picture, float button = 0.0f);
+
+    // Snaps the fingers of one hand. The click comes Hands::timeToClick seconds later.
+    void snapFingers(bool left = false);
+
     // Call every frame to make the hands move. "look" is how far we turned, in radians.
     void moveHands(const Motion& motion, const glm::vec2& look, float seconds);
 
@@ -49,6 +57,8 @@ private:
     const Nature& natureFor(Look look, Geometry geometry);
 
     Scene scene;
+    GLuint screen = 0;
+    float buttonLight = 0.0f;
 
     // Being made on other threads.
     std::future<SandTexture> ripples;

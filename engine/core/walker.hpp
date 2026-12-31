@@ -18,6 +18,7 @@ struct Motion
     float airborne = 0.0f;  // 0 on the ground to 1 in the air
     float rising = 0.0f;    // speed upwards, in units per second
     float landing = 0.0f;   // how far the knees are bent after a fall, in units
+    float lowered = 0.0f;   // 1 to keep the hands down, out of sight; the walker leaves it at 0
 };
 
 // The height of the ground at a distance along x and z from the middle, in units. Leave it

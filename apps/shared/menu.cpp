@@ -8,7 +8,8 @@
 
 Menu::Menu(GLFWwindow* window)
 {
-    ImGui::CreateContext();
+    // There may be another one already, which would stay the current one.
+    ImGui::SetCurrentContext(ImGui::CreateContext());
     ImGui::GetIO().IniFilename = nullptr;  // do not leave an imgui.ini behind
     widgets::setStyle();
     ImGui_ImplGlfw_InitForOpenGL(window, true);
@@ -30,6 +31,14 @@ bool Menu::wantsMouse()
 bool Menu::wantsKeyboard()
 {
     return ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantTextInput;
+}
+
+void Menu::ignoreInput()
+{
+    ImGuiIO& io = ImGui::GetIO();
+    io.ClearEventsQueue();
+    io.ClearInputKeys();
+    io.ClearInputMouse();
 }
 
 void Menu::begin(bool mouseCaptured)
