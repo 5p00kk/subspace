@@ -6,7 +6,7 @@
 // mouse and the keyboard, and click anywhere else to grow the result, or with the right button
 // for another one like it. Both buttons together change between flat and hyperbolic space. W, A,
 // S and D walk, and C makes the terminal vanish. Tab opens a menu with everything there is, for
-// debugging.
+// debugging. The mouse wheel or Print Screen takes a photo, which the terminal can show later on.
 //
 // A violet key on the terminal leads to the next place. The switch beside the lab's door turns
 // the light off, and a cord in the dark turns it on again.
@@ -44,7 +44,8 @@ struct App
 {
     Settings settings;
     Controls controls;
-    Screen screen;
+    Photos photos{PROJECT_FOLDER "/recordings"};
+    Screen screen{photos};
     bool aiming = false;         // we look at the terminal's screen
     bool nearKeys = false;       // or anywhere at the terminal
     bool onButton = false;       // or at its violet button
@@ -53,11 +54,22 @@ struct App
     bool travel = false;         // we want to go to the next place
     bool leftSnap = false;       // a mouse button went down for the plant since the last frame
     bool rightSnap = false;
+    bool shoot = false;          // so did the wheel, for a photo
+    bool shooting = false;       // the camera is out, and nothing else can be done
 };
 
 static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int mods)
 {
     App& app = *static_cast<App*>(glfwGetWindowUserPointer(window));
+    if (app.shooting && action != GLFW_RELEASE && key != GLFW_KEY_ESCAPE)
+    {
+        return;
+    }
+    if (key == GLFW_KEY_PRINT_SCREEN && action == GLFW_PRESS)
+    {
+        app.shoot = app.controls.steering;
+        return;
+    }
     const bool typing = app.screen.isTyping();
     if (typing || action == GLFW_RELEASE)
     {
@@ -87,7 +99,7 @@ static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int
 static void onText(GLFWwindow* window, unsigned int character)
 {
     App& app = *static_cast<App*>(glfwGetWindowUserPointer(window));
-    if (app.screen.isTyping())
+    if (app.screen.isTyping() && !app.shooting)
     {
         app.screen.onText(character);
     }
@@ -102,9 +114,17 @@ static void onMouseButton(GLFWwindow* window, int button, int action, int /*mods
     {
         app.screen.onMouseButton(false);
     }
+    if (down && app.shooting)
+    {
+        return;
+    }
     if (down && app.controls.steering)
     {
-        if (left && app.aiming)
+        if (button == GLFW_MOUSE_BUTTON_MIDDLE)
+        {
+            app.shoot = true;
+        }
+        else if (left && app.aiming)
         {
             app.screen.onMouseButton(true);
         }
@@ -328,6 +348,65 @@ private:
     bool goingOff = false;
 };
 
+// After a photo is taken: the hands lift the camera to the eye, it clicks, and they put it away.
+class Shoot
+{
+public:
+    void start(Renderer& renderer)
+    {
+        renderer.raiseCamera(true);
+        stage = Stage::Raising;
+    }
+
+    // Returns whether that is still going on.
+    bool update(double seconds, Renderer& renderer, Music& music, float volume)
+    {
+        const double before = 0.35;  // seconds in which we just look
+        const double after = 0.45;
+        time += seconds;
+        if (stage == Stage::Raising && renderer.cameraIsUp())
+        {
+            stage = Stage::Aiming;
+            time = 0.0;
+        }
+        else if (stage == Stage::Aiming && time > before)
+        {
+            music.playShutter(volume);
+            stage = Stage::Clicking;
+            time = 0.0;
+        }
+        else if (stage == Stage::Clicking && time > Music::delay)
+        {
+            renderer.closeShutter();
+            stage = Stage::Looking;
+            time = 0.0;
+        }
+        else if (stage == Stage::Looking && time > after)
+        {
+            renderer.raiseCamera(false);
+            stage = Stage::Lowering;
+        }
+        else if (stage == Stage::Lowering && renderer.cameraIsAway())
+        {
+            stage = Stage::Idle;
+        }
+        return stage != Stage::Idle;
+    }
+
+private:
+    enum class Stage
+    {
+        Idle,
+        Raising,
+        Aiming,
+        Clicking,  // but not heard yet
+        Looking,
+        Lowering
+    };
+    Stage stage = Stage::Idle;
+    double time = 0.0;  // seconds since it began
+};
+
 // Makes the terminal vanish and come back, just when that is heard.
 class Vanishing
 {
@@ -422,6 +501,7 @@ static void run(GLFWwindow* window, const LSystem& start)
     Passage passage;
     Lights lights;
     Vanishing vanishing;
+    Shoot shoot;
     float buttonLight = 0.0f;
     DrawTimer drawTimer;
     Music music;
@@ -443,6 +523,19 @@ static void run(GLFWwindow* window, const LSystem& start)
             gardener.plant(design.plant());
             app.screen.changed = false;
         }
+        app.photos.update();
+        if (app.screen.again)
+        {
+            design.restore(app.screen.again->system, app.settings);
+            if (app.settings.growth == Growth::Tree)
+            {
+                app.settings.space = app.screen.again->space;
+            }
+            gardener.plant(design.plant());
+            app.screen.again.reset();
+            app.screen.surprise = app.screen.changed = false;
+        }
+        app.shooting = shoot.update(input.seconds, renderer, music, app.settings.musicVolume);
         if (app.travel)
         {
             app.travel = false;
@@ -465,7 +558,7 @@ static void run(GLFWwindow* window, const LSystem& start)
             walker.stand(camera, groundIn(Look::Dark));
         }
         vanishing.update(input.seconds, app.settings.showTerminal, music, app.settings.musicVolume, picture.showTerminals);
-        gardener.update(app.settings, gesture.isWaiting(), input.seconds, renderer, picture);
+        gardener.update(app.settings, gesture.isWaiting() || app.shooting, input.seconds, renderer, picture);
         if (camera.geometry() != geometryOf(picture.space))
         {
             camera.setGeometry(geometryOf(picture.space));
@@ -473,20 +566,21 @@ static void run(GLFWwindow* window, const LSystem& start)
         music.setMood(moodOf(picture.look));
         music.setVolume(app.settings.music ? app.settings.musicVolume : 0.0f);
 
-        camera.turn(input.look.x, input.look.y);
-        Walker::Input steps = app.screen.isTyping() ? Walker::Input() : readWalkKeys(window, app.controls.jump);
+        const glm::dvec2 look = app.shooting ? glm::dvec2(0.0) : input.look;
+        camera.turn(look.x, look.y);
+        Walker::Input steps = app.screen.isTyping() || app.shooting ? Walker::Input() : readWalkKeys(window, app.controls.jump);
         steps.run = false;  // only walking here
         walker.update(camera, steps, groundIn(picture.look), input.seconds);
         app.controls.jump = false;
         Motion motion = walker.motion();
         motion.lowered = app.nearKeys ? 1.0f : 0.0f;
-        renderer.moveHands(motion, glm::vec2(input.look), static_cast<float>(input.seconds));
+        renderer.moveHands(motion, glm::vec2(look), static_cast<float>(input.seconds));
 
         std::optional<glm::vec2> aim;
         app.onButton = false;
         const bool dark = picture.look == Look::Dark;
         app.onSwitch = dark ? aimsAtCord(camera, cordPlace()) : picture.look == Look::Lab && aimsAtSwitch(camera);
-        if (passage.hasPower() && picture.showTerminals)
+        if (passage.hasPower() && picture.showTerminals && !app.shooting)
         {
             const Tree terminal = terminalPlace(picture.look);
             aim = aimAtTerminal(camera, terminal);
@@ -506,8 +600,21 @@ static void run(GLFWwindow* window, const LSystem& start)
 
         int width, height;
         glfwGetFramebufferSize(window, &width, &height);
+        width = std::max(width, 1);
+        height = std::max(height, 1);
+        if (app.shoot && !passage.isUnderWay())
+        {
+            // The world as we see it now, but without our hands. The camera comes out afterwards.
+            RenderSettings photo = picture;
+            photo.showHands = false;
+            renderer.draw(camera, photo, width, height);
+            app.photos.take(gardener.shown(), width, height);
+            shoot.start(renderer);
+            app.shooting = true;
+        }
+        app.shoot = false;
         drawTimer.start();
-        renderer.draw(camera, picture, std::max(width, 1), std::max(height, 1));
+        renderer.draw(camera, picture, width, height);
         drawTimer.stop();
         if (!app.controls.showMenu)
         {

@@ -2,6 +2,7 @@
 
 #include "design.hpp"
 #include "engine/core/gl.hpp"
+#include "photos.hpp"
 #include "settings.hpp"
 
 #include <glm/glm.hpp>
@@ -12,11 +13,12 @@
 struct ImGuiContext;
 
 // What the terminal beside the plant shows: the main rule of the next plant and what matters
-// most besides, to be read and changed. The menu has the rest. It is a Dear ImGui of its own that draws into a picture instead of the window.
+// most besides, to be read and changed. The menu has the rest. Another page has the photos. It is a Dear ImGui of its own that draws into a picture instead of the window.
 class Screen
 {
 public:
-    Screen();
+    // Keeps a reference to "photos".
+    explicit Screen(Photos& photos);
     ~Screen();
     Screen(const Screen&) = delete;
     Screen& operator=(const Screen&) = delete;
@@ -42,9 +44,17 @@ public:
     // Whether something changed that has not grown yet.
     bool changed = false;
 
+    // The plant on a photo that is to grow once more. Whoever does that empties this.
+    std::optional<PlantRecord> again;
+
 private:
+    void drawPhotos(bool onButton);
     void drawContents(Design& design, Settings& settings, const std::string& message, bool failed, bool onButton);
 
+    Photos& photos;
+    bool onPhotos = false;   // that page is open
+    std::size_t photo = 0;   // the one we see there
+    double sureUntil = 0.0;  // until then, another click deletes it
     ImGuiContext* context;
     GLuint texture = 0;
     GLuint framebuffer = 0;

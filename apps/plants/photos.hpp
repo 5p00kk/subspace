@@ -1,0 +1,69 @@
+#pragma once
+
+#include "engine/core/gl.hpp"
+#include "engine/core/screenshot.hpp"
+#include "engine/objects/lsystem.hpp"
+#include "engine/core/space.hpp"
+#include "plants.hpp"
+
+#include <future>
+#include <string>
+#include <vector>
+
+// Everything that it takes to grow a plant once more, and where it stood.
+struct PlantRecord
+{
+    engine::LSystem system;  // with its step and its variation
+    Growth growth = Growth::Tree;
+    engine::Space space = engine::Space::Flat;
+    int place = 0;  // see placeLooks
+};
+
+// Photos of plants. Each one is a PNG in a folder, next to a text file of the same name that
+// says how to grow the plant again. Those from earlier are there from the start.
+class Photos
+{
+public:
+    explicit Photos(std::string folder);
+    ~Photos();
+    Photos(const Photos&) = delete;
+    Photos& operator=(const Photos&) = delete;
+
+    // Takes one of what has been drawn so far this frame. It is written on another thread.
+    void take(const PlantRecord& plant, int width, int height);
+
+    // Call once per frame. Whatever other threads have finished arrives here.
+    void update();
+
+    struct Photo
+    {
+        std::string path;
+        std::string date;
+        PlantRecord plant;
+    };
+    const std::vector<Photo>& all() const;  // the oldest one first
+
+    // Deletes both of its files for good.
+    void remove(std::size_t index);
+
+    // One of them as a small gray texture, for the terminal. 0 until it is loaded, or if it
+    // cannot be.
+    GLuint picture(std::size_t index);
+    float shape() const;  // how wide that is compared to its height
+
+    // Why the last one could not be saved, loaded or deleted, or empty.
+    const std::string& mistake() const;
+
+private:
+    void finishSaving();
+
+    std::string folder;
+    std::vector<Photo> photos;
+    std::future<Photo> saving;
+    std::future<engine::Picture> loading;
+    std::string wanted;  // the path of what is in the texture, or will be
+    bool ready = false;
+    GLuint texture = 0;
+    float pictureShape = 1.0f;
+    std::string problem;
+};

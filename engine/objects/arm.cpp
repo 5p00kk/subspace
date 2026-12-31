@@ -9,7 +9,7 @@
 namespace engine
 {
 
-static ArmPose blend(const ArmPose& a, const ArmPose& b, float part)
+ArmPose blend(const ArmPose& a, const ArmPose& b, float part)
 {
     return {glm::mix(a.wrist, b.wrist, part),       glm::mix(a.elbow, b.elbow, part),
             glm::mix(a.pointing, b.pointing, part), glm::mix(a.back, b.back, part),

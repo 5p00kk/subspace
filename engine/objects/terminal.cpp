@@ -283,47 +283,6 @@ TreeModel makeTerminal()
     return model;
 }
 
-// A stem of mold along these points, with round corners.
-static StemPath stemAlong(std::vector<glm::vec3> corners, float radius, int number)
-{
-    // Cutting off all corners a few times makes a smooth curve.
-    for (int round = 0; round < 3; ++round)
-    {
-        std::vector<glm::vec3> cut = {corners.front()};
-        for (std::size_t i = 0; i + 1 < corners.size(); ++i)
-        {
-            cut.push_back(glm::mix(corners[i], corners[i + 1], 0.25f));
-            cut.push_back(glm::mix(corners[i], corners[i + 1], 0.75f));
-        }
-        cut.push_back(corners.back());
-        corners = std::move(cut);
-    }
-
-    StemPath path;
-    path.stem = number;
-    path.parentDirection = glm::vec3(0.0f);
-    glm::vec3 side(0.3f, 0.2f, 0.93f);
-    float along = 0.0f;
-    const int pieces = 2;
-    for (std::size_t i = 0; i + 1 < corners.size(); ++i)
-    {
-        const glm::vec3 direction = glm::normalize(corners[i + 1] - corners[i]);
-        side = glm::normalize(side - direction * glm::dot(side, direction));
-        for (int k = i == 0 ? 0 : 1; k <= pieces; ++k)
-        {
-            StemPoint point;
-            point.center = glm::mix(corners[i], corners[i + 1], static_cast<float>(k) / static_cast<float>(pieces));
-            point.side = side;
-            point.other = glm::cross(direction, side);
-            point.radius = radius;
-            along += path.points.empty() ? 0.0f : glm::distance(path.points.back().center, point.center);
-            point.along = along;
-            path.points.push_back(point);
-        }
-    }
-    return path;
-}
-
 TreeModel makeMoldyTerminal()
 {
     TreeModel model;

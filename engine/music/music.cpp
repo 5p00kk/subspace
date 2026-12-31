@@ -123,6 +123,35 @@ private:
     int sample = 0;
 };
 
+// The shutter of an old camera: it opens, a spring whirrs, and it closes.
+class Shutter
+{
+public:
+    void start(float volume)
+    {
+        loudness = volume;
+        sample = 0;
+    }
+
+    float next()
+    {
+        const float seconds = static_cast<float>(sample) / static_cast<float>(MusicSynth::sampleRate);
+        if (loudness <= 0.0f || seconds > 0.5f)
+        {
+            return 0.0f;
+        }
+        ++sample;
+        const float whirr = std::sin(6.2832f * 2100.0f * seconds) * (0.5f + 0.5f * std::sin(6.2832f * 95.0f * seconds)) * std::exp(-22.0f * seconds);
+        return loudness * (0.40f * knock(random, seconds, 520.0f) + 0.25f * knock(random, seconds - 0.012f, 900.0f) + 0.035f * whirr +
+                           0.50f * knock(random, seconds - 0.095f, 340.0f));
+    }
+
+private:
+    std::minstd_rand random;
+    float loudness = 0.0f;
+    int sample = 0;
+};
+
 // The same snap, but deeper, with a short thump of bass. And it breaks: the click is overloaded
 // and falls apart into a few more.
 class DeepSnap
@@ -337,6 +366,11 @@ void Music::playPassage(float volume)
     wantedPassage = volume;
 }
 
+void Music::playShutter(float volume)
+{
+    wantedShutter = volume;
+}
+
 void Music::playSwitch(float volume)
 {
     wantedSwitch = volume;
@@ -396,6 +430,7 @@ void Music::play()
     DeepSnap deepSnap;
     Passage passage;
     Switch lightSwitch;
+    Shutter shutter;
     Rocks rocks;
     while (!stopping)
     {
@@ -417,6 +452,11 @@ void Music::play()
         {
             rocks.start(falling);
         }
+        const float shooting = wantedShutter.exchange(0.0f);
+        if (shooting > 0.0f)
+        {
+            shutter.start(shooting);
+        }
         const float switching = wantedSwitch.exchange(0.0f);
         if (switching > 0.0f)
         {
@@ -430,7 +470,7 @@ void Music::play()
         for (std::size_t i = 0; i < samples.size(); i += 2)
         {
             volume += 0.0002f * (goal - volume);
-            const float loud = passage.next() + lightSwitch.next() + rocks.next();
+            const float loud = passage.next() + lightSwitch.next() + shutter.next() + rocks.next();
             const float music = volume * passage.musicShare();
             const float click = snap.next();          // the left hand
             const float deepClick = deepSnap.next();  // the right one

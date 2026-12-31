@@ -9,6 +9,7 @@
 
 // Where a tree can stand. All of these are looks of the engine. Mold only grows in the dark.
 constexpr engine::Look placeLooks[] = {engine::Look::Lab, engine::Look::Pretty, engine::Look::Jungle};
+constexpr const char* placeNames[] = {"lab", "beach", "jungle"};
 constexpr int placeCount = static_cast<int>(std::size(placeLooks));
 constexpr int labPlace = 0;
 
