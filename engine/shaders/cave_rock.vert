@@ -1,4 +1,4 @@
-// The cave's ceiling, its stones and hanging plants, see cave.cpp.
+// The cave's ceiling, its stones and hanging plants, see cave.cpp. Joined after project.glsl.
 
 layout(location = 0) in vec4 inPosition;
 layout(location = 1) in vec4 inNormal;
@@ -17,5 +17,5 @@ void main()
     worldPlace = inPosition.xyz;
     worldFacing = inNormal.xyz;
     onSurface = vec2(inNormal.w, inPosition.w);
-    gl_Position = projection * view * vec4(worldPlace, 1.0);
+    gl_Position = projection * view * intoSpace(worldPlace);
 }

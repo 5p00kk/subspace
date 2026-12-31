@@ -31,13 +31,6 @@ float caveGround(float x, float z)
            0.35f * std::exp(-r * r / 7.0f) + 0.035f * std::pow(std::max(r - 9.0f, 0.0f), 1.5f);
 }
 
-// Seen from above.
-static glm::vec2 holeMiddle()
-{
-    const glm::vec3 sun = caveSun();
-    return glm::vec2(sun.x, sun.z) * (roofHeight - aimHeight) / sun.y;
-}
-
 // The hole is not quite round.
 static float holeRadius(float angle)
 {
@@ -45,12 +38,38 @@ static float holeRadius(float angle)
                        0.03f * std::sin(13.0f * angle + 2.0f));
 }
 
-// Whether something here would stand in the light that falls through the hole.
-static bool isInLight(const glm::vec3& place)
+// Which of the straight lines of light a place is on: where that line crosses the height of the
+// plant's middle. See cave.glsl, which this must match.
+static glm::vec2 throughHole(Geometry geometry, const glm::vec3& place)
 {
-    const glm::vec3 sun = caveSun();
-    const glm::vec2 there = glm::vec2(place.x, place.z) + glm::vec2(sun.x, sun.z) * (roofHeight - place.y) / sun.y;
-    return glm::distance(there, holeMiddle()) < 1.3f * holeSize;
+    const glm::dvec4 point = translation(geometry, glm::dvec3(0.0, -static_cast<double>(aimHeight), 0.0)) * placeOnFloor(geometry, glm::dvec3(place))[3];
+    const glm::dvec3 sun(caveSun());
+    const double along = glm::dot(glm::dvec3(point), sun);
+    glm::dvec3 beside = glm::dvec3(point) - along * sun;
+    if (geometry == Geometry::Hyperbolic)
+    {
+        beside /= std::sqrt(1.0 + along * along);
+        const double size = std::max(glm::length(beside), 1e-9);
+        beside *= std::asinh(size) / size / radiiPerUnit();
+    }
+    return glm::vec2(glm::dvec2(beside.x, beside.z) - glm::dvec2(sun.x, sun.z) / sun.y * beside.y);
+}
+
+// Where one of these lines meets the roof, seen from above.
+static glm::vec2 onRoof(Geometry geometry, const glm::vec2& line)
+{
+    glm::vec2 place(0.0f);
+    for (int i = 0; i < 60; ++i)
+    {
+        place += 0.7f * (line - throughHole(geometry, {place.x, roofHeight, place.y}));
+    }
+    return place;
+}
+
+// Whether something here would stand in the light that falls through the hole.
+static bool isInLight(Geometry geometry, const glm::vec3& place)
+{
+    return glm::length(throughHole(geometry, place)) < 1.3f * holeSize;
 }
 
 // Lumps of all sizes, between about -1 and 1.
@@ -60,9 +79,9 @@ static float lumps(float x, float z)
            0.18f * std::sin(1.9f * x - 1.3f * z) + 0.14f * std::sin(2.3f * z + 1.7f * x + 2.0f) + 0.07f * std::sin(5.1f * x + 1.2f * std::sin(4.3f * z));
 }
 
-static float roofAt(float x, float z)
+static float roofAt(Geometry geometry, float x, float z)
 {
-    const float away = std::max(glm::distance(glm::vec2(x, z), holeMiddle()) - holeSize, 0.0f);
+    const float away = std::max(glm::length(throughHole(geometry, {x, roofHeight, z})) - holeSize, 0.0f);
     return roofHeight - 0.09f * away + 0.75f * lumps(x, z) * glm::smoothstep(0.0f, 2.5f, away);
 }
 
@@ -132,10 +151,10 @@ static void addDripstone(MeshData& mesh, Random& random, const glm::vec3& foot, 
 }
 
 // From the floor to the ceiling.
-static void addColumn(MeshData& mesh, Random& random, float x, float z)
+static void addColumn(MeshData& mesh, Geometry geometry, Random& random, float x, float z)
 {
     const float low = caveGround(x, z) - 0.3f;
-    const float high = roofAt(x, z) + 0.4f;
+    const float high = roofAt(geometry, x, z) + 0.4f;
     const float radius = random.between(0.35f, 0.75f);
     const float turn = random.between(0.0f, 6.28f);
     const auto placeAt = [&](float along, float around)
@@ -170,28 +189,43 @@ static void addVine(MeshData& mesh, Random& random, const glm::vec3& top, float 
     }
 }
 
-MeshData makeCave()
+MeshData makeCave(Geometry geometry)
 {
     MeshData mesh;
     Random random(21);
-    const glm::vec2 middle = holeMiddle();
+
+    // The edge of the hole. Finding it takes a while, so do that once for many angles.
+    const int angles = 720;
+    std::vector<glm::vec2> edge;
+    for (int i = 0; i <= angles; ++i)
+    {
+        const float angle = glm::two_pi<float>() * static_cast<float>(i) / static_cast<float>(angles);
+        edge.push_back(onRoof(geometry, holeRadius(angle) * glm::vec2(std::cos(angle), std::sin(angle))));
+    }
+    const auto edgeAt = [&edge, angles](float angle)
+    {
+        const float turns = angle / glm::two_pi<float>();
+        const float place = (turns - std::floor(turns)) * static_cast<float>(angles);
+        const std::size_t index = std::min(static_cast<std::size_t>(place), edge.size() - 2);
+        return glm::mix(edge[index], edge[index + 1], place - static_cast<float>(index));
+    };
 
     // The ceiling goes outwards from the edge of the hole, and up from it to the open air.
     const float farthest = 30.0f;
     const auto roof = [&](float along, float around)
     {
         const float angle = glm::two_pi<float>() * around;
-        const float r = holeRadius(angle) + farthest * along * along;
-        const glm::vec2 place = middle + r * glm::vec2(std::cos(angle), std::sin(angle));
-        return glm::vec3(place.x, roofAt(place.x, place.y), place.y);
+        const glm::vec2 place = edgeAt(angle) + farthest * along * along * glm::vec2(std::cos(angle), std::sin(angle));
+        return glm::vec3(place.x, roofAt(geometry, place.x, place.y), place.y);
     };
     addNet(mesh, 60, 120, roof, [](float) { return 1.0f; });
     const auto chimney = [&](float along, float around)
     {
         const float angle = glm::two_pi<float>() * around;
         const float rough = 0.12f * std::sin(9.0f * angle + 5.0f * along) + 0.10f * std::sin(5.0f * angle - 7.0f * along + 1.0f) + 0.05f * std::sin(23.0f * angle + 3.0f * along);
-        const float r = holeRadius(angle) + (1.1f * along + rough) * std::min(6.0f * along, 1.0f);
-        return glm::vec3(middle.x + r * std::cos(angle), roofHeight + 2.6f * along, middle.y + r * std::sin(angle));
+        const float out = (1.1f * along + rough) * std::min(6.0f * along, 1.0f);
+        const glm::vec2 place = edgeAt(angle) + out * glm::vec2(std::cos(angle), std::sin(angle));
+        return glm::vec3(place.x, roofHeight + 2.6f * along, place.y);
     };
     addNet(mesh, 12, 120, chimney, [](float) { return 1.0f; });
 
@@ -205,8 +239,9 @@ MeshData makeCave()
         const float crowd = 0.5f + 0.5f * std::sin(0.9f * x + 1.3f * std::sin(0.7f * z));
         const float size = random.between(0.0f, 1.0f);
         const float length = 0.35f + 1.2f * size + 3.6f * std::pow(size, 5.0f);
-        const float top = roofAt(x, z);
-        const bool free = std::hypot(x, z) < caveEnd && glm::distance(glm::vec2(x, z), middle) > 1.22f * holeSize && !isInLight({x, top - 1.2f * length, z}) && !isInLight({x, top - 0.5f * length, z});
+        const float top = roofAt(geometry, x, z);
+        const bool free = std::hypot(x, z) < caveEnd && glm::length(throughHole(geometry, {x, roofHeight, z})) > 1.22f * holeSize && !isInLight(geometry, {x, top - 1.2f * length, z}) &&
+                          !isInLight(geometry, {x, top - 0.5f * length, z});
         if (free && random.between(0.0f, 1.0f) < 0.25f + 0.75f * crowd)
         {
             addDripstone(mesh, random, {x, top + 0.25f, z}, length + 0.25f, 0.07f + 0.10f * length * random.between(0.6f, 1.2f), false);
@@ -227,17 +262,17 @@ MeshData makeCave()
         const float angle = 0.35f + 0.70f * static_cast<float>(i) + random.between(-0.15f, 0.15f);
         const float r = random.between(12.0f, 17.0f);
         const glm::vec2 place = r * glm::vec2(std::cos(angle), std::sin(angle));
-        if (glm::distance(place, middle) > 1.4f * holeSize)
+        if (glm::length(throughHole(geometry, {place.x, roofHeight, place.y})) > 1.4f * holeSize)
         {
-            addColumn(mesh, random, place.x, place.y);
+            addColumn(mesh, geometry, random, place.x, place.y);
         }
     }
 
     for (int i = 0; i < 46; ++i)
     {
         const float angle = random.between(0.0f, 6.28f);
-        const float r = holeRadius(angle) + random.between(-0.02f, 0.25f);
-        const glm::vec2 place = middle + r * glm::vec2(std::cos(angle), std::sin(angle));
+        const float out = random.between(-0.02f, 0.25f);
+        const glm::vec2 place = edgeAt(angle) + out * glm::vec2(std::cos(angle), std::sin(angle));
         const float size = random.between(0.0f, 1.0f);
         addVine(mesh, random, {place.x, roofHeight + 0.1f, place.y}, 0.5f + 1.2f * size + 2.2f * std::pow(size, 4.0f));
     }
@@ -294,7 +329,7 @@ std::vector<float> makeCaveNoise()
     return values;
 }
 
-MeshData makeCaveLights()
+MeshData makeCaveLights(Geometry geometry)
 {
     MeshData mesh;
     Random random(5);
@@ -321,7 +356,7 @@ MeshData makeCaveLights()
         {
             const float x = place.x + random.between(-1.6f, 1.6f);
             const float z = place.y + random.between(-1.6f, 1.6f);
-            const float y = above ? roofAt(x, z) - random.between(0.05f, 0.7f) : std::max(height + random.between(-0.8f, 0.8f), caveGround(x, z) + 0.2f);
+            const float y = above ? roofAt(geometry, x, z) - random.between(0.05f, 0.7f) : std::max(height + random.between(-0.8f, 0.8f), caveGround(x, z) + 0.2f);
             add({x, y, z}, random.between(0.025f, 0.055f));
         }
     }

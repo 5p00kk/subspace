@@ -29,10 +29,10 @@ constexpr bool isRoom(Look look)
     return look == Look::Lab || look == Look::Dark;
 }
 
-// The lab also exists in hyperbolic space, but the dark and the cave only in flat space.
+// The lab and the cave also exist in hyperbolic space, but the dark only in flat space.
 constexpr bool existsIn(Look look, Space space)
 {
-    return (!isRoom(look) && look != Look::Cave) || space == Space::Flat || (look == Look::Lab && space == Space::Hyperbolic);
+    return (!isRoom(look) && look != Look::Cave) || space == Space::Flat || (look != Look::Dark && space == Space::Hyperbolic);
 }
 
 // These look like an old film: grain that keeps moving, and dark corners.

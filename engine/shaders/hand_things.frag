@@ -93,7 +93,7 @@ void main()
     }
     if (cave)
     {
-        lit *= caveBeam((worldFromCamera * vec4(inCamera, 1.0)).xyz);
+        lit *= caveBeam(placeFromCamera(worldFromCamera, inCamera));
     }
     float facingSun = dot(normal, cameraSun);
     vec3 halfway = normalize(cameraSun - direction);

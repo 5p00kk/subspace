@@ -1,35 +1,16 @@
 // What sand and trees have in common in flat and hyperbolic space. Points,
 // directions and the dot product are the ones from geometry.hpp; in hyperbolic space
-// w counts negatively. Joined after trees.glsl.
+// w counts negatively. Joined after trees.glsl
+// and project.glsl.
 
 in vec4 worldPosition;
 in vec4 cameraPosition;
 
-uniform bool hyperbolic;
-uniform float unitsPerRadius;  // 1 in flat space
 uniform vec4 eye;
 uniform vec4 sun;              // a direction, or a point at infinity in hyperbolic space
 uniform vec3 cameraUp;
 uniform vec3 cameraSun;
 uniform mat4 treeFromWorld[MAX_TREES];  // world -> place of the tree
-
-float product(vec4 a, vec4 b)
-{
-    return dot(a.xyz, b.xyz) - (hyperbolic ? a.w * b.w : 0.0);
-}
-
-// Points between the corners fall slightly inside the hyperboloid; put them back.
-vec4 ontoSpace(vec4 point)
-{
-    return point / (hyperbolic ? sqrt(max(-product(point, point), 1e-12)) : point.w);
-}
-
-// The unit direction at "from" along the straight line towards "to".
-vec4 directionTo(vec4 from, vec4 to)
-{
-    vec4 direction = hyperbolic ? to + product(from, to) * from : to - from;
-    return direction / sqrt(max(product(direction, direction), 1e-12));
-}
 
 vec4 directionToSun(vec4 point)
 {

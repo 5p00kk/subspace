@@ -48,6 +48,8 @@ private:
         Mesh tile;
         Mesh solidTile;
         std::vector<glm::dmat4> tileModels;
+        Mesh caveRock;  // made when the cave is first used
+        Mesh caveLights;
     };
 
     static World makeWorld(Geometry geometry, const std::vector<Box>& boxes);
@@ -80,7 +82,7 @@ private:
     void drawLab(const Frame& frame);
     void drawCurvedLab(const Frame& frame);
     void drawMold(const Frame& frame);
-    void drawCave(const Frame& frame);
+    void drawCave(const Frame& frame, World& world);
 
     LookProgram simplePrograms;
     LookProgram sandPrograms;
@@ -93,8 +95,6 @@ private:
     LookProgram cavePrograms;
     LookProgram caveSkyPrograms;
     LookProgram caveLightPrograms;
-    Mesh caveRock;
-    Mesh caveLights;
     MoldPainter& moldPainter;
     EmptyVertices emptyVertices;
     World flatWorld;

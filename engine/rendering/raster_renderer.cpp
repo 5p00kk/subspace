@@ -72,6 +72,8 @@ void RasterRenderer::destroyWorld(World& world)
     destroyMesh(world.startTile);
     destroyMesh(world.tile);
     destroyMesh(world.solidTile);
+    destroyMesh(world.caveRock);
+    destroyMesh(world.caveLights);
 }
 
 RasterRenderer::RasterRenderer(const std::vector<Box>& boxes, MoldPainter& painter)
@@ -85,9 +87,9 @@ RasterRenderer::RasterRenderer(const std::vector<Box>& boxes, MoldPainter& paint
                    natureShader({"moss.glsl", "lab_size.glsl", "lab.glsl", "lab_room.frag"})),
       curvedRoomPrograms({"curved_lab.vert"},
                          natureShader({"moss.glsl", "lab_size.glsl", "lab.glsl", "curved_lab.glsl", "curved_lab_room.frag"})),
-      cavePrograms({"cave_rock.vert"}, natureShader({"cave_rock.frag"})),
+      cavePrograms({"project.glsl", "cave_rock.vert"}, natureShader({"cave_rock.frag"})),
       caveSkyPrograms({"fullscreen.vert"}, natureShader({"cave_sky.frag"})),
-      caveLightPrograms({"cave_lights.vert"}, {"cave_lights.frag"}),
+      caveLightPrograms({"project.glsl", "cave_lights.vert"}, {"cave_lights.frag"}),
       moldPainter(painter),
       flatWorld(makeWorld(Geometry::Flat, boxes)),
       hyperbolicWorld(makeWorld(Geometry::Hyperbolic, boxes))
@@ -97,8 +99,6 @@ RasterRenderer::RasterRenderer(const std::vector<Box>& boxes, MoldPainter& paint
 RasterRenderer::~RasterRenderer()
 {
     destroyMesh(curvedRoom);
-    destroyMesh(caveRock);
-    destroyMesh(caveLights);
     destroyWorld(hyperbolicWorld);
     destroyWorld(flatWorld);
 }
@@ -137,7 +137,7 @@ void RasterRenderer::draw(const Camera& camera, const Nature* nature, const Rend
     }
     if (settings.look == Look::Cave)
     {
-        drawCave(frame);
+        drawCave(frame, world);
         return;
     }
     drawSky(frame);
@@ -272,7 +272,7 @@ void RasterRenderer::drawSand(const Frame& frame, const World& world)
     for (const glm::dmat4& model : world.tileModels)
     {
         const double halfTile = 7.0;  // from the middle of a tile to its corners, at most, in units
-        if (frame.settings.look == Look::Cave && glm::length(glm::dvec3(model[3])) > static_cast<double>(caveEnd) + halfTile)
+        if (frame.settings.look == Look::Cave && glm::length(offsetOf(frame.geometry, model[3])) > static_cast<double>(caveEnd) + halfTile)
         {
             continue;  // too dark to see
         }
@@ -358,12 +358,12 @@ void RasterRenderer::drawCurvedLab(const Frame& frame)
     glDisable(GL_CULL_FACE);
 }
 
-void RasterRenderer::drawCave(const Frame& frame)
+void RasterRenderer::drawCave(const Frame& frame, World& world)
 {
-    if (caveRock.vertexArray == 0)
+    if (world.caveRock.vertexArray == 0)
     {
-        caveRock = uploadMesh(makeCave());
-        caveLights = uploadMesh(makeCaveLights());
+        world.caveRock = uploadMesh(makeCave(frame.geometry));
+        world.caveLights = uploadMesh(makeCaveLights(frame.geometry));
     }
     const glm::mat4 view(frame.view);
     const GLuint program = prepare(cavePrograms, frame);
@@ -371,10 +371,10 @@ void RasterRenderer::drawCave(const Frame& frame)
 
     // Many stones hide each other, and their light takes long to work out. See drawTrees().
     glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-    caveRock.draw();
+    world.caveRock.draw();
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glDepthFunc(GL_LEQUAL);
-    caveRock.draw();
+    world.caveRock.draw();
 
     const GLuint sky = prepare(caveSkyPrograms, frame);
     setUniform(sky, "halfView", tanHalfView * glm::vec2(frame.aspect, 1.0f));
@@ -386,12 +386,14 @@ void RasterRenderer::drawCave(const Frame& frame)
 
     const GLuint lights = caveLightPrograms.use(Look::Cave);
     setUniform(lights, "view", view);
+    setUniform(lights, "hyperbolic", frame.geometry == Geometry::Hyperbolic);
+    setUniform(lights, "unitsPerRadius", unitsPerRadius(frame.geometry));
     setUniform(lights, "projection", frame.projection);
     setUniform(lights, "pixelSize", pixelSize(frame.height));
     glDepthMask(GL_FALSE);
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE);
-    caveLights.draw();
+    world.caveLights.draw();
     glDisable(GL_BLEND);
     glDepthMask(GL_TRUE);
 }

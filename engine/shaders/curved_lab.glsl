@@ -1,5 +1,5 @@
 // The lab in hyperbolic space: a room with ten straight walls, and only right angles. Joined after
-// lab.glsl, whose paint it uses.
+// project.glsl, and lab.glsl, whose paint it uses.
 //
 // Points and directions are the ones from geometry.hpp. Lengths are in curvature radii, except
 // those for paint, which are in units. Dividing a point by its w makes straight lines straight,
@@ -16,7 +16,6 @@ const float halfWall = 0.80852;   // half the length of a wall
 
 const float halfTile = 0.530638;  // of the squares that meet in fives
 
-uniform float unitsPerRadius;
 uniform vec4 eye;
 uniform vec4 sun;
 uniform mat4 treeFromWorld[MAX_TREES];
@@ -29,27 +28,6 @@ struct CurvedHit
     int part;
     int number;  // of the wall, or the side of the planter
 };
-
-float product(vec4 a, vec4 b)
-{
-    return dot(a.xyz, b.xyz) - a.w * b.w;
-}
-
-vec4 ontoSpace(vec4 point)
-{
-    return point / sqrt(max(-product(point, point), 1e-9));
-}
-
-vec4 directionTo(vec4 from, vec4 to)
-{
-    vec4 direction = to + product(from, to) * from;
-    return direction / sqrt(max(product(direction, direction), 1e-12));
-}
-
-float distanceBetween(vec4 a, vec4 b)
-{
-    return acosh(max(-product(a, b), 1.0));
-}
 
 // A straight plane at a right angle to a line from the middle: its normal, everywhere.
 vec4 planeAt(vec3 way, float distance)

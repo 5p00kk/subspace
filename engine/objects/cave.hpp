@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/core/geometry.hpp"
 #include "engine/core/mesh_data.hpp"
 
 #include <glm/glm.hpp>
@@ -25,9 +26,12 @@ glm::vec3 caveSun();
 // Height of its floor in units, at a distance along x and z from the middle.
 float caveGround(float x, float z);
 
+// Everything here is in flat coordinates, and project.glsl puts it into its space. Only the hole
+// is in another place in each space, because light has to come through it in straight lines.
+
 // The ceiling, stalactites, stalagmites, and the plants that hang from the edge of the hole. For
 // leaves u and v are those of trees. Rock has a u of 11, and v is how much light gets there.
-MeshData makeCave();
+MeshData makeCave(Geometry geometry);
 
 // What the shaders need to draw the light that falls in, as a square picture. The first number is
 // how far outside the edge of the hole a place is, in units; the picture covers "reach" units to
@@ -46,6 +50,6 @@ std::vector<float> makeCaveNoise();
 
 // The little lights. Every four-cornered patch has its middle as the position. The normal holds
 // the corner, from -1 to 1, and when it twinkles; v is its size.
-MeshData makeCaveLights();
+MeshData makeCaveLights(Geometry geometry);
 
 } // namespace engine

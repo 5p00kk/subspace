@@ -21,14 +21,14 @@ void main()
     float sunBehind = -product(toSun, toEye);
 
     vec3 color = treeColor(tree, local, uv, facingSun, normalize(localNormal).y,
-                           product(normal, toEye), sunBehind, cave ? lit * caveBeam(point.xyz) : lit);
+                           product(normal, toEye), sunBehind, cave ? lit * caveBeam(intoFlat(point)) : lit);
     color = addMist(color, length(cameraPosition.xyz / cameraPosition.w) * unitsPerRadius,
                     normalize(cameraPosition.xyz), cameraUp, cameraSun);
     if (cave)
     {
         // Duller than outside, and dark like everything that is wet.
         color = 0.80 * mix(vec3(dot(color, vec3(0.25, 0.65, 0.10))), color, 0.72);
-        color = caveAir(color, eye.xyz, point.xyz);
+        color = caveAir(color, eye, directionTo(eye, point), unitsPerRadius * distanceBetween(eye, point));
     }
     outColor = vec4(toScreen(color), 1.0);
 }

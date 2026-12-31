@@ -20,7 +20,7 @@ void main()
     float height = groundAt(position).x + 0.01;
 
     // In the cave only this spot is ever in the sun.
-    if (cave && holeAt(throughHole(vec3(position.x, height, position.y)), 1.0) <= 0.0)
+    if (cave && holeAt(throughHole(intoSpace(vec3(position.x, height, position.y))), 1.0) <= 0.0)
     {
         outLight = vec4(share);
         return;

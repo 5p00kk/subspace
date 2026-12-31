@@ -25,7 +25,7 @@ struct Settings : CommonSettings
 {
     int place = 0;  // of a tree, see placeLooks
     Growth growth = Growth::Tree;
-    engine::Space space = engine::Space::Flat;  // or hyperbolic; for trees, and not in the cave
+    engine::Space space = engine::Space::Flat;  // or hyperbolic; for trees
     bool showTerminal = true;
     StepLength step;                            // for trees
 };
