@@ -19,9 +19,10 @@ public:
     // Grow this one next.
     void plant(const engine::LSystem& system);
 
-    // Call once per frame. Follows the settings, and chooses the look of the picture: the
-    // place of a tree, or the dark for mold, which slowly begins to glow.
-    void update(const Settings& settings, double seconds, engine::Renderer& renderer, engine::RenderSettings& picture);
+    // Call once per frame. Follows the settings, and chooses the look and the space of the
+    // picture: those of a tree, or the dark for mold, which slowly begins to glow. Tells the
+    // settings how far F goes, if that was to be chosen.
+    void update(Settings& settings, double seconds, engine::Renderer& renderer, engine::RenderSettings& picture);
 
     // How the last plant turned out, and whether it could not grow.
     const std::string& message() const;
@@ -29,14 +30,29 @@ public:
 
 private:
     void enterTheDark(engine::Renderer& renderer, engine::RenderSettings& picture);
-    void harvest(engine::Look place, engine::Renderer& renderer, engine::RenderSettings& picture);
+    void harvest(Settings& settings, engine::Renderer& renderer, engine::RenderSettings& picture);
+
+    // What to make of the rules.
+    struct Kind
+    {
+        Growth growth = Growth::Tree;
+        engine::Space space = engine::Space::Flat;
+
+        bool operator==(const Kind&) const = default;
+    };
 
     engine::LSystem wish;
-    Growth growth = Growth::Tree;  // what to make of it
-    bool waiting = false;          // the wish is not growing yet
+    Kind kind;
+    bool waiting = false;  // the wish is not growing yet
 
-    std::future<engine::TreeModel> growing;
-    Growth growingAs = Growth::Tree;
+    struct Harvest
+    {
+        engine::TreeModel model;
+        float step = 0.0f;  // how far F went; 0 for mold
+    };
+    static Harvest growNow(engine::LSystem system, Kind kind);
+    std::future<Harvest> growing;
+    Kind growingAs;
 
     bool moldIsThere = false;
     double glow = 0.0;  // from 0 to 1, since the mold is there

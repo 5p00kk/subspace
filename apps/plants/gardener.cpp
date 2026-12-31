@@ -19,27 +19,39 @@ void Gardener::plant(const LSystem& system)
     waiting = true;
 }
 
-void Gardener::update(const Settings& settings, double seconds, Renderer& renderer, RenderSettings& picture)
+Gardener::Harvest Gardener::growNow(LSystem system, Kind kind)
+{
+    if (kind.growth == Growth::Tree && system.step == 0.0f)
+    {
+        system.step = fittingStep(system);
+    }
+    return {grow(system, kind.growth, geometryOf(kind.space)), system.step};
+}
+
+void Gardener::update(Settings& settings, double seconds, Renderer& renderer, RenderSettings& picture)
 {
     const Look place = placeLooks[settings.place];
-    if (settings.growth != growth)
+    const bool mold = settings.growth == Growth::Mold;
+    const Kind wanted{settings.growth, mold ? Space::Flat : settings.space};
+    if (wanted != kind)
     {
-        growth = settings.growth;
-        waiting = true;
-        if (growth == Growth::Mold)
+        if (mold && kind.growth != Growth::Mold)
         {
             enterTheDark(renderer, picture);
         }
+        kind = wanted;
+        waiting = true;
     }
     if (growing.valid() && growing.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
     {
-        harvest(place, renderer, picture);
+        harvest(settings, renderer, picture);
     }
     if (waiting && !growing.valid())
     {
         waiting = false;
-        growingAs = growth;
-        growing = std::async(std::launch::async, grow, wish, growth);
+        growingAs = kind;
+        wish.step = mold || settings.step.fit ? 0.0f : settings.step.units;
+        growing = std::async(std::launch::async, growNow, wish, kind);
     }
 
     if (picture.look == Look::Dark)
@@ -48,8 +60,9 @@ void Gardener::update(const Settings& settings, double seconds, Renderer& render
         glow = moldIsThere ? std::min(glow + seconds / timeToGlow, 1.0) : 0.0;
         picture.moldGlow = static_cast<float>(glm::smoothstep(0.0, 1.0, glow));
     }
-    else if (picture.look != place)
+    else if (picture.look != place && picture.space == kind.space)
     {
+        // In another space we wait for the plant that belongs there.
         picture.look = place;
         renderer.setTrees(plantPlaces(place));
     }
@@ -59,25 +72,32 @@ void Gardener::enterTheDark(Renderer& renderer, RenderSettings& picture)
 {
     // Nobody should see the tree in here, so there is nothing until the mold has grown.
     picture.look = Look::Dark;
+    picture.space = Space::Flat;
     renderer.setTrees({});
     moldIsThere = false;
 }
 
-void Gardener::harvest(Look place, Renderer& renderer, RenderSettings& picture)
+void Gardener::harvest(Settings& settings, Renderer& renderer, RenderSettings& picture)
 {
     try
     {
-        std::vector<TreeModel> models;
-        models.push_back(growing.get());
+        Harvest result = growing.get();
         broken = false;
-        if (growingAs != growth)
+        if (growingAs != kind)
         {
             return;  // we want something else by now
         }
-        moldIsThere = growth == Growth::Mold;
+        if (settings.step.fit && !waiting && result.step > 0.0f)
+        {
+            settings.step = {result.step, false};
+        }
+        std::vector<TreeModel> models;
+        models.push_back(std::move(result.model));
+        moldIsThere = kind.growth == Growth::Mold;
         text = moldIsThere ? std::to_string(models.front().mold.berries.size()) + " berries"
                            : std::to_string(models.front().mesh.vertices.size() / 3) + " triangles";
-        picture.look = moldIsThere ? Look::Dark : place;
+        picture.look = moldIsThere ? Look::Dark : placeLooks[settings.place];
+        picture.space = kind.space;
         renderer.setTrees(plantPlaces(picture.look), std::move(models));
     }
     catch (const std::exception& error)

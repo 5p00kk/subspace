@@ -43,6 +43,7 @@ target_link_libraries(engine_core PUBLIC glfw OpenGL::GL glm::glm Threads::Threa
 
 add_engine_part(objects
   objects/arm.cpp
+  objects/chart.cpp
   objects/ground.cpp
   objects/ground_textures.cpp
   objects/hand_mesh.cpp

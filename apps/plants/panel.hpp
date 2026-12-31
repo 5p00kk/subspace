@@ -23,7 +23,7 @@ public:
     const engine::LSystem& plant() const;
 
     // Changes plant() to one with made-up rules.
-    void makeRandom();
+    void makeRandom(Settings& settings);
 
 private:
     struct Rule
@@ -33,8 +33,9 @@ private:
     };
 
     void show(const engine::LSystem& system);
-    bool drawPlant();
-    bool enter();  // takes over what was typed
+    void start(const engine::LSystem& system, Settings& settings);  // show it at a size that fits
+    bool drawPlant(Settings& settings);
+    bool enter(Settings& settings);  // takes over what was typed
 
     Menu menu;
     RandomKind randomKind = RandomKind::Balanced;
