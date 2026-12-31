@@ -47,6 +47,18 @@ static_assert(std::size(rainyChordNotes) == std::size(chordNotes));
 static const int rainyMelodyNotes[] = {57, 60, 62, 64, 67, 69, 72, 74, 76, 79, 81};
 static_assert(std::size(rainyMelodyNotes) == std::size(melodyNotes));
 
+// And for the cave: open, dark chords that hardly move.
+static const int deepChordNotes[][5] = {
+    {38, 57, 62, 64, 69},  // D minor ninth, without its third
+    {38, 53, 60, 64, 69},  // F major seventh over D
+    {34, 53, 58, 62, 69},  // B flat major seventh
+    {38, 57, 60, 65, 76},  // D minor seventh
+    {43, 53, 58, 62, 69},  // G minor ninth
+    {33, 52, 57, 62, 67},  // A minor seventh, with a fourth
+};
+static_assert(std::size(deepChordNotes) == std::size(chordNotes));
+
+static const double deepStepSeconds = 60.0 / 76.0 / 4.0;  // 76 beats a minute
 static const double synthStepSeconds = 60.0 / 84.0 / 4.0;  // 84 beats a minute
 
 static double frequencyOf(int note)
@@ -65,6 +77,11 @@ MusicSynth::MusicSynth(unsigned seed)
         wave.push_back(static_cast<float>(std::sin(angle) + 0.28 * std::sin(2.0 * angle) +
                                           0.13 * std::sin(3.0 * angle) + 0.05 * std::sin(4.0 * angle) +
                                           0.03 * std::sin(5.0 * angle)));
+    }
+
+    for (std::vector<float>& ear : repeats)
+    {
+        ear.assign(static_cast<std::size_t>(3.0 * deepStepSeconds * sampleRate), 0.0f);
     }
 
     // Lengths without common factors keep the echoes from lining up.
@@ -131,7 +148,7 @@ void MusicSynth::startChord()
     const bool gloomy = mood == Mood::Gloomy;
     const std::size_t choice = chordNumber == 1 ? 0
         : (chordNumber - 1 + (between(0.0f, 1.0f) < 0.3f ? 1 : 0)) % std::size(chordNotes);
-    const auto& notes = gloomy ? darkChordNotes : (mood == Mood::Rainy ? rainyChordNotes : chordNotes);
+    const auto& notes = gloomy ? darkChordNotes : (mood == Mood::Rainy ? rainyChordNotes : (mood == Mood::Deep ? deepChordNotes : chordNotes));
     for (std::size_t i = 0; i < chord.tones.size(); ++i)
     {
         heldNotes[i] = notes[choice][i];
@@ -390,6 +407,12 @@ MusicSynth::Stereo MusicSynth::playRain()
         state[2] += 0.02f * (noise - state[2]);
         out[ear] = heavy * (0.030f * (state[0] - state[1]) + 0.055f * state[2]);
     }
+    return {rain * out[0], rain * out[1]};
+}
+
+MusicSynth::Stereo MusicSynth::playPings()
+{
+    float out[2] = {};
     for (Ping& ping : pings)
     {
         if (ping.level < 1e-5f)
@@ -403,7 +426,7 @@ MusicSynth::Stereo MusicSynth::playRain()
         out[0] += value * (1.0f - ping.pan);
         out[1] += value * ping.pan;
     }
-    return {rain * out[0], rain * out[1]};
+    return {out[0], out[1]};
 }
 
 // Starts the notes of the next sixteenth note.
@@ -488,6 +511,143 @@ MusicSynth::Stereo MusicSynth::playSynthesizers()
             synthetic * (middle + 0.055f * (1.0f + side) * sequence)};
 }
 
+// Starts what belongs to the next sixteenth note.
+void MusicSynth::startDeepStep()
+{
+    const long bar = synthStep / 16;
+    const long inBar = synthStep % 16;
+    if (synthStep % 64 == 0)
+    {
+        startChord();
+    }
+
+    // The bass waits for four bars and the drums for eight. Later both rest now and then.
+    const long part = bar % 40;
+    bassShare = part >= 4 && part < 36 ? 1.0f : 0.0f;
+    drumShare = part >= 8 && part < 32 && part % 16 != 15 ? 1.0f : 0.0f;
+
+    // A line of notes that keeps running in circles, some louder and some sliding into the next.
+    static const int line[] = {0, 0, 12, 0, 7, 0, 3, 12, 0, 10, 0, 7, 0, 12, 3, 5};
+    static const bool rests[] = {false, false, false, true, false, false, false, false, true, false, false, false, true, false, false, false};
+    const long place = (synthStep + (bar / 4 % 2) * 3) % 16;
+    if (!rests[place])
+    {
+        const int home = 50;  // D
+        acidGoal = frequencyOf(home + line[place]) * secondsPerSample;
+        const bool slides = place % 5 == 1;
+        if (!slides)
+        {
+            acidStep = acidGoal;
+            acidTime = 0.0f;
+        }
+        acidAccent = place % 7 == 2 ? 1.0f : 0.0f;
+    }
+
+    // A deep note, and one more that pushes into the next bar.
+    if (inBar == 0 || inBar == 6 || (inBar == 11 && bar % 2 == 1))
+    {
+        const int root = heldNotes[0] < 36 ? heldNotes[0] : heldNotes[0] - 12;
+        subStep = frequencyOf(inBar == 11 ? root + 7 : root) * secondsPerSample;
+        subTime = 0.0f;
+    }
+
+    if (inBar == 0 || inBar == 10 || (inBar == 7 && bar % 4 == 3))
+    {
+        kickTime = 0.0f;
+        kickPhase = 0.0;
+        kickLevel = inBar == 0 ? 1.0f : 0.7f;
+    }
+    if (inBar == 8)
+    {
+        snareTime = 0.0f;
+    }
+    if (inBar % 4 == 2 || between(0.0f, 1.0f) < 0.22f)
+    {
+        hatTime = 0.0f;
+        hatLevel = inBar % 4 == 2 ? 1.0f : between(0.2f, 0.5f);
+    }
+
+    // Drops that fall into the water, and now and then a glassy note far away.
+    if (between(0.0f, 1.0f) < 0.10f)
+    {
+        const float pitch = between(500.0f, 1500.0f);
+        startPing(pitch, pitch * between(1.3f, 1.9f), between(0.04f, 0.09f), between(0.008f, 0.030f), between(0.1f, 0.9f));
+    }
+    if (synthStep % 4 == 0 && between(0.0f, 1.0f) < 0.20f)
+    {
+        const int step = std::uniform_int_distribution<int>(-2, 2)(random);
+        melodyStep = std::clamp(melodyStep + (step == 0 ? 1 : step), 3, melodyCount - 1);
+        const float pitch = static_cast<float>(frequencyOf(melodyNotes[melodyStep]));
+        const float pan = between(0.2f, 0.8f);
+        startPing(pitch, pitch, 2.6f, 0.030f, pan);
+        startPing(2.0f * pitch, 2.0f * pitch, 1.1f, 0.008f, 1.0f - pan);
+    }
+    ++synthStep;
+}
+
+MusicSynth::Stereo MusicSynth::playDeep()
+{
+    const float passed = static_cast<float>(secondsPerSample);
+    const float change = passed / 3.0f;
+    deep += std::clamp((mood == Mood::Deep ? 1.0f : 0.0f) - deep, -change, change);
+    if (deep <= 0.0f)
+    {
+        return {};
+    }
+    if (mood == Mood::Deep && time >= nextStepTime)
+    {
+        startDeepStep();
+        nextStepTime += deepStepSeconds;
+    }
+
+    // The bubbling line: a saw through four filters in a row, whose output is fed back. How far
+    // they open drifts over a minute or so.
+    acidStep += 0.0009 * (acidGoal - acidStep);
+    acidPhase = std::fmod(acidPhase + acidStep, 1.0);
+    const float drift = 0.5f - 0.5f * static_cast<float>(std::cos(twoPi * time / 53.0)) * static_cast<float>(std::cos(twoPi * time / 19.0));
+    const float cutoff = 170.0f + 620.0f * drift + (260.0f + 900.0f * drift) * (1.0f + 0.8f * acidAccent) * std::exp(-acidTime / 0.11f);
+    const float open = 1.0f - std::exp(-6.2832f * cutoff * passed);
+    float value = std::tanh(sawAt(acidPhase, acidStep) - (2.4f + 0.8f * drift) * acidState[3]);
+    for (float& state : acidState)
+    {
+        state += open * (value - state);
+        value = state;
+    }
+    const float acid = 2.6f * value * std::min(acidTime / 0.006f, 1.0f) * std::exp(-acidTime / 0.34f) * (0.8f + 0.4f * acidAccent);
+
+    subPhase = std::fmod(subPhase + subStep, 1.0);
+    const float sub = std::tanh(1.4f * static_cast<float>(std::sin(twoPi * subPhase))) * std::min(subTime / 0.02f, 1.0f) * std::exp(-subTime / 0.75f);
+
+    // Soft drums.
+    kickPhase += static_cast<double>(43.0f + 75.0f * std::exp(-kickTime / 0.035f)) * secondsPerSample;
+    const float kick = kickLevel * static_cast<float>(std::sin(twoPi * kickPhase)) * std::min(kickTime / 0.003f, 1.0f) * std::exp(-kickTime / 0.17f);
+    const float noise = between(-1.0f, 1.0f);
+    snareState[0] += 0.22f * (noise - snareState[0]);
+    snareState[1] += 0.05f * (snareState[0] - snareState[1]);
+    const float snare = (snareState[0] - snareState[1]) * std::min(snareTime / 0.002f, 1.0f) * std::exp(-snareTime / 0.075f);
+    hatState += 0.5f * (noise - hatState);
+    const float hat = hatLevel * (noise - hatState) * std::exp(-hatTime / 0.028f);
+
+    for (float* since : {&acidTime, &subTime, &kickTime, &snareTime, &hatTime})
+    {
+        *since += passed;
+    }
+
+    // What the line and the snare send comes back three steps later, in the other ear, and duller.
+    const float back[2] = {repeats[0][repeatPosition], repeats[1][repeatPosition]};
+    for (int ear = 0; ear < 2; ++ear)
+    {
+        repeatState[ear] += 0.20f * (back[1 - ear] - repeatState[ear]);
+    }
+    repeats[0][repeatPosition] = 0.55f * acid + 0.35f * drumShare * snare + 0.58f * repeatState[0];
+    repeats[1][repeatPosition] = 0.58f * repeatState[1];
+    repeatPosition = (repeatPosition + 1) % repeats[0].size();
+
+    const float middle = 0.085f * bassShare * sub + drumShare * (0.150f * kick + 0.075f * snare);
+    const float side = drumShare * 0.012f * hat;
+    return {deep * (middle + 0.070f * acid + 0.075f * back[0] + 0.7f * side), deep * (middle + 0.070f * acid + 0.075f * back[1] + 1.3f * side)};
+}
+
 MusicSynth::Stereo MusicSynth::echo(Stereo input)
 {
     // Eight delays that feed each other. The mixing below keeps the total energy the
@@ -523,7 +683,7 @@ void MusicSynth::render(float* samples, std::size_t frames)
 {
     for (std::size_t i = 0; i < frames; ++i)
     {
-        const bool stepByStep = mood == Mood::Synthetic;  // then everything starts on the beat
+        const bool stepByStep = mood == Mood::Synthetic || mood == Mood::Deep;  // then everything starts on the beat
         if (!stepByStep && time >= nextChordTime && hasSilentChord())
         {
             startChord();
@@ -534,17 +694,20 @@ void MusicSynth::render(float* samples, std::size_t frames)
             chooseMelody();
         }
 
-        const Stereo wet = playRain();
+        const Stereo rainfall = playRain();
         const Stereo synths = playSynthesizers();
-        const Stereo chord = playChords();
+        const Stereo slow = playDeep();
+        const Stereo drops = playPings();  // of both, so it comes after them
+        const Stereo wet = {rainfall.left + drops.left, rainfall.right + drops.right};
+        const Stereo chord = quieter(playChords(), 1.0f - 0.4f * deep);  // leaves room for the rest
         const Stereo pluck = playPlucks();
         const Stereo wind = quieter(playWind(), 1.0f - synthetic);  // there is none indoors
-        const Stereo far = echo({0.45f * chord.left + 0.9f * pluck.left + 0.25f * wet.left + 0.45f * synths.left,
-                                 0.45f * chord.right + 0.9f * pluck.right + 0.25f * wet.right + 0.45f * synths.right});
-        const float loudness = (2.6f - 0.9f * synthetic) * static_cast<float>(std::min(time / 4.0, 1.0));
-        samples[2 * i] = std::tanh(loudness * (0.8f * chord.left + 0.6f * pluck.left + wind.left + wet.left + synths.left + far.left));
+        const Stereo far = echo({0.45f * chord.left + 0.9f * pluck.left + (0.25f + 1.1f * deep) * wet.left + 0.45f * synths.left + 0.16f * slow.left,
+                                 0.45f * chord.right + 0.9f * pluck.right + (0.25f + 1.1f * deep) * wet.right + 0.45f * synths.right + 0.16f * slow.right});
+        const float loudness = (2.6f - 0.9f * synthetic - 0.8f * deep) * static_cast<float>(std::min(time / 4.0, 1.0));
+        samples[2 * i] = std::tanh(loudness * (0.8f * chord.left + 0.6f * pluck.left + wind.left + wet.left + synths.left + slow.left + far.left));
         samples[2 * i + 1] =
-            std::tanh(loudness * (0.8f * chord.right + 0.6f * pluck.right + wind.right + wet.right + synths.right + far.right));
+            std::tanh(loudness * (0.8f * chord.right + 0.6f * pluck.right + wind.right + wet.right + synths.right + slow.right + far.right));
         time += secondsPerSample;
     }
 }

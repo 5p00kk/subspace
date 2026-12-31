@@ -17,6 +17,9 @@ public:
     // Step along our own axes, in units: +x right, +y up, -z forward.
     void move(const glm::dvec3& localStep);
 
+    // Goes back to at most this far from the origin along the floor, in units.
+    void stayWithin(double reach);
+
     // Radians. Positive yaw turns left, positive pitch looks up.
     void turn(double yaw, double pitch);
 

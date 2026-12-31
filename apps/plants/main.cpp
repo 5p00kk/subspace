@@ -12,6 +12,7 @@
 // the light off, and a cord in the dark turns it on again.
 
 #include "engine/engine.hpp"
+#include "engine/objects/cave.hpp"
 #include "engine/objects/lab.hpp"
 #include "engine/objects/terminal.hpp"
 #include "design.hpp"
@@ -61,6 +62,14 @@ struct App
 static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int mods)
 {
     App& app = *static_cast<App*>(glfwGetWindowUserPointer(window));
+    if (key == GLFW_KEY_F11)
+    {
+        if (action == GLFW_PRESS)
+        {
+            app.controls.onKey(window, key, app.settings);  // at any time, even while typing
+        }
+        return;
+    }
     if (app.shooting && action != GLFW_RELEASE && key != GLFW_KEY_ESCAPE)
     {
         return;
@@ -449,7 +458,7 @@ static bool apply(Magic magic, Design& design, Screen& screen, Settings& setting
     {
         return false;  // the terminal says what is wrong
     }
-    const bool tree = settings.growth == Growth::Tree;
+    const bool canBend = settings.growth == Growth::Tree && existsIn(placeLooks[settings.place], Space::Hyperbolic);
     if (magic == Magic::Grow)
     {
         design.followRules();
@@ -458,7 +467,7 @@ static bool apply(Magic magic, Design& design, Screen& screen, Settings& setting
     {
         design.varyAgain();
     }
-    else if (magic == Magic::ChangeSpace && tree)
+    else if (magic == Magic::ChangeSpace && canBend)
     {
         settings.space = settings.space == Space::Flat ? Space::Hyperbolic : Space::Flat;
     }
@@ -473,6 +482,8 @@ static Mood moodOf(Look look)
         return Mood::Synthetic;
     case Look::Jungle:
         return Mood::Rainy;
+    case Look::Cave:
+        return Mood::Deep;
     case Look::Dark:
         return Mood::Gloomy;
     default:
@@ -571,6 +582,10 @@ static void run(GLFWwindow* window, const LSystem& start)
         Walker::Input steps = app.screen.isTyping() || app.shooting ? Walker::Input() : readWalkKeys(window, app.controls.jump);
         steps.run = false;  // only walking here
         walker.update(camera, steps, groundIn(picture.look), input.seconds);
+        if (picture.look == Look::Cave)
+        {
+            camera.stayWithin(static_cast<double>(caveReach));  // farther in it is too dark
+        }
         app.controls.jump = false;
         Motion motion = walker.motion();
         motion.lowered = app.nearKeys ? 1.0f : 0.0f;

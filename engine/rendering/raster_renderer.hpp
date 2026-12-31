@@ -80,6 +80,7 @@ private:
     void drawLab(const Frame& frame);
     void drawCurvedLab(const Frame& frame);
     void drawMold(const Frame& frame);
+    void drawCave(const Frame& frame);
 
     LookProgram simplePrograms;
     LookProgram sandPrograms;
@@ -89,6 +90,11 @@ private:
     LookProgram roomPrograms;
     LookProgram curvedRoomPrograms;  // the same in hyperbolic space
     Mesh curvedRoom;                // made once it is needed
+    LookProgram cavePrograms;
+    LookProgram caveSkyPrograms;
+    LookProgram caveLightPrograms;
+    Mesh caveRock;
+    Mesh caveLights;
     MoldPainter& moldPainter;
     EmptyVertices emptyVertices;
     World flatWorld;

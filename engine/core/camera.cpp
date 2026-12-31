@@ -41,6 +41,17 @@ void Camera::move(const glm::dvec3& localStep)
     }
 }
 
+void Camera::stayWithin(double reach)
+{
+    const glm::dvec3 offset = floorOffset();
+    const double away = glm::length(offset);
+    if (away > reach)
+    {
+        // In the world's frame, straight towards the origin.
+        body = translation(space, offset * (reach - away) / away) * body;
+    }
+}
+
 void Camera::turn(double yaw, double pitch)
 {
     body = straighten(space, body * rotation(yaw, glm::dvec3(0.0, 1.0, 0.0)));

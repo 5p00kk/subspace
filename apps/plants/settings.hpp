@@ -8,8 +8,8 @@
 #include <iterator>
 
 // Where a tree can stand. All of these are looks of the engine. Mold only grows in the dark.
-constexpr engine::Look placeLooks[] = {engine::Look::Lab, engine::Look::Pretty, engine::Look::Jungle};
-constexpr const char* placeNames[] = {"lab", "beach", "jungle"};
+constexpr engine::Look placeLooks[] = {engine::Look::Lab, engine::Look::Pretty, engine::Look::Jungle, engine::Look::Cave};
+constexpr const char* placeNames[] = {"lab", "beach", "jungle", "cave"};
 constexpr int placeCount = static_cast<int>(std::size(placeLooks));
 constexpr int labPlace = 0;
 
@@ -25,7 +25,7 @@ struct Settings : CommonSettings
 {
     int place = 0;  // of a tree, see placeLooks
     Growth growth = Growth::Tree;
-    engine::Space space = engine::Space::Flat;  // or hyperbolic; for trees
+    engine::Space space = engine::Space::Flat;  // or hyperbolic; for trees, and not in the cave
     bool showTerminal = true;
     StepLength step;                            // for trees
 };
