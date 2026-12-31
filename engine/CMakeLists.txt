@@ -28,9 +28,11 @@ add_engine_part(core
   core/geometry.cpp
   core/look.cpp
   core/mesh.cpp
+  core/ray_nodes.cpp
   core/recorder.cpp
   core/screenshot.cpp
   core/shader.cpp
+  core/shape_mesh.cpp
   core/walker.cpp
   core/whirlpool.cpp
 )

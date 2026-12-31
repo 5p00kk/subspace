@@ -1,4 +1,5 @@
 #include "engine/engine.hpp"
+#include "draw_timer.hpp"
 #include "panel.hpp"
 #include "scene.hpp"
 #include "settings.hpp"
@@ -325,6 +326,7 @@ static void run(GLFWwindow* window)
 
     Renderer renderer(makeScene());
     Panel panel(window);
+    DrawTimer drawTimer;
     Camera camera = makeStartCamera(geometryOf(settings.space));
     FreeCamera freeCamera{glm::dvec3(settings.moments)};
     MouseCapture mouseCapture;
@@ -412,6 +414,7 @@ static void run(GLFWwindow* window)
         width = std::max(width, 1);
         height = std::max(height, 1);
 
+        drawTimer.start();
         if (settings.space == Space::Tumble)
         {
             renderer.draw(freeCamera, settings, width, height);
@@ -420,6 +423,7 @@ static void run(GLFWwindow* window)
         {
             renderer.draw(camera, settings, width, height);
         }
+        drawTimer.stop();
 
         // Before drawing the panel, so it is not in the picture.
         if (app.takeScreenshot)
@@ -450,16 +454,10 @@ static void run(GLFWwindow* window)
         if (app.showPanel)
         {
             const Panel::Actions actions =
-                panel.draw(settings, app.steering, describePlace(freeCamera.place()),
+                panel.draw(settings, app.steering, drawTimer.milliseconds(), describePlace(freeCamera.place()),
                            recorder.recording(), recorder.status(glfwGetTime()));
             app.takeScreenshot = app.takeScreenshot || actions.screenshot;
             app.toggleRecording = app.toggleRecording || actions.record;
-            if (actions.backToStart)
-            {
-                camera = makeStartCamera(camera.geometry());
-                walker.stand(camera, groundIn(settings));
-                freeCamera = FreeCamera(glm::dvec3(settings.moments));
-            }
         }
 
         glfwSwapBuffers(window);

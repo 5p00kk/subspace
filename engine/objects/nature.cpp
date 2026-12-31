@@ -23,8 +23,6 @@ static const int firstTextureUnit = 1;
 
 static const float shadowReach = 32.0f;  // units; the longest shadows end inside this
 
-static_assert(sizeof(TreeVertex) == 8 * sizeof(float));
-
 static void uploadSand(GLuint texture, const SandTexture& sand)
 {
     glBindTexture(GL_TEXTURE_2D, texture);
@@ -55,8 +53,8 @@ struct NodePair
 static_assert(sizeof(NodePair) == 32);
 
 // What is in a node as one number: 4 * first triangle + number of triangles, or 4 * the
-// pair of its children. A node holds at most three triangles, see tree_model.cpp.
-static std::uint32_t contentsOf(const TreeNode& node, std::size_t firstTriangle, std::size_t firstPair)
+// pair of its children. A node holds at most three triangles, see mesh_data.hpp.
+static std::uint32_t contentsOf(const RayNode& node, std::size_t firstTriangle, std::size_t firstPair)
 {
     const std::size_t first = static_cast<std::size_t>(node.first);
     const std::size_t count = static_cast<std::size_t>(node.count);
@@ -71,7 +69,7 @@ static void packNodes(const TreeModel& model, std::size_t firstTriangle, std::ve
     const std::size_t firstPair = pairs.size();
     const glm::vec3 origin = model.nodes.front().low;
     const glm::vec3 scale = 65535.0f / (model.nodes.front().high - origin);
-    const auto packBox = [&](const TreeNode& node, std::uint16_t* low, std::uint16_t* high)
+    const auto packBox = [&](const RayNode& node, std::uint16_t* low, std::uint16_t* high)
     {
         for (int axis = 0; axis < 3; ++axis)
         {
@@ -148,7 +146,7 @@ Nature::Nature(const std::vector<Tree>& trees, const std::vector<TreeModel>& tre
     }
 
     // Join all models into one list, shifting their indices to match.
-    std::vector<TreeVertex> vertices;
+    std::vector<MeshVertex> vertices;
     std::vector<NodePair> nodes;
     std::vector<int> roots;
     for (const TreeModel& model : treeModels)
@@ -156,9 +154,9 @@ Nature::Nature(const std::vector<Tree>& trees, const std::vector<TreeModel>& tre
         roots.push_back(static_cast<int>(contentsOf(model.nodes.front(), vertices.size() / 3, nodes.size())));
         packNodes(model, vertices.size() / 3, nodes);
         models.push_back({static_cast<GLint>(vertices.size()),
-                          static_cast<GLsizei>(model.vertices.size()), model.crownCenter,
+                          static_cast<GLsizei>(model.mesh.vertices.size()), model.crownCenter,
                           model.crownRadius, model.nodes.front().low, model.nodes.front().high});
-        vertices.insert(vertices.end(), model.vertices.begin(), model.vertices.end());
+        vertices.insert(vertices.end(), model.mesh.vertices.begin(), model.mesh.vertices.end());
     }
     for (const Tree& tree : placed)
     {
@@ -179,7 +177,7 @@ Nature::Nature(const std::vector<Tree>& trees, const std::vector<TreeModel>& tre
 
     glGenTextures(3, textures);
     glGenBuffers(3, buffers);
-    uploadNumbers(buffers[0], textures[0], GL_RGBA32F, vertices.data(), vertices.size() * sizeof(TreeVertex));
+    uploadNumbers(buffers[0], textures[0], GL_RGBA32F, vertices.data(), vertices.size() * sizeof(MeshVertex));
     uploadNumbers(buffers[1], textures[1], GL_RGBA16UI, nodes.data(), nodes.size() * sizeof(NodePair));
     uploadNumbers(buffers[2], textures[2], GL_RGBA32F, edges.data(), edges.size() * sizeof(glm::vec4));
 
@@ -188,10 +186,10 @@ Nature::Nature(const std::vector<Tree>& trees, const std::vector<TreeModel>& tre
     glBindVertexArray(vertexArray);
     glBindBuffer(GL_ARRAY_BUFFER, buffers[0]);
     glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(TreeVertex), nullptr);
+    glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(MeshVertex), nullptr);
     glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(TreeVertex),
-                          reinterpret_cast<const void*>(offsetof(TreeVertex, normal)));
+    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(MeshVertex),
+                          reinterpret_cast<const void*>(offsetof(MeshVertex, normal)));
     glBindVertexArray(0);
 
     for (const Geometry geometry : {Geometry::Flat, Geometry::Hyperbolic})

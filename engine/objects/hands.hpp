@@ -2,15 +2,19 @@
 
 #include "engine/core/gl.hpp"
 #include "engine/core/look.hpp"
+#include "engine/core/mesh.hpp"
 #include "engine/objects/nature.hpp"
 #include "engine/core/walker.hpp"
 
 #include <glm/glm.hpp>
 
+#include <future>
+
 namespace engine
 {
 
-// Our own two hands in front of the camera, in the pretty and ugly looks.
+// Our own two hands in front of the camera, in the pretty and ugly looks. One mesh, made
+// once from a formula and then bent by its bones; the left hand is its mirror image.
 class Hands
 {
 public:
@@ -44,7 +48,9 @@ public:
 
 private:
     LookProgram programs;
-    GLuint emptyVertexArray = 0;
+    std::future<MeshData> newSkin;  // being made on another thread
+    Mesh skin;
+    Mesh sleeve;
     Motion motion;
     glm::vec2 sway{0.0f};  // the hands lag behind when we look around
     double time = 0.0;

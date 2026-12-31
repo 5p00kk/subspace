@@ -111,14 +111,15 @@ static void drawQualityControls(Settings& settings)
     widgets::slider("Ray step", settings.stepSize, 0.03f, 0.40f);
 }
 
-static void drawMenu(Settings& settings, Panel::Actions& actions, const std::string& place, bool recording,
+static void drawMenu(Settings& settings, Panel::Actions& actions, double drawingTime, const std::string& place, bool recording,
                      const std::string& recordingStatus)
 {
     const float pause = 13.0f;  // between groups
     const bool tumbling = settings.space == Space::Tumble;
 
-    char speed[24];
-    std::snprintf(speed, sizeof(speed), "%.0f fps", static_cast<double>(ImGui::GetIO().Framerate));
+    char speed[48];
+    std::snprintf(speed, sizeof(speed), "%.1f ms   %.0f fps", drawingTime,
+                  static_cast<double>(ImGui::GetIO().Framerate));
     widgets::heading("subspace", speed);
     widgets::gap(pause);
 
@@ -194,7 +195,6 @@ static void drawMenu(Settings& settings, Panel::Actions& actions, const std::str
         widgets::note(recordingStatus.c_str());
     }
     actions.screenshot = widgets::action("Screenshot", "F12");
-    actions.backToStart = widgets::action("Back to start", nullptr);
     widgets::gap(pause);
 
     if (widgets::beginColumns("keys"))
@@ -219,7 +219,7 @@ static void drawMenu(Settings& settings, Panel::Actions& actions, const std::str
     }
 }
 
-Panel::Actions Panel::draw(Settings& settings, bool mouseCaptured, const std::string& place,
+Panel::Actions Panel::draw(Settings& settings, bool mouseCaptured, double drawingTime, const std::string& place,
                            bool recording, const std::string& recordingStatus)
 {
     // While the mouse steers the camera it must not hover or drag the panel, and the
@@ -242,7 +242,7 @@ Panel::Actions Panel::draw(Settings& settings, bool mouseCaptured, const std::st
     Actions actions;
     if (widgets::beginMenu("Menu", 362.0f))
     {
-        drawMenu(settings, actions, place, recording, recordingStatus);
+        drawMenu(settings, actions, drawingTime, place, recording, recordingStatus);
     }
     widgets::endMenu();
 
