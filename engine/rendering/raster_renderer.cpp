@@ -78,11 +78,11 @@ void RasterRenderer::destroyWorld(World& world)
 
 RasterRenderer::RasterRenderer(const std::vector<Box>& boxes, MoldPainter& painter)
     : simplePrograms({"basic.vert"}, {"basic.frag"}),
-      sandPrograms({"cave_shape.glsl", "ground.glsl", "sand.vert"},
+      sandPrograms({"project.glsl", "cave_shape.glsl", "ground.glsl", "sand.vert"},
                    natureShader({"ash.glsl", "moss.glsl", "ground_color.glsl", "space.glsl", "sand.frag"})),
-      treePrograms({"plant_place.glsl", "tree.vert"}, natureShader({"space.glsl", "tree.frag"})),
+      treePrograms({"project.glsl", "plant_place.glsl", "tree.vert"}, natureShader({"space.glsl", "tree.frag"})),
       skyPrograms({"fullscreen.vert"}, {"look.glsl", "sky.frag"}),
-      rockPrograms({"rock.vert"}, natureShader({"moss.glsl", "space.glsl", "rock.frag"})),
+      rockPrograms({"project.glsl", "rock.vert"}, natureShader({"moss.glsl", "space.glsl", "rock.frag"})),
       roomPrograms({"lab_size.glsl", "lab.vert"},
                    natureShader({"moss.glsl", "lab_size.glsl", "lab.glsl", "lab_room.frag"})),
       curvedRoomPrograms({"curved_lab.vert"},

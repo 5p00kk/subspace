@@ -38,7 +38,27 @@ vec4 intoSpace(vec3 place)
     return vec4(cosh(place.y) * along.x, sinh(place.y), cosh(place.y) * along.y, cosh(place.y) * cosh(r));
 }
 
-// The reverse.
+// Straight up from a point on the floor, by a height in units.
+vec4 raise(vec4 onFloor, float height)
+{
+    height /= unitsPerRadius;
+    return hyperbolic ? cosh(height) * onFloor + sinh(height) * vec4(0.0, 1.0, 0.0, 0.0) : onFloor + vec4(0.0, height, 0.0, 0.0);
+}
+
+// Things that a matrix puts into their place, such as trees and rocks. Straight edges of their
+// triangles stay straight. "place" is a corner around their own middle, in units, and "facing" a
+// direction there.
+vec4 cornerInSpace(vec3 place)
+{
+    return vec4(place / unitsPerRadius, 1.0);
+}
+
+vec4 facingInSpace(vec3 place, vec3 facing)
+{
+    return vec4(facing, hyperbolic ? dot(facing, place) / unitsPerRadius : 0.0);
+}
+
+// The reverse of intoSpace().
 vec3 intoFlat(vec4 point)
 {
     if (!hyperbolic)
