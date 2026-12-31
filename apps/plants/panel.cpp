@@ -37,6 +37,7 @@ void Panel::start(const LSystem& newSystem, Settings& settings)
 void Panel::show(const LSystem& newSystem)
 {
     system = newSystem;
+    system.variation = stochastic ? variation : Variation();
     axiom = system.axiom;
     rules.clear();
     for (const auto& [symbol, text] : system.rules)
@@ -71,6 +72,28 @@ bool Panel::enter(Settings& settings)
     system.rules = entered;
     settings.step.fit = true;
     return true;
+}
+
+bool Panel::drawVariation()
+{
+    const bool before = stochastic;
+    widgets::toggle("Stochastic", nullptr, stochastic);
+    bool changed = stochastic != before;
+    if (stochastic)
+    {
+        changed = widgets::slider("Vary F", variation.length, 0.0f, 0.5f) || changed;
+        changed = widgets::slider("Vary angle", variation.angle, 0.0f, 30.0f) || changed;
+        if (widgets::action("Another one like this", nullptr))
+        {
+            ++variation.seed;
+            changed = true;
+        }
+    }
+    if (changed)
+    {
+        system.variation = stochastic ? variation : Variation();
+    }
+    return changed;
 }
 
 bool Panel::drawPlant(Settings& settings)
@@ -141,7 +164,8 @@ bool Panel::drawPlant(Settings& settings)
         system.leafSize = leafSize * usualLeafSize;
         changed = true;
     }
-    return changed;
+    widgets::gap();
+    return drawVariation() || changed;
 }
 
 bool Panel::draw(Settings& settings, bool mouseCaptured, double drawingTime, const std::string& message, bool failed)

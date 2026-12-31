@@ -9,6 +9,15 @@
 namespace engine
 {
 
+// Lets every piece of stem and every turn differ a little from the rules, like in nature. The
+// differences follow a normal distribution. These are its standard deviations.
+struct Variation
+{
+    float length = 0.0f;  // of a straight piece, compared to its usual length
+    float angle = 0.0f;   // of a turn, in degrees
+    unsigned seed = 1;    // the same one always gives the same plant
+};
+
 // A plant described by rules (an L-system). It starts as the axiom, and every step replaces
 // each symbol that has a rule. The result is then read from left to right as orders for a
 // turtle that starts on the ground, facing up:
@@ -35,13 +44,14 @@ struct LSystem
     float step = 0.0f;         // how far F goes, in units; 0 for whatever fits, see fittingStep()
     float thickness = 0.014f;  // radius of the stem at the ground, compared to the plant's size
     float leafSize = 0.034f;   // length of a leaf, compared to the same
+    Variation variation = {};
 };
 
 // The orders after all steps. Throws std::runtime_error, with a message for the user, if they
 // get too long.
 std::string expand(const LSystem& system);
 
-// Grows the plant from the origin. The same rules always give the same plant. Throws like
+// Grows the plant from the origin. The same rules and variation always give the same plant. Throws like
 // expand(), and also if the brackets or angles are wrong or there is nothing to draw.
 //
 // In hyperbolic space the turtle walks along the straight lines of that space, and the plant
@@ -50,8 +60,8 @@ std::string expand(const LSystem& system);
 // which shows once the plant is big.
 TreeModel growPlant(const LSystem& system, Geometry geometry = Geometry::Flat);
 
-// How far F must go for a plant that is 4.5 units tall or wide in flat space. Throws like
-// growPlant().
+// How far F must go for a plant that is 4.5 units tall or wide in flat space, if it follows its
+// rules exactly. Throws like growPlant().
 float fittingStep(const LSystem& system);
 
 // The same plant as a pale mold, in flat space and always of the size that fits: every branch
