@@ -1,0 +1,190 @@
+// The "pretty" look, shared by every space: sky and sunlight.
+// Colours are linear light in here, and toScreen() converts them for display.
+
+uniform float lookTime;  // seconds
+
+const float tileSize = 6.0;  // must match geometry.hpp
+
+vec3 toLinear(vec3 color)
+{
+    return pow(color, vec3(2.2));
+}
+
+vec3 toScreen(vec3 color)
+{
+    if (ugly)
+    {
+        color *= 1.45;
+    }
+
+    // Roll off bright values the way film does, instead of clipping them.
+    color = clamp(color * (2.51 * color + 0.03) / (color * (2.43 * color + 0.59) + 0.14), 0.0, 1.0);
+    color = pow(color, vec3(1.0 / 2.2));
+
+    // A trace of noise hides the bands that smooth gradients would show.
+    float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+    return color + (noise - 0.5) / 255.0;
+}
+
+// The glow of a dusk sky, without clouds. Haze takes on this colour too. All three
+// directions are unit vectors in the same frame.
+vec3 skyLight(vec3 direction, vec3 up, vec3 sun)
+{
+    float height = max(dot(direction, up), 0.0);
+    float towardSun = max(dot(direction, sun), 0.0);
+
+    if (ugly)
+    {
+        // Dim reddish mist at the bottom, black above, and a blood red stain at the moon.
+        vec3 mist = mix(vec3(0.0400, 0.0235, 0.0240), vec3(0.150, 0.024, 0.017), pow(towardSun, 4.0));
+        vec3 gloom = mix(mist, vec3(0.0125, 0.0062, 0.0068), smoothstep(0.0, 0.30, height));
+        gloom = mix(gloom, vec3(0.0028, 0.0016, 0.0019), smoothstep(0.15, 0.75, height));
+        return gloom + vec3(0.140, 0.014, 0.007) * pow(towardSun, 50.0);
+    }
+
+    vec3 horizon = mix(vec3(0.170, 0.095, 0.165), vec3(0.78, 0.27, 0.085), pow(towardSun, 3.0));
+    vec3 middle = mix(vec3(0.060, 0.048, 0.135), vec3(0.26, 0.095, 0.110), pow(towardSun, 3.0));
+    vec3 color = mix(horizon, middle, smoothstep(0.0, 0.28, height));
+    color = mix(color, vec3(0.012, 0.017, 0.060), smoothstep(0.15, 0.85, height));
+    return color + vec3(0.85, 0.36, 0.10) * pow(towardSun, 45.0);
+}
+
+// The mist of the ugly look swallows everything a few steps away.
+vec3 addMist(vec3 color, float distance, vec3 direction, vec3 up, vec3 sun)
+{
+    float thick = 1.0 - exp(-pow(distance * 0.062, 1.5));
+    return ugly ? mix(color, skyLight(direction, up, sun), thick) : color;
+}
+
+float skyHash(vec2 cell)
+{
+    cell = fract(cell * vec2(0.1031, 0.1137));
+    cell += dot(cell, cell.yx + 33.33);
+    return fract((cell.x + cell.y) * cell.x * 7.13);
+}
+
+float skyNoise(vec2 position)
+{
+    vec2 cell = floor(position);
+    vec2 part = fract(position);
+    part = part * part * (3.0 - 2.0 * part);
+    return mix(mix(skyHash(cell), skyHash(cell + vec2(1.0, 0.0)), part.x),
+               mix(skyHash(cell + vec2(0.0, 1.0)), skyHash(cell + vec2(1.0, 1.0)), part.x), part.y);
+}
+
+// The blood moon. "color" is the sky behind it.
+vec3 addMoon(vec3 color, vec3 direction, vec3 up, vec3 moon)
+{
+    const float size = 0.105;  // radians from the middle to the rim
+    vec3 side = normalize(cross(up, moon));
+    vec2 place = vec2(dot(direction, side), dot(direction, cross(moon, side))) / size;
+    float r = length(place);
+    float edge = max(fwidth(r), 1e-3);
+    if (dot(direction, moon) < 0.98)
+    {
+        return color;
+    }
+
+    // Dark seas, and craters with bright rims.
+    float seas = 0.6 * skyNoise(place * 1.7 + 11.0) + 0.3 * skyNoise(place * 4.1 + 3.0) +
+                 0.1 * skyNoise(place * 11.0);
+    float light = mix(0.30, 1.0, smoothstep(0.35, 0.62, seas));
+    for (int i = 0; i < 9; ++i)
+    {
+        float number = float(i);
+        vec2 middle = 1.5 * vec2(skyHash(vec2(number, 3.0)), skyHash(vec2(number, 8.0))) - 0.75;
+        float crater = length(place - middle) / (0.05 + 0.13 * skyHash(vec2(number, 21.0)));
+        light *= 1.0 - 0.35 * (1.0 - smoothstep(0.7, 0.95, crater));
+        light += 0.22 * exp(-pow((crater - 1.0) / 0.13, 2.0));
+    }
+    light *= mix(1.0, 0.45, smoothstep(0.5, 1.0, r));
+    vec3 blood = mix(vec3(0.085, 0.009, 0.006), vec3(0.50, 0.066, 0.036), light);
+    return mix(color, blood, 1.0 - smoothstep(1.0 - edge, 1.0 + edge, r));
+}
+
+// Everything far away: the glow, the sun, thin clouds and, on request, a row of dunes.
+vec3 skyView(vec3 direction, vec3 up, vec3 sun, bool dunes)
+{
+    vec3 color = skyLight(direction, up, sun);
+    float towardSun = max(dot(direction, sun), 0.0);
+    if (ugly)
+    {
+        color = addMoon(color, direction, up, sun);
+    }
+    else
+    {
+        color += vec3(7.0, 3.9, 1.5) * smoothstep(0.99925, 0.99955, towardSun);
+    }
+
+    float height = dot(direction, up);
+    if (height <= 0.0)
+    {
+        return color;
+    }
+
+    // Measure compass directions from the sun, so this works in any frame.
+    vec3 side = normalize(cross(up, sun));
+    vec2 compass = vec2(dot(direction, side), dot(direction, cross(side, up)));
+
+    // Clouds lie in a flat layer, stretched into streaks by the wind.
+    vec2 place = compass / (height + 0.10) * vec2(0.55, 1.7) + 40.0;
+    if (ugly)
+    {
+        place += vec2(0.020, 0.006) * lookTime;
+    }
+    float cloud = 0.0;
+    float weight = 0.5;
+    for (int i = 0; i < 5; ++i)
+    {
+        cloud += weight * skyNoise(place);
+        place = mat2(1.6, 1.2, -1.2, 1.6) * place + 7.3;
+        weight *= 0.5;
+    }
+    cloud = smoothstep(ugly ? 0.40 : 0.50, 0.78, cloud) * smoothstep(0.03, 0.16, height);
+    vec3 cloudColor = mix(vec3(0.20, 0.085, 0.120), vec3(1.25, 0.46, 0.17), pow(towardSun, 5.0));
+    if (ugly)
+    {
+        cloudColor = mix(vec3(0.0030, 0.0032, 0.0036), vec3(0.040, 0.0085, 0.0065), pow(towardSun, 16.0));
+    }
+    color = mix(color, cloudColor, (ugly ? 0.85 : 0.65) * cloud);
+
+    if (dunes)
+    {
+        // Two rows. The far one is paler, because more haze lies in front of it.
+        vec2 around = normalize(compass) * 3.0 + 20.0;
+        vec3 haze = skyLight(normalize(direction - height * up), up, sun);
+        for (int row = 0; row < 2; ++row)
+        {
+            float shape = skyNoise(around * (1.3 - 0.3 * float(row)) + 9.0 * float(row));
+            float ridge = abs(2.0 * skyNoise(around * 2.1 + 5.0 * float(row)) - 1.0);
+            float top = (row == 0 ? 0.030 : 0.006) + 0.050 * shape + 0.012 * (1.0 - ridge);
+            float soft = max(fwidth(height), 1e-4);
+            vec3 dune = mix(haze, ugly ? vec3(0.004, 0.004, 0.005) : vec3(0.115, 0.050, 0.050), (row == 0 ? 0.35 : 0.62) * smoothstep(-0.01, 0.05, height));
+            color = mix(color, dune, smoothstep(-soft, soft, top - height));
+        }
+    }
+    return color;
+}
+
+// Sunlight plus soft light from the sky. "facingSun" and "facingUp" are cosines,
+// "open" is how much of the sky is unobstructed.
+vec3 lightSurface(vec3 color, float facingSun, float facingUp, float lit, float open, float shine)
+{
+    vec3 sun = vec3(3.3, 1.65, 0.72) * lit;
+    vec3 sky = mix(vec3(0.17, 0.10, 0.09), vec3(0.25, 0.22, 0.34), 0.5 + 0.5 * facingUp);
+    if (ugly)
+    {
+        // Weak red light, so that shapes sink into the dark.
+        sun = vec3(1.45, 0.20, 0.115) * lit;
+        sky = mix(vec3(0.030, 0.015, 0.014), vec3(0.118, 0.066, 0.066), 0.5 + 0.5 * facingUp);
+    }
+    return color * (sun * max(facingSun, 0.0) + sky * open) + sun * shine;
+}
+
+// How much of a pixel is covered by lines "spacing" apart. "width" is the pixel's
+// size on the floor, separately for each direction.
+vec2 lineCoverage(vec2 position, float spacing, vec2 width)
+{
+    vec2 toLine = abs(position - spacing * round(position / spacing));
+    return clamp(1.0 - toLine / width, 0.0, 1.0);
+}

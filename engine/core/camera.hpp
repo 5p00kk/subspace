@@ -1,0 +1,47 @@
+#pragma once
+
+#include "engine/core/geometry.hpp"
+
+#include <glm/glm.hpp>
+
+namespace engine
+{
+
+// A first-person camera stored as a transform instead of position + angles.
+// Every move is a small step in the camera's own frame, multiplied onto "body".
+class Camera
+{
+public:
+    Camera(Geometry geometry, const glm::dvec3& start, double pitch);
+
+    // Step along our own axes, in units: +x right, +y up, -z forward.
+    void move(const glm::dvec3& localStep);
+
+    // Radians. Positive yaw turns left, positive pitch looks up.
+    void turn(double yaw, double pitch);
+
+    // Switch space, keeping our distance and direction from the origin.
+    void setGeometry(Geometry newGeometry);
+
+    Geometry geometry() const;
+
+    // How far the eye is above the flat floor, in units.
+    double eyeHeight() const;
+    void setEyeHeight(double newHeight);
+
+    // Distance and direction from the origin along the floor, in units.
+    glm::dvec3 floorOffset() const;
+
+    // world -> camera
+    glm::dmat4 view() const;
+
+private:
+    // The body stays on the floor; height and pitch are added on top. In curved
+    // space, flying straight ahead would carry us away from the floor and tilt it.
+    Geometry space;
+    glm::dmat4 body;
+    double height;
+    double headPitch;
+};
+
+} // namespace engine

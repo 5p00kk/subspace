@@ -1,0 +1,13 @@
+
+// The shape of the dunes. See ground.hpp.
+
+uniform sampler2D groundMap;
+uniform float groundReach;
+
+const float highestGround = 0.95;  // no dune is higher, and no dip deeper
+
+// Height, slope along x and slope along z, at a distance from the middle.
+vec3 groundAt(vec2 position)
+{
+    return textureLod(groundMap, position / (2.0 * groundReach) + 0.5, 0.0).rgb;
+}

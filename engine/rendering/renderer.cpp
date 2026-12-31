@@ -1,0 +1,141 @@
+#include "engine/rendering/renderer.hpp"
+
+#include "engine/core/view.hpp"
+
+#include <stdexcept>
+#include <utility>
+
+namespace engine
+{
+
+static std::vector<std::future<TreeModel>> growTrees(TreeStyle style)
+{
+    std::vector<std::future<TreeModel>> growing;
+    for (int i = 0; i < treeModelCount; ++i)
+    {
+        growing.push_back(std::async(std::launch::async, growTree, treeSeed(i), style));
+    }
+    return growing;
+}
+
+static std::vector<TreeModel> collect(std::vector<std::future<TreeModel>>& growing)
+{
+    std::vector<TreeModel> models;
+    for (std::future<TreeModel>& model : growing)
+    {
+        models.push_back(model.get());
+    }
+    growing.clear();
+    return models;
+}
+
+Renderer::Renderer(Scene newScene)
+    : scene(std::move(newScene)),
+      ripples(std::async(std::launch::async, makeSandRipples)),
+      grains(std::async(std::launch::async, makeSandGrains)),
+      groundMap(std::async(std::launch::async, makeGroundMap)),
+      healthyTrees(growTrees(TreeStyle::Healthy)),
+      gloomyTrees(growTrees(TreeStyle::Gloomy)),
+      rasterRenderer(scene.boxes),
+      rayRenderer(scene.boxes)
+{
+}
+
+Renderer::~Renderer() = default;
+
+const Nature& Renderer::natureFor(Look look)
+{
+    if (!ground)
+    {
+        ground = std::make_unique<GroundTextures>(ripples.get(), grains.get(), groundMap.get());
+    }
+    if (look == Look::Ugly)
+    {
+        if (!uglyNature)
+        {
+            // Dead leaves, all alike: here you are meant to lose your way.
+            std::vector<Tree> trees = scene.trees;
+            for (Tree& tree : trees)
+            {
+                tree.leafColor = glm::vec3(0.055f, 0.048f, 0.045f);
+            }
+            uglyNature = std::make_unique<Nature>(trees, collect(gloomyTrees), *ground);
+        }
+        return *uglyNature;
+    }
+    if (!prettyNature)
+    {
+        prettyNature = std::make_unique<Nature>(scene.trees, collect(healthyTrees), *ground);
+    }
+    return *prettyNature;
+}
+
+void Renderer::moveHands(const Motion& motion, const glm::vec2& look, float seconds)
+{
+    hands.update(motion, look, seconds);
+}
+
+void Renderer::draw(const Camera& camera, const RenderSettings& settings, int width, int height)
+{
+    if (settings.space == Space::Tumble || camera.geometry() != geometryOf(settings.space))
+    {
+        throw std::invalid_argument("this camera does not belong in this space");
+    }
+
+    // The simple look needs no trees, so do not wait for them.
+    const Nature* nature = settings.look == Look::Simple ? nullptr : &natureFor(settings.look);
+    if (settings.space == Space::Wind || settings.space == Space::Morph)
+    {
+        rayRenderer.drawFloorSpace(camera, nature, settings, width, height);
+    }
+    else
+    {
+        rasterRenderer.draw(camera, nature, settings, width, height);
+    }
+
+    const bool hyperbolic = settings.space == Space::Hyperbolic;
+    const glm::dmat4 view = camera.view();
+    const glm::dvec4 sun(glm::dvec3(sunDirection), hyperbolic ? 1.0 : 0.0);
+    Hands::Light light;
+    light.worldFromCamera = glm::mat4(inverseMovement(camera.geometry(), view));
+    light.cameraSun = glm::vec3(glm::normalize(glm::dvec3(view * sun)));
+    light.cameraUp = glm::vec3(glm::normalize(glm::dvec3(view * glm::dvec4(0.0, 1.0, 0.0, 0.0))));
+    light.treeShadows = !hyperbolic;
+    drawHands(settings, light, width, height);
+
+    if (settings.look == Look::Ugly)
+    {
+        film.draw(width, height);
+    }
+}
+
+void Renderer::draw(const FreeCamera& camera, const RenderSettings& settings, int width, int height)
+{
+    if (settings.space != Space::Tumble)
+    {
+        throw std::invalid_argument("the free camera belongs in tumbling space");
+    }
+    rayRenderer.drawTumbleSpace(camera, settings, width, height);
+
+    Hands::Light light;
+    light.cameraSun = glm::normalize(glm::vec3(-0.45f, 0.75f, 0.45f));
+    drawHands(settings, light, width, height);
+    if (!settings.flatCopy)
+    {
+        phone.draw(camera.place(), settings.moments, width, height);
+    }
+    if (settings.look == Look::Ugly)
+    {
+        film.draw(width, height);
+    }
+}
+
+void Renderer::drawHands(const RenderSettings& settings, const Hands::Light& light, int width, int height)
+{
+    if (settings.look != Look::Simple && settings.showHands)
+    {
+        hands.draw(natureFor(settings.look), settings.look, light, width, height);
+    }
+}
+
+} // namespace engine

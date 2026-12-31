@@ -1,0 +1,24 @@
+#pragma once
+
+#include "engine/core/gl.hpp"
+
+#include <string>
+#include <vector>
+
+namespace engine
+{
+
+enum class Look;
+
+// Compiles and links a vertex + fragment shader pair from the shader folder.
+// Either may be split over several files, which are joined in order. The constants
+// "simpleLook" and "ugly" tell the shaders which look they are compiled for.
+// Throws std::runtime_error with the driver's log if anything fails.
+GLuint loadProgram(const std::vector<std::string>& vertexFiles,
+                   const std::vector<std::string>& fragmentFiles, Look look);
+
+// Where the shaders are. By default that is the engine's source folder; a program that is
+// moved to another computer must bring them along and say where. Call this first.
+void setShaderFolder(const std::string& folder);
+
+} // namespace engine

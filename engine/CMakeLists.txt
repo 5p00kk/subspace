@@ -1,0 +1,61 @@
+# Each folder is a library of its own, and may only use the ones it links to:
+#
+#   music     the synthesizer; knows nothing about graphics
+#   core      spaces, cameras, walking, shaders, screenshots and recording
+#   objects   sand, trees, hands and the phone, all made by the program itself
+#   rendering puts it all on the screen
+#
+# Most programs just link to engine::engine, which is all of them.
+
+function(add_engine_part name)
+  add_library(engine_${name} STATIC ${ARGN})
+  add_library(engine::${name} ALIAS engine_${name})
+  target_compile_features(engine_${name} PUBLIC cxx_std_20)
+  target_compile_options(engine_${name} PRIVATE -Wall -Wextra)
+  target_include_directories(engine_${name} PUBLIC ${PROJECT_SOURCE_DIR})
+endfunction()
+
+add_engine_part(music
+  music/music.cpp
+  music/music_synth.cpp
+)
+target_link_libraries(engine_music PUBLIC Threads::Threads PRIVATE ${CMAKE_DL_LIBS})
+
+add_engine_part(core
+  core/camera.cpp
+  core/floor.cpp
+  core/free_camera.cpp
+  core/geometry.cpp
+  core/look.cpp
+  core/mesh.cpp
+  core/recorder.cpp
+  core/screenshot.cpp
+  core/shader.cpp
+  core/walker.cpp
+  core/whirlpool.cpp
+)
+# Shaders are loaded from the source tree, so editing one needs no rebuild.
+target_compile_definitions(engine_core PRIVATE ENGINE_SHADER_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}/shaders")
+target_link_libraries(engine_core PUBLIC glfw OpenGL::GL glm::glm Threads::Threads)
+
+add_engine_part(objects
+  objects/ground.cpp
+  objects/hands.cpp
+  objects/nature.cpp
+  objects/phone.cpp
+  objects/sand_texture.cpp
+  objects/tree_model.cpp
+)
+target_link_libraries(engine_objects PUBLIC engine_core)
+
+add_engine_part(rendering
+  rendering/film.cpp
+  rendering/raster_renderer.cpp
+  rendering/ray_renderer.cpp
+  rendering/renderer.cpp
+)
+target_link_libraries(engine_rendering PUBLIC engine_objects)
+
+add_library(engine_all INTERFACE)
+add_library(engine::engine ALIAS engine_all)
+target_link_libraries(engine_all INTERFACE engine_rendering engine_music)
