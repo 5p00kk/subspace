@@ -189,6 +189,12 @@ Hands::Hands()
     : programs({"fullscreen.vert"}, {"look.glsl", "ground.glsl", "sand.glsl", "trees.glsl", "hands.frag"})
 {
     glGenVertexArrays(1, &emptyVertexArray);
+
+    // At rest until the first update().
+    for (int i = 0; i < 2; ++i)
+    {
+        poses[i] = makePose(motion, sway, time, i == 0);
+    }
 }
 
 Hands::~Hands()
@@ -212,10 +218,6 @@ void Hands::update(const Motion& newMotion, const glm::vec2& look, float seconds
         const Pose wanted = makePose(motion, sway, time, i == 0);
         Pose& pose = poses[i];
         Pose& speeds = poseSpeeds[i];
-        if (!posed)
-        {
-            pose = wanted;
-        }
         spring(pose.elbow, speeds.elbow, wanted.elbow, 420.0f, 36.0f, seconds);
         spring(pose.wrist, speeds.wrist, wanted.wrist, 300.0f, 27.0f, seconds);
         spring(pose.pointing, speeds.pointing, wanted.pointing, 130.0f, 17.0f, seconds);
@@ -227,7 +229,6 @@ void Hands::update(const Motion& newMotion, const glm::vec2& look, float seconds
         spring(pose.spread, speeds.spread, wanted.spread, 60.0f, 13.0f, seconds);
         pose.curl = std::max(pose.curl, 0.02f);
     }
-    posed = true;
 }
 
 void Hands::draw(const Nature& nature, Look look, const Light& light, int width, int height)
