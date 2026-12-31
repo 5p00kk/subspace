@@ -22,6 +22,7 @@ Phone::Phone()
 Phone::~Phone()
 {
     glDeleteVertexArrays(1, &emptyVertexArray);
+    glUseProgram(0);
     glDeleteProgram(program);
 }
 

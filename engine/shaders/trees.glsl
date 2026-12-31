@@ -260,14 +260,14 @@ vec3 treeColor(int tree, vec3 local, vec2 uv, float facingSun, float facingUp, f
     // Leaves are thin: light from behind shines through in a warmer green.
     vec3 light = lightSurface(color, abs(facingSun), facingUp, lit * (facingSun > 0.0 ? 1.0 : 0.45), open, 0.0);
     float through = lit * pow(max(sunBehind, 0.0), 3.0);
-    return light + color * vec3(2.6, 2.0, 0.7) * through;
+    return light + color * vec3(2.6, 2.0, 0.7) * (jungle || lab ? 0.15 : 1.0) * through;
 }
 
 // The sun is not a point. "spot" picks a part of it: (0, 0) is the middle, length 1 the rim.
 vec3 aimAtSun(vec3 sun, vec2 spot)
 {
     vec3 sideways = normalize(cross(sun, vec3(0.0, 1.0, 0.0)));
-    return normalize(sun + 0.022 * (spot.x * sideways + spot.y * cross(sun, sideways)));
+    return normalize(sun + (lab ? 0.10 : 0.022) * (spot.x * sideways + spot.y * cross(sun, sideways)));
 }
 
 // 1 if the sun can be seen from here, 0 if a tree is in the way. For flat

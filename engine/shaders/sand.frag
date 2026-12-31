@@ -39,6 +39,11 @@ void main()
         color = ashAt(place, fwidth(place), groundAt(place), vec3(compass.x, height, compass.y), lit, open);
         color = drawGrid(color, tilePosition, fwidth(tilePosition));
     }
+    else if (jungle)
+    {
+        color = mossAt(place, fwidth(place), groundAt(place), vec3(compass.x, height, compass.y), lit, open);
+        color = drawGrid(color, tilePosition, fwidth(tilePosition));
+    }
     else
     {
         color = lightSurface(color, facingSun, 1.0, lit, open, 0.0);

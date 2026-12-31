@@ -43,8 +43,11 @@ target_link_libraries(engine_core PUBLIC glfw OpenGL::GL glm::glm Threads::Threa
 add_engine_part(objects
   objects/ground.cpp
   objects/hands.cpp
+  objects/leaf.cpp
+  objects/lsystem.cpp
   objects/nature.cpp
   objects/phone.cpp
+  objects/rocks.cpp
   objects/sand_texture.cpp
   objects/tree_model.cpp
 )

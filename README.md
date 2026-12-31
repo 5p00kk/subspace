@@ -16,5 +16,6 @@ cd subspace
 mkdir build && cd build
 cmake ..
 make -j2
-../run-nvidia.sh   # or bin/app on other graphics cards
+../run-nvidia.sh          # or bin/app on other graphics cards
+../run-nvidia.sh plants   # grow a plant from rules (an L-system) and walk around it
 ```

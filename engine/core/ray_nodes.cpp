@@ -128,6 +128,11 @@ private:
                 }
             }
         }
+        if (bestCost > 0.999f * whole.area() * static_cast<float>(count))
+        {
+            // Nothing to gain, as with triangles on top of each other: keep both halves equal.
+            bestSplit = begin + count / 2;
+        }
         sortAlong(bestAxis, begin, end);
 
         const std::size_t children = nodes.size();

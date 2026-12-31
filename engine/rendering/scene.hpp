@@ -13,6 +13,10 @@ struct Scene
 {
     std::vector<Box> boxes;   // shown in the simple look; at most 16
     std::vector<Tree> trees;  // shown in the other looks; at most 16
+
+    // Your own trees to choose from. If empty, the engine grows its usual ones. To have both,
+    // add some made by growTree() next to those made by growPlant().
+    std::vector<TreeModel> treeModels = {};
 };
 
 } // namespace engine

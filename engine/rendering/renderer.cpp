@@ -18,9 +18,31 @@ static std::vector<std::future<TreeModel>> growTrees(TreeStyle style)
     return growing;
 }
 
-static std::vector<TreeModel> collect(std::vector<std::future<TreeModel>>& growing)
+Renderer::Renderer(Scene newScene)
+    : scene(std::move(newScene)),
+      ripples(std::async(std::launch::async, makeSandRipples)),
+      grains(std::async(std::launch::async, makeSandGrains)),
+      groundMap(std::async(std::launch::async, makeGroundMap)),
+      rasterRenderer(scene.boxes),
+      rayRenderer(scene.boxes)
 {
-    std::vector<TreeModel> models;
+    if (scene.treeModels.empty())
+    {
+        healthyTrees = growTrees(TreeStyle::Healthy);
+        gloomyTrees = growTrees(TreeStyle::Gloomy);
+    }
+}
+
+Renderer::~Renderer() = default;
+
+const std::vector<TreeModel>& Renderer::modelsFor(Look look)
+{
+    if (!scene.treeModels.empty())
+    {
+        return scene.treeModels;
+    }
+    std::vector<std::future<TreeModel>>& growing = look == Look::Ugly ? gloomyTrees : healthyTrees;
+    std::vector<TreeModel>& models = look == Look::Ugly ? gloomyModels : healthyModels;
     for (std::future<TreeModel>& model : growing)
     {
         models.push_back(model.get());
@@ -29,21 +51,21 @@ static std::vector<TreeModel> collect(std::vector<std::future<TreeModel>>& growi
     return models;
 }
 
-Renderer::Renderer(Scene newScene)
-    : scene(std::move(newScene)),
-      ripples(std::async(std::launch::async, makeSandRipples)),
-      grains(std::async(std::launch::async, makeSandGrains)),
-      groundMap(std::async(std::launch::async, makeGroundMap)),
-      healthyTrees(growTrees(TreeStyle::Healthy)),
-      gloomyTrees(growTrees(TreeStyle::Gloomy)),
-      rasterRenderer(scene.boxes),
-      rayRenderer(scene.boxes)
+void Renderer::setTrees(std::vector<Tree> trees, std::vector<TreeModel> models)
 {
+    scene.trees = std::move(trees);
+    if (!models.empty())
+    {
+        scene.treeModels = std::move(models);
+    }
+
+    // Made again once a look needs them. Sand, sky and hands stay as they are.
+    prettyNature.reset();
+    uglyNature.reset();
+    labNature.reset();
 }
 
-Renderer::~Renderer() = default;
-
-const Nature& Renderer::natureFor(Look look)
+const Nature& Renderer::natureFor(Look look, Geometry geometry)
 {
     if (!ground)
     {
@@ -59,14 +81,25 @@ const Nature& Renderer::natureFor(Look look)
             {
                 tree.leafColor = glm::vec3(0.055f, 0.048f, 0.045f);
             }
-            uglyNature = std::make_unique<Nature>(trees, collect(gloomyTrees), *ground);
+            uglyNature = std::make_unique<Nature>(trees, modelsFor(look), *ground);
         }
+        uglyNature->prepare(geometry);
         return *uglyNature;
+    }
+    if (look == Look::Lab)
+    {
+        if (!labNature)
+        {
+            labNature = std::make_unique<Nature>(scene.trees, modelsFor(look), *ground, look);
+        }
+        labNature->prepare(geometry);
+        return *labNature;
     }
     if (!prettyNature)
     {
-        prettyNature = std::make_unique<Nature>(scene.trees, collect(healthyTrees), *ground);
+        prettyNature = std::make_unique<Nature>(scene.trees, modelsFor(look), *ground);
     }
+    prettyNature->prepare(geometry);
     return *prettyNature;
 }
 
@@ -82,8 +115,13 @@ void Renderer::draw(const Camera& camera, const RenderSettings& settings, int wi
         throw std::invalid_argument("this camera does not belong in this space");
     }
 
+    if (settings.look == Look::Lab && settings.space != Space::Flat)
+    {
+        throw std::invalid_argument("the lab only exists in flat space");
+    }
+
     // The simple look needs no trees, so do not wait for them.
-    const Nature* nature = settings.look == Look::Simple ? nullptr : &natureFor(settings.look);
+    const Nature* nature = settings.look == Look::Simple ? nullptr : &natureFor(settings.look, camera.geometry());
     if (settings.space == Space::Wind || settings.space == Space::Morph)
     {
         rayRenderer.drawFloorSpace(camera, nature, settings, width, height);
@@ -95,17 +133,17 @@ void Renderer::draw(const Camera& camera, const RenderSettings& settings, int wi
 
     const bool hyperbolic = settings.space == Space::Hyperbolic;
     const glm::dmat4 view = camera.view();
-    const glm::dvec4 sun(glm::dvec3(sunDirection), hyperbolic ? 1.0 : 0.0);
+    const glm::dvec4 sun(glm::dvec3(lightDirection(settings.look)), hyperbolic ? 1.0 : 0.0);
     Hands::Light light;
     light.worldFromCamera = glm::mat4(inverseMovement(camera.geometry(), view));
     light.cameraSun = glm::vec3(glm::normalize(glm::dvec3(view * sun)));
     light.cameraUp = glm::vec3(glm::normalize(glm::dvec3(view * glm::dvec4(0.0, 1.0, 0.0, 0.0))));
-    light.treeShadows = !hyperbolic;
+    light.treeShadows = !hyperbolic && settings.look != Look::Lab;
     drawHands(settings, light, width, height);
 
-    if (settings.look == Look::Ugly)
+    if (settings.look == Look::Ugly || settings.look == Look::Jungle)
     {
-        film.draw(width, height);
+        film.draw(settings.look, width, height);
     }
 }
 
@@ -124,9 +162,9 @@ void Renderer::draw(const FreeCamera& camera, const RenderSettings& settings, in
     {
         phone.draw(camera.place(), settings.moments, width, height);
     }
-    if (settings.look == Look::Ugly)
+    if (settings.look == Look::Ugly || settings.look == Look::Jungle)
     {
-        film.draw(width, height);
+        film.draw(settings.look, width, height);
     }
 }
 
@@ -134,7 +172,7 @@ void Renderer::drawHands(const RenderSettings& settings, const Hands::Light& lig
 {
     if (settings.look != Look::Simple && settings.showHands)
     {
-        hands.draw(natureFor(settings.look), settings.look, light, width, height);
+        hands.draw(natureFor(settings.look, Geometry::Flat), settings.look, light, width, height);
     }
 }
 

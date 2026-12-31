@@ -2,6 +2,7 @@
 
 #include "engine/core/floor.hpp"
 #include "engine/core/view.hpp"
+#include "engine/objects/rocks.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -50,8 +51,25 @@ RasterRenderer::World RasterRenderer::makeWorld(Geometry geometry, const std::ve
     return world;
 }
 
+std::vector<RasterRenderer::Object> RasterRenderer::makeRockObjects(Geometry geometry)
+{
+    std::vector<Object> objects;
+    for (const Rock& rock : makeRocks())
+    {
+        const glm::dvec3 place(rock.position);
+        const glm::dmat4 model = translation(geometry, glm::dvec3(place.x, 0.0, place.z)) *
+                                 translation(geometry, glm::dvec3(0.0, place.y, 0.0));
+        objects.push_back({uploadMesh(rock.mesh), model});
+    }
+    return objects;
+}
+
 void RasterRenderer::destroyWorld(World& world)
 {
+    for (Object& rock : world.rocks)
+    {
+        destroyMesh(rock.mesh);
+    }
     for (Object& box : world.boxes)
     {
         destroyMesh(box.mesh);
@@ -64,10 +82,13 @@ void RasterRenderer::destroyWorld(World& world)
 RasterRenderer::RasterRenderer(const std::vector<Box>& boxes)
     : simplePrograms({"basic.vert"}, {"basic.frag"}),
       sandPrograms({"ground.glsl", "sand.vert"},
-                   {"look.glsl", "ground.glsl", "sand.glsl", "ash.glsl", "trees.glsl", "desert.glsl", "sand.frag"}),
+                   {"look.glsl", "ground.glsl", "sand.glsl", "ash.glsl", "moss.glsl", "trees.glsl", "desert.glsl", "sand.frag"}),
       treePrograms({"tree.vert"},
-                   {"look.glsl", "ground.glsl", "sand.glsl", "ash.glsl", "trees.glsl", "desert.glsl", "tree.frag"}),
+                   {"look.glsl", "ground.glsl", "sand.glsl", "ash.glsl", "moss.glsl", "trees.glsl", "desert.glsl", "tree.frag"}),
       skyPrograms({"fullscreen.vert"}, {"look.glsl", "sky.frag"}),
+      rockPrograms({"rock.vert"},
+                   {"look.glsl", "ground.glsl", "sand.glsl", "moss.glsl", "trees.glsl", "desert.glsl", "rock.frag"}),
+      roomPrograms({"lab_size.glsl", "lab.vert"}, {"look.glsl", "ground.glsl", "sand.glsl", "moss.glsl", "trees.glsl", "lab_size.glsl", "lab.glsl", "lab_room.frag"}),
       flatWorld(makeWorld(Geometry::Flat, boxes)),
       hyperbolicWorld(makeWorld(Geometry::Hyperbolic, boxes))
 {
@@ -90,7 +111,7 @@ void RasterRenderer::draw(const Camera& camera, const Nature* nature, const Rend
                           int width, int height)
 {
     const Geometry geometry = camera.geometry();
-    const World& world = geometry == Geometry::Flat ? flatWorld : hyperbolicWorld;
+    World& world = geometry == Geometry::Flat ? flatWorld : hyperbolicWorld;
     const float aspect = static_cast<float>(width) / static_cast<float>(height);
     const glm::mat4 projection = makeProjection(geometry, aspect);
 
@@ -103,7 +124,7 @@ void RasterRenderer::draw(const Camera& camera, const Nature* nature, const Rend
     }
     else
     {
-        drawPretty(world, *nature, geometry, camera.view(), projection, aspect, settings);
+        drawPretty(world, *nature, geometry, camera.view(), projection, aspect, settings, height);
     }
 }
 
@@ -135,14 +156,14 @@ void RasterRenderer::drawSimple(const World& world, const glm::dmat4& view,
     }
 }
 
-void RasterRenderer::drawPretty(const World& world, const Nature& nature, Geometry geometry,
+void RasterRenderer::drawPretty(World& world, const Nature& nature, Geometry geometry,
                                 const glm::dmat4& view, const glm::mat4& projection, float aspect,
-                                const RenderSettings& settings)
+                                const RenderSettings& settings, int height)
 {
     const bool hyperbolic = geometry == Geometry::Hyperbolic;
 
     // In hyperbolic space "infinitely far away" is a point with x^2 + y^2 + z^2 = w^2.
-    const glm::dvec4 sun(glm::dvec3(sunDirection), hyperbolic ? 1.0 : 0.0);
+    const glm::dvec4 sun(glm::dvec3(lightDirection(settings.look)), hyperbolic ? 1.0 : 0.0);
     const glm::vec3 cameraSun(glm::normalize(glm::dvec3(view * sun)));
     const glm::vec3 cameraUp(glm::normalize(glm::dvec3(view * glm::dvec4(0.0, 1.0, 0.0, 0.0))));
 
@@ -234,6 +255,12 @@ void RasterRenderer::drawPretty(const World& world, const Nature& nature, Geomet
     drawTrees();
     glDepthFunc(GL_LESS);
 
+    if (settings.look == Look::Lab)
+    {
+        drawLab(view, prepare, height);
+        return;
+    }
+
     const GLuint sandProgram = prepare(sandPrograms);
     const GLint modelLocation = glGetUniformLocation(sandProgram, "model");
     const GLint modelViewLocation = glGetUniformLocation(sandProgram, "modelView");
@@ -242,6 +269,21 @@ void RasterRenderer::drawPretty(const World& world, const Nature& nature, Geomet
         sendMatrix(modelLocation, glm::mat4(model));
         sendMatrix(modelViewLocation, glm::mat4(view * model));
         world.solidTile.draw();
+    }
+
+    if (settings.look == Look::Jungle)
+    {
+        if (world.rocks.empty())
+        {
+            world.rocks = makeRockObjects(geometry);
+        }
+        const GLuint rockProgram = prepare(rockPrograms);
+        for (const Object& rock : world.rocks)
+        {
+            sendMatrix(glGetUniformLocation(rockProgram, "model"), glm::mat4(rock.model));
+            sendMatrix(glGetUniformLocation(rockProgram, "modelView"), glm::mat4(view * rock.model));
+            rock.mesh.draw();
+        }
     }
 
     // The sky last, as far away as possible, so that only what is still empty is drawn.
@@ -257,6 +299,35 @@ void RasterRenderer::drawPretty(const World& world, const Nature& nature, Geomet
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glDepthFunc(GL_LESS);
     glDepthRange(0.0, 1.0);
+}
+
+void RasterRenderer::drawLab(const glm::dmat4& view,
+                             const std::function<GLuint(LookProgram&)>& prepare, int height)
+{
+    const glm::vec3 eye(glm::inverse(view)[3]);
+    const GLuint program = prepare(roomPrograms);
+    sendMatrix(glGetUniformLocation(program, "view"), glm::mat4(view));
+    glUniform3fv(glGetUniformLocation(program, "eyePosition"), 1, glm::value_ptr(eye));
+    glUniform3fv(glGetUniformLocation(program, "sunDirection"), 1, glm::value_ptr(lightDirection(Look::Lab)));
+    glUniform1f(glGetUniformLocation(program, "pixelAngle"),
+                2.0f * std::tan(verticalFieldOfView * 0.5f) / static_cast<float>(height));
+
+    // Which box to draw, and which of its sides to leave out; must match lab_size.glsl.
+    const auto drawBox = [program](int box, GLenum hidden)
+    {
+        glUniform1i(glGetUniformLocation(program, "box"), box);
+        glCullFace(hidden);
+        glDrawArrays(GL_TRIANGLES, 0, 36);
+    };
+    const int room = 0;
+    const int planter = 1;
+    glBindVertexArray(emptyVertexArray);
+    glEnable(GL_CULL_FACE);
+    glFrontFace(GL_CCW);
+    drawBox(planter, GL_BACK);
+    drawBox(room, GL_FRONT);  // we are inside
+    glCullFace(GL_BACK);
+    glDisable(GL_CULL_FACE);
 }
 
 } // namespace engine

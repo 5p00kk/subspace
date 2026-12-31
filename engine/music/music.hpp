@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/music/music_synth.hpp"
+
 #include <atomic>
 #include <fstream>
 #include <mutex>
@@ -22,8 +24,7 @@ public:
     // From 0 to 1. Changes are smoothed, so nothing clicks.
     void setVolume(float volume);
 
-    // A second, gloomy mood.
-    void setDark(bool dark);
+    void setMood(Mood mood);
 
     // Also write what is played to a file, as plain 32-bit left and right samples.
     void startCapture(const std::string& path);
@@ -34,7 +35,7 @@ private:
 
     std::atomic<bool> stopping{false};
     std::atomic<float> wantedVolume{0.0f};
-    std::atomic<bool> wantedDark{false};
+    std::atomic<Mood> wantedMood{Mood::Calm};
     std::mutex captureMutex;
     std::ofstream capture;
     std::thread thread;

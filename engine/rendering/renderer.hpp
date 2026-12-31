@@ -38,11 +38,17 @@ public:
     void draw(const Camera& camera, const RenderSettings& settings, int width, int height);
     void draw(const FreeCamera& camera, const RenderSettings& settings, int width, int height);
 
+    // Changes which trees there are, from the next frame on. Without models of your own, they
+    // choose from the same ones as before. The light on the trees is worked out anew, so this
+    // is for now and then, not for every frame.
+    void setTrees(std::vector<Tree> trees, std::vector<TreeModel> models = {});
+
     // Call every frame to make the hands move. "look" is how far we turned, in radians.
     void moveHands(const Motion& motion, const glm::vec2& look, float seconds);
 
 private:
-    const Nature& natureFor(Look look);
+    const Nature& natureFor(Look look, Geometry geometry);
+    const std::vector<TreeModel>& modelsFor(Look look);
     void drawHands(const RenderSettings& settings, const Hands::Light& light, int width, int height);
 
     Scene scene;
@@ -54,9 +60,14 @@ private:
     std::vector<std::future<TreeModel>> healthyTrees;
     std::vector<std::future<TreeModel>> gloomyTrees;
 
+    // The same once they are done. Not used if the scene has its own.
+    std::vector<TreeModel> healthyModels;
+    std::vector<TreeModel> gloomyModels;
+
     std::unique_ptr<GroundTextures> ground;
     std::unique_ptr<Nature> prettyNature;
     std::unique_ptr<Nature> uglyNature;
+    std::unique_ptr<Nature> labNature;
     RasterRenderer rasterRenderer;
     RayRenderer rayRenderer;
     Hands hands;

@@ -42,6 +42,17 @@ vec3 skyLight(vec3 direction, vec3 up, vec3 sun)
         return gloom + vec3(0.140, 0.014, 0.007) * pow(towardSun, 50.0);
     }
 
+    if (lab)
+    {
+        return mix(vec3(0.55, 0.57, 0.59), vec3(1.10, 1.14, 1.18), smoothstep(0.0, 0.8, height));
+    }
+    if (jungle)
+    {
+        // An overcast sky: pale, greenish mist below and darker clouds above.
+        vec3 gray = mix(vec3(0.215, 0.255, 0.205), vec3(0.100, 0.125, 0.112), smoothstep(0.0, 0.65, height));
+        return gray * (1.0 + 0.45 * pow(towardSun, 5.0));
+    }
+
     vec3 horizon = mix(vec3(0.170, 0.095, 0.165), vec3(0.78, 0.27, 0.085), pow(towardSun, 3.0));
     vec3 middle = mix(vec3(0.060, 0.048, 0.135), vec3(0.26, 0.095, 0.110), pow(towardSun, 3.0));
     vec3 color = mix(horizon, middle, smoothstep(0.0, 0.28, height));
@@ -49,11 +60,11 @@ vec3 skyLight(vec3 direction, vec3 up, vec3 sun)
     return color + vec3(0.85, 0.36, 0.10) * pow(towardSun, 45.0);
 }
 
-// The mist of the ugly look swallows everything a few steps away.
+// The mist of the ugly look swallows everything a few steps away. In the jungle it is thinner.
 vec3 addMist(vec3 color, float distance, vec3 direction, vec3 up, vec3 sun)
 {
-    float thick = 1.0 - exp(-pow(distance * 0.062, 1.5));
-    return ugly ? mix(color, skyLight(direction, up, sun), thick) : color;
+    float thick = 1.0 - exp(-pow(distance * (jungle ? 0.050 : 0.062), 1.5));
+    return ugly || jungle ? mix(color, skyLight(direction, up, sun), thick) : color;
 }
 
 float skyHash(vec2 cell)
@@ -111,7 +122,7 @@ vec3 skyView(vec3 direction, vec3 up, vec3 sun, bool dunes)
     {
         color = addMoon(color, direction, up, sun);
     }
-    else
+    else if (!jungle)
     {
         color += vec3(7.0, 3.9, 1.5) * smoothstep(0.99925, 0.99955, towardSun);
     }
@@ -128,7 +139,7 @@ vec3 skyView(vec3 direction, vec3 up, vec3 sun, bool dunes)
 
     // Clouds lie in a flat layer, stretched into streaks by the wind.
     vec2 place = compass / (height + 0.10) * vec2(0.55, 1.7) + 40.0;
-    if (ugly)
+    if (ugly || jungle)
     {
         place += vec2(0.020, 0.006) * lookTime;
     }
@@ -146,6 +157,10 @@ vec3 skyView(vec3 direction, vec3 up, vec3 sun, bool dunes)
     {
         cloudColor = mix(vec3(0.0030, 0.0032, 0.0036), vec3(0.040, 0.0085, 0.0065), pow(towardSun, 16.0));
     }
+    if (jungle)
+    {
+        cloudColor = vec3(0.070, 0.088, 0.080);
+    }
     color = mix(color, cloudColor, (ugly ? 0.85 : 0.65) * cloud);
 
     if (dunes)
@@ -159,7 +174,8 @@ vec3 skyView(vec3 direction, vec3 up, vec3 sun, bool dunes)
             float ridge = abs(2.0 * skyNoise(around * 2.1 + 5.0 * float(row)) - 1.0);
             float top = (row == 0 ? 0.030 : 0.006) + 0.050 * shape + 0.012 * (1.0 - ridge);
             float soft = max(fwidth(height), 1e-4);
-            vec3 dune = mix(haze, ugly ? vec3(0.004, 0.004, 0.005) : vec3(0.115, 0.050, 0.050), (row == 0 ? 0.35 : 0.62) * smoothstep(-0.01, 0.05, height));
+            vec3 hill = ugly ? vec3(0.004, 0.004, 0.005) : (jungle ? vec3(0.075, 0.105, 0.075) : vec3(0.115, 0.050, 0.050));
+            vec3 dune = mix(haze, hill, (row == 0 ? 0.35 : 0.62) * smoothstep(-0.01, 0.05, height));
             color = mix(color, dune, smoothstep(-soft, soft, top - height));
         }
     }
@@ -177,6 +193,18 @@ vec3 lightSurface(vec3 color, float facingSun, float facingUp, float lit, float 
         // Weak red light, so that shapes sink into the dark.
         sun = vec3(1.45, 0.20, 0.115) * lit;
         sky = mix(vec3(0.030, 0.015, 0.014), vec3(0.118, 0.066, 0.066), 0.5 + 0.5 * facingUp);
+    }
+    if (jungle)
+    {
+        // Clouds spread the light, so most of it comes from above.
+        sun = vec3(0.52, 0.58, 0.44) * lit;
+        sky = mix(vec3(0.13, 0.16, 0.12), vec3(0.64, 0.73, 0.65), 0.5 + 0.5 * facingUp);
+    }
+    if (lab)
+    {
+        // White lamps above, and white walls all around.
+        sun = vec3(1.25, 1.29, 1.33) * lit;
+        sky = mix(vec3(0.42, 0.43, 0.44), vec3(0.68, 0.70, 0.72), 0.5 + 0.5 * facingUp);
     }
     return color * (sun * max(facingSun, 0.0) + sky * open) + sun * shine;
 }

@@ -442,6 +442,11 @@ vec3 prettyColor(Hit hit, vec3 atEye, vec2 pixel, vec2 across, vec2 down)
         color = drawGrid(color, position, pixel);
         color += 0.10 * dot(floorGlow(position, pixel), vec3(0.5, 0.3, 0.2)) * vec3(1.0, 0.62, 0.55);
     }
+    else if (jungle)
+    {
+        color = mossAt(position, pixel, groundAt(position), sun, lit, open);
+        color = drawGrid(color, position, pixel);
+    }
     else
     {
         color = lightSurface(color, facingSun, 1.0, lit, open, 0.0);

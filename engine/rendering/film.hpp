@@ -6,7 +6,7 @@
 namespace engine
 {
 
-// Film grain and dark corners over the finished picture, for the ugly look.
+// Film grain and dark corners over the finished picture, for the ugly and jungle looks.
 class Film
 {
 public:
@@ -15,7 +15,7 @@ public:
     Film(const Film&) = delete;
     Film& operator=(const Film&) = delete;
 
-    void draw(int width, int height);
+    void draw(Look look, int width, int height);
 
 private:
     LookProgram programs;

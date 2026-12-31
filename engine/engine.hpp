@@ -10,6 +10,8 @@
 #include "engine/core/walker.hpp"
 #include "engine/music/music.hpp"
 #include "engine/objects/ground.hpp"
+#include "engine/objects/lab.hpp"
+#include "engine/objects/lsystem.hpp"
 #include "engine/rendering/render_settings.hpp"
 #include "engine/rendering/renderer.hpp"
 #include "engine/rendering/scene.hpp"

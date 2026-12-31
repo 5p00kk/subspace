@@ -2,6 +2,7 @@
 
 #include "engine/core/geometry.hpp"
 #include "engine/core/gl.hpp"
+#include "engine/core/look.hpp"
 #include "engine/objects/ground.hpp"
 #include "engine/objects/sand_texture.hpp"
 #include "engine/objects/tree_model.hpp"
@@ -31,12 +32,15 @@ class Nature
 {
 public:
     // "treeModels" are the trees to choose from. Keeps a reference to "ground", which must
-    // live longer.
+    // live longer. The look decides where the light comes from.
     Nature(const std::vector<Tree>& trees, const std::vector<TreeModel>& treeModels,
-           const GroundTextures& ground);
+           const GroundTextures& ground, Look look = Look::Pretty);
     ~Nature();
     Nature(const Nature&) = delete;
     Nature& operator=(const Nature&) = delete;
+
+    // Works out the sunlight in one geometry, unless that is done. Needed before drawing in it.
+    void prepare(Geometry geometry);
 
     // Give a program that contains sand.glsl or trees.glsl what it needs. Sunlight falls
     // differently in each geometry; bent light uses the flat one.
@@ -84,6 +88,7 @@ private:
     const Sunlight& sunlightIn(Geometry geometry) const;
 
     const GroundTextures& ground;
+    Look look;
     std::vector<Tree> placed;
     std::vector<int> rootNodes;  // of each tree, packed as in packNodes()
     std::vector<Model> models;

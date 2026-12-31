@@ -1,5 +1,7 @@
 #include "engine/objects/tree_model.hpp"
 
+#include "engine/objects/leaf.hpp"
+
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -178,45 +180,23 @@ private:
         {
             const LeafSpot& spot =
                 leafSpots[std::uniform_int_distribution<std::size_t>(0, leafSpots.size() - 1)(random)];
-            addLeaf(spot.position + 0.09f * between(0.0f, 1.0f) * anyDirection(),
-                    glm::normalize(spot.direction + (gloomy ? 0.6f : 1.1f) * anyDirection() +
-                                   glm::vec3(0.0f, gloomy ? -1.5f : -0.25f, 0.0f)));
+            growLeaf(spot.position + 0.09f * between(0.0f, 1.0f) * anyDirection(),
+                     glm::normalize(spot.direction + (gloomy ? 0.6f : 1.1f) * anyDirection() +
+                                    glm::vec3(0.0f, gloomy ? -1.5f : -0.25f, 0.0f)));
         }
     }
 
-    void addLeaf(const glm::vec3& stem, const glm::vec3& direction)
+    void growLeaf(const glm::vec3& stem, const glm::vec3& direction)
     {
         const float length = between(0.11f, 0.19f) * (gloomy ? 1.25f : 1.0f);
         const float width = length * between(0.22f, 0.30f);
-        const float shade = 4.0f * static_cast<float>(std::uniform_int_distribution<int>(0, 15)(random));
+        const int shade = std::uniform_int_distribution<int>(0, 15)(random);
 
-        // Leaves mostly face the sky, and each half is folded up along the middle.
+        // Leaves mostly face the sky.
         glm::vec3 across = glm::cross(direction, glm::normalize(glm::vec3(0.0f, 1.0f, 0.0f) +
                                                                 0.7f * anyDirection()));
         across = glm::normalize(across + 1e-4f);
-        const glm::vec3 face = glm::normalize(glm::cross(across, direction));
-
-        // Leaning the normals outwards makes the crown light up like one round shape.
-        const glm::vec3 outwards = glm::normalize(stem - model.crownCenter + 1e-4f);
-
-        for (const float half : {-1.0f, 1.0f})
-        {
-            const glm::vec3 open = glm::normalize(across * half + 0.35f * face);
-            glm::vec3 normal = glm::normalize(face - 0.35f * half * across);
-            normal = glm::normalize(0.55f * normal + 0.75f * outwards);
-            const auto corner = [&](float u, float v)
-            {
-                const float droop = -0.10f * u * u * length;
-                const glm::vec3 position = stem + direction * (u * length) + open * (v * width) +
-                                           glm::vec3(0.0f, droop, 0.0f);
-                return MeshVertex{position, half * v + shade, normal, u};
-            };
-            const MeshVertex base = corner(0.0f, 0.0f);
-            const MeshVertex wide = corner(0.32f, 1.0f);
-            const MeshVertex narrow = corner(0.72f, 0.72f);
-            const MeshVertex tip = corner(1.0f, 0.0f);
-            model.mesh.vertices.insert(model.mesh.vertices.end(), {base, wide, narrow, base, narrow, tip});
-        }
+        addLeaf(model.mesh, {stem, direction, across, length, width, shade}, model.crownCenter);
     }
 
     std::mt19937 random;

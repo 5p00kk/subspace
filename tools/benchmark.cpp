@@ -35,7 +35,7 @@ static void savePicture(const std::string& path, int width, int height)
 static void run(GLFWwindow* window, const std::string& folder)
 {
     const char* spaces[] = {"flat", "hyper", "wind", "morph", "tumble"};
-    const char* looks[] = {"simple", "pretty", "ugly"};
+    const char* looks[] = {"simple", "pretty", "ugly", "jungle"};
     const int warmUp = 10;
     const int frames = 60;
     int width, height;
@@ -47,7 +47,7 @@ static void run(GLFWwindow* window, const std::string& folder)
     glFinish();
     std::printf("start-up %.2f s\n", wallTime() - start);
 
-    for (int look = 0; look < lookCount; ++look)
+    for (int look = 0; look <= static_cast<int>(Look::Jungle); ++look)
     {
         for (int space = 0; space < spaceCount; ++space)
         {
