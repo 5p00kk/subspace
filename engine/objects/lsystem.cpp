@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <random>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -31,11 +32,13 @@ const float fittingSize = 4.5f;  // units, see sizeOf()
 struct Turtle
 {
     glm::dmat4 place{1.0};
+    glm::dmat4 exact{1.0};  // where it would be without variation
     std::size_t joint = 0;  // the last one it made
 
-    void turn(float angle, const glm::dvec3& axis)
+    void turn(float angle, float difference, const glm::dvec3& axis)
     {
-        place = glm::rotate(place, static_cast<double>(angle), axis);
+        place = glm::rotate(place, static_cast<double>(angle + difference), axis);
+        exact = glm::rotate(exact, static_cast<double>(angle), axis);
     }
 };
 
@@ -89,9 +92,57 @@ float readAngle(const std::string& orders, std::size_t& i, float usual)
     return glm::radians(degrees);
 }
 
-// Follows the orders, with steps of some units. Every joint comes after its parent in the list.
-std::vector<Joint> walk(const std::string& orders, float angle, const Chart& chart, double step)
+// Draws the differences from the rules. It draws just as many whatever the variation is, so
+// that changing that moves the branches smoothly.
+class Chance
 {
+public:
+    explicit Chance(const Variation& wanted)
+        : variation(wanted),
+          random(wanted.seed)
+    {
+    }
+
+    // How long the next straight piece is, compared to its usual length.
+    double length()
+    {
+        const double shortest = 0.1;
+        return std::max(1.0 + static_cast<double>(variation.length) * normal(random), shortest);
+    }
+
+    // To add to a turn, in radians.
+    float angle()
+    {
+        return glm::radians(variation.angle * static_cast<float>(normal(random)));
+    }
+
+private:
+    Variation variation;
+    std::mt19937 random;
+    std::normal_distribution<double> normal;
+};
+
+// Follows the orders, with steps of some units. Every joint comes after its parent in the list.
+std::vector<Joint> walk(const std::string& orders, float angle, const Chart& chart, double step,
+                        const Variation& variation = {})
+{
+    // With variation, a second turtle follows the rules exactly. It tells which pieces are the
+    // same by the rules. "shifts" has the way from its place to the real one for each joint.
+    const bool varies = variation.length > 0.0f || variation.angle > 0.0f;
+    Chance chance(variation);
+    double length = 1.0;     // of this straight piece
+    bool newPiece = true;    // the next F starts another one
+    std::vector<glm::dmat4> shifts;
+    std::vector<glm::vec3> exactDirections;
+    if (varies)
+    {
+        const auto most = static_cast<std::size_t>(std::count(orders.begin(), orders.end(), 'F')) + 1;
+        shifts.reserve(most);
+        exactDirections.reserve(most);
+        shifts.emplace_back(1.0);
+        exactDirections.emplace_back(0.0f, 1.0f, 0.0f);
+    }
+
     const glm::dvec3 right(1.0, 0.0, 0.0);
     const glm::dvec3 ahead(0.0, 1.0, 0.0);
     const glm::dvec3 up(0.0, 0.0, 1.0);
@@ -99,13 +150,34 @@ std::vector<Joint> walk(const std::string& orders, float angle, const Chart& cha
     std::vector<Joint> joints(1);
     std::vector<Turtle> remembered;
     Turtle turtle;
+    const auto turnBy = [&](float usual, const glm::dvec3& axis)
+    {
+        turtle.turn(usual, varies ? chance.angle() : 0.0f, axis);
+        newPiece = true;
+    };
     for (std::size_t i = 0; i < orders.size(); ++i)
     {
         switch (orders[i])
         {
         case 'F':
         {
-            turtle.place = turtle.place * forward;
+            glm::vec3 exactDirection(0.0f);
+            if (varies)
+            {
+                if (newPiece)
+                {
+                    length = chance.length();
+                    newPiece = false;
+                }
+                const glm::vec3 before = chart.position(turtle.exact);
+                turtle.exact = turtle.exact * forward;
+                exactDirection = glm::normalize(chart.position(turtle.exact) - before);
+                turtle.place = turtle.place * translation(chart.geometry(), length * step * ahead);
+            }
+            else
+            {
+                turtle.place = turtle.place * forward;
+            }
             const glm::vec3 position = chart.position(turtle.place);
             const glm::vec3 direction = glm::normalize(position - joints[turtle.joint].position);
 
@@ -114,10 +186,15 @@ std::vector<Joint> walk(const std::string& orders, float angle, const Chart& cha
             const auto same = std::find_if(others.begin(), others.end(),
                                            [&](std::size_t other)
                                            {
-                                               return glm::distance(joints[other].direction, direction) < 1e-3f;
+                                               return varies ? glm::distance(exactDirections[other], exactDirection) < 1e-3f
+                                                             : glm::distance(joints[other].direction, direction) < 1e-3f;
                                            });
             if (same != others.end())
             {
+                if (varies)
+                {
+                    turtle.place = shifts[*same] * turtle.exact;
+                }
                 turtle.joint = *same;
                 break;
             }
@@ -128,6 +205,11 @@ std::vector<Joint> walk(const std::string& orders, float angle, const Chart& cha
             joints[turtle.joint].children.push_back(joints.size());
             turtle.joint = joints.size();
             joints.push_back(std::move(joint));
+            if (varies)
+            {
+                shifts.push_back(turtle.place * glm::inverse(turtle.exact));
+                exactDirections.push_back(exactDirection);
+            }
             break;
         }
         case 'L':
@@ -146,28 +228,30 @@ std::vector<Joint> walk(const std::string& orders, float angle, const Chart& cha
             break;
         }
         case '+':
-            turtle.turn(readAngle(orders, i, angle), up);
+            turnBy(readAngle(orders, i, angle), up);
             break;
         case '-':
-            turtle.turn(-readAngle(orders, i, angle), up);
+            turnBy(-readAngle(orders, i, angle), up);
             break;
         case '^':
-            turtle.turn(readAngle(orders, i, angle), right);
+            turnBy(readAngle(orders, i, angle), right);
             break;
         case '&':
-            turtle.turn(-readAngle(orders, i, angle), right);
+            turnBy(-readAngle(orders, i, angle), right);
             break;
         case '\\':
-            turtle.turn(readAngle(orders, i, angle), ahead);
+            turnBy(readAngle(orders, i, angle), ahead);
             break;
         case '/':
-            turtle.turn(-readAngle(orders, i, angle), ahead);
+            turnBy(-readAngle(orders, i, angle), ahead);
             break;
         case '|':
-            turtle.turn(glm::pi<float>(), up);
+            turtle.turn(glm::pi<float>(), 0.0f, up);
+            newPiece = true;
             break;
         case '[':
             remembered.push_back(turtle);
+            newPiece = true;
             break;
         case ']':
             if (remembered.empty())
@@ -176,6 +260,7 @@ std::vector<Joint> walk(const std::string& orders, float angle, const Chart& cha
             }
             turtle = remembered.back();
             remembered.pop_back();
+            newPiece = true;
             break;
         default:
             break;
@@ -687,7 +772,7 @@ static Plant makePlant(const LSystem& system, const Chart& chart)
     const std::string orders = expand(system);
     const float unitSize = sizeOfUnitPlant(orders, system.angle);
     const float step = system.step > 0.0f ? system.step : fittingSize / unitSize;
-    Plant plant{joinStraight(walk(orders, system.angle, chart, step)), step * unitSize};
+    Plant plant{joinStraight(walk(orders, system.angle, chart, step, system.variation)), step * unitSize};
     if (plant.joints.size() > mostPieces)
     {
         throw std::runtime_error("the plant has too many branches: " + std::to_string(plant.joints.size()));

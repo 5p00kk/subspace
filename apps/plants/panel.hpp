@@ -35,12 +35,15 @@ private:
     void show(const engine::LSystem& system);
     void start(const engine::LSystem& system, Settings& settings);  // show it at a size that fits
     bool drawPlant(Settings& settings);
+    bool drawVariation();
     bool enter(Settings& settings);  // takes over what was typed
 
     Menu menu;
     RandomKind randomKind = RandomKind::Balanced;
     std::mt19937 random{std::random_device{}()};
     engine::LSystem system;
+    bool stochastic = false;
+    engine::Variation variation{0.15f, 6.0f, 1};  // used if stochastic; kept from plant to plant
 
     // As typed, which only counts after Enter.
     std::string axiom;
