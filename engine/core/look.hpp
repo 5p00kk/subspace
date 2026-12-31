@@ -15,10 +15,23 @@ enum class Look
     Pretty,  // desert, trees and sunlight
     Ugly,    // ash, mist, dead trees and a blood moon
     Jungle,  // moss, rocks and gray rain mist
-    Lab,     // a closed white room with a planter in the middle; only in flat space
-    Dark     // night on a level floor, where only mold gives light; only in flat space
+    Lab,     // a closed white room with a planter in the middle
+    Dark     // night, where only mold gives light
 };
 constexpr int lookCount = 6;
+
+// The lab and the dark: small places for a single plant. They have a level floor and light
+// from above, and only exist in flat space.
+constexpr bool isRoom(Look look)
+{
+    return look == Look::Lab || look == Look::Dark;
+}
+
+// These look like an old film: grain that keeps moving, and dark corners.
+constexpr bool hasFilm(Look look)
+{
+    return look == Look::Ugly || look == Look::Jungle;
+}
 
 // A shader program that is compiled separately for each look, so that no time is lost
 // on what the look does not need. Each one is made when it is first used.

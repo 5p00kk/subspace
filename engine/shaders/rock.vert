@@ -1,4 +1,3 @@
-
 // Rocks in flat and hyperbolic space. See tree.vert, which does the same for trees.
 
 layout(location = 0) in vec4 inPosition;

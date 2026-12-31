@@ -1,3 +1,5 @@
+// Plain colours, for the simple look.
+
 in vec3 color;
 
 out vec4 outColor;

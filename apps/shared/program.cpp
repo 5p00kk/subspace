@@ -1,0 +1,114 @@
+#include "shared/program.hpp"
+
+#include "shared/menu.hpp"
+
+#include <algorithm>
+#include <cstdio>
+#include <exception>
+
+int runInWindow(const char* title, const std::function<void(GLFWwindow*)>& run)
+{
+    glfwSetErrorCallback(
+        [](int code, const char* message)
+        {
+            std::fprintf(stderr, "GLFW error %d: %s\n", code, message);
+        });
+    if (!glfwInit())
+    {
+        return 1;
+    }
+
+    // Ask for modern OpenGL: 3.3 core, no legacy fixed-function pipeline.
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+    glfwWindowHint(GLFW_SAMPLES, 4);  // smooth edges
+    GLFWwindow* window = glfwCreateWindow(1280, 720, title, nullptr, nullptr);
+    int exitCode = 1;
+    if (window != nullptr)
+    {
+        glfwMakeContextCurrent(window);
+        glfwSwapInterval(1);  // vsync
+        std::printf("OpenGL %s\nGPU    %s\n", reinterpret_cast<const char*>(glGetString(GL_VERSION)),
+                    reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
+        std::fflush(stdout);
+        try
+        {
+            run(window);
+            exitCode = 0;
+        }
+        catch (const std::exception& error)
+        {
+            std::fprintf(stderr, "error: %s\n", error.what());
+        }
+        glfwDestroyWindow(window);
+    }
+    glfwTerminate();
+    return exitCode;
+}
+
+void Controls::onKey(GLFWwindow* window, int key, CommonSettings& settings)
+{
+    switch (key)
+    {
+    case GLFW_KEY_SPACE:
+        jump = true;
+        break;
+    case GLFW_KEY_M:
+        settings.music = !settings.music;
+        break;
+    case GLFW_KEY_F11:
+        settings.fullscreen = !settings.fullscreen;
+        break;
+    case GLFW_KEY_TAB:
+        // The menu needs the mouse, and walking needs it captured.
+        showMenu = !showMenu;
+        steering = !showMenu;
+        break;
+    case GLFW_KEY_ESCAPE:
+        // The first press frees the mouse and shows the menu, the second one quits.
+        if (steering)
+        {
+            showMenu = true;
+            steering = false;
+        }
+        else
+        {
+            glfwSetWindowShouldClose(window, GLFW_TRUE);
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+void Controls::onMouseButton(int action)
+{
+    // The menu's last answer still stands while it is hidden, so check that too.
+    const bool onMenu = showMenu && Menu::wantsMouse();
+    if (action == GLFW_PRESS && !onMenu)
+    {
+        steering = true;
+    }
+}
+
+FrameStart::FrameStart(GLFWwindow* ownWindow)
+    : window(ownWindow),
+      lastTime(glfwGetTime())
+{
+}
+
+FrameStart::Input FrameStart::update(const CommonSettings& settings, const Controls& controls)
+{
+    fullscreenSwitch.update(window, settings.fullscreen);
+    const double now = glfwGetTime();
+    mouseCapture.update(window, controls.steering, now);
+
+    // Movement is scaled by this, so that speed does not depend on the frame rate. The cap
+    // prevents a big jump after the program stalls.
+    Input input;
+    input.seconds = std::min(now - lastTime, 0.1);
+    lastTime = now;
+    input.look = mouseLook.update(window);
+    return input;
+}

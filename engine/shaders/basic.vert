@@ -1,3 +1,5 @@
+// The simple look's boxes and lines, with a colour in every corner.
+
 layout(location = 0) in vec4 inPosition;
 layout(location = 1) in vec3 inColor;
 

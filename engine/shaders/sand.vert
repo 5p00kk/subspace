@@ -1,4 +1,3 @@
-
 // Bends the tiles of the desert floor into dunes. Joined after ground.glsl.
 
 layout(location = 0) in vec4 inPosition;

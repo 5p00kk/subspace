@@ -1,4 +1,3 @@
-
 // Morphing space: distances along x and z change with height y,
 //
 //     ds^2 = e^(2 a y) dx^2 + dy^2 + e^(2 b y) dz^2

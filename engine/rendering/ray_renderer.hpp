@@ -2,7 +2,7 @@
 
 #include "engine/core/box.hpp"
 #include "engine/core/camera.hpp"
-#include "engine/core/free_camera.hpp"
+#include "engine/core/empty_vertices.hpp"
 #include "engine/core/gl.hpp"
 #include "engine/core/look.hpp"
 #include "engine/objects/nature.hpp"
@@ -13,7 +13,7 @@
 namespace engine
 {
 
-// Draws spaces where light bends (wind, morphing and tumbling space) by following
+// Draws spaces where light bends (wind and morphing space) by following
 // one ray per pixel in a fragment shader.
 class RayRenderer
 {
@@ -24,10 +24,7 @@ public:
     RayRenderer& operator=(const RayRenderer&) = delete;
 
     // Wind or morphing space, whichever is selected. "nature" may be null in the simple look.
-    void drawFloorSpace(const Camera& camera, const Nature* nature, const RenderSettings& settings,
-                        int width, int height);
-    void drawTumbleSpace(const FreeCamera& camera, const RenderSettings& settings, int width,
-                         int height);
+    void draw(const Camera& camera, const Nature* nature, const RenderSettings& settings, int width, int height);
 
 private:
     // Measures how long the rays take, and picks a resolution they can keep up with.
@@ -39,15 +36,14 @@ private:
     // Start drawing rays with a program, and finish by showing them in the window.
     // "viewpoint" is everything that decides what this space looks like right now.
     GLuint begin(LookProgram& programs, const RenderSettings& settings, const std::vector<float>& viewpoint,
-               int width, int height);
-    void finish(Look look, bool moving, int width, int height);
+                 int width, int height);
+    void finish(Look look, int width, int height);
 
     std::vector<Box> boxes;
     LookProgram windPrograms;
     LookProgram morphPrograms;
-    LookProgram tumblePrograms;
     LookProgram copyPrograms;
-    GLuint emptyVertexArray = 0;
+    EmptyVertices screen;
 
     // Rays are drawn into this image first, so their resolution can differ from the screen's.
     GLuint framebuffer = 0;
@@ -58,6 +54,7 @@ private:
     // While nothing changes, each frame shifts the rays by part of a pixel and is
     // averaged into the image. Edges get smooth, and after enough frames we can rest.
     std::vector<float> lastViewpoint;
+    GLuint lastProgram = 0;
     int framesInImage = 0;
 
     GLuint timer = 0;

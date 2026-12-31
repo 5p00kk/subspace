@@ -8,7 +8,7 @@
 namespace engine
 {
 
-// What stands on the floor. Tumbling space has a scene of its own.
+// What stands on the floor.
 struct Scene
 {
     std::vector<Box> boxes;   // shown in the simple look; at most 16

@@ -47,6 +47,11 @@ float groundHeight(float x, float z)
     return (dunes + swells) * (1.0f - glm::smoothstep(0.75f, 0.95f, toEdge));
 }
 
+GroundShape groundIn(Look look)
+{
+    return look == Look::Simple || isRoom(look) ? GroundShape() : GroundShape(groundHeight);
+}
+
 GroundMap makeGroundMap()
 {
     GroundMap map;

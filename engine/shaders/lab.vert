@@ -1,4 +1,3 @@
-
 // One box of the lab, made without any vertex data. Joined after lab_size.glsl.
 
 uniform int box;

@@ -10,10 +10,9 @@ enum class Space
     Flat,
     Hyperbolic,
     Wind,    // light is carried along by a whirlpool, see whirlpool.hpp
-    Morph,   // curved differently in each direction, see Morph
-    Tumble   // every place is a way to turn an object, see shaders/tumble.frag
+    Morph    // curved differently in each direction, see Morph
 };
-constexpr int spaceCount = 5;
+constexpr int spaceCount = 4;
 
 // See shaders/morph.glsl.
 struct Morph

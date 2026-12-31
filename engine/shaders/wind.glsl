@@ -1,4 +1,3 @@
-
 // Wind space: light moves at speed 1 through a medium that is itself moving with
 // velocity W, like sound in a gale. We follow it backwards in time from the eye:
 //

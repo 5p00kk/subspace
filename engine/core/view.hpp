@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/core/geometry.hpp"
 #include "engine/core/look.hpp"
 
 #include <glm/glm.hpp>
@@ -7,17 +8,29 @@
 namespace engine
 {
 
-// Shared by both renderers so their pictures line up.
+// Shared by everything that draws, so that the pictures line up.
 constexpr float verticalFieldOfView = glm::radians(60.0f);
+const float tanHalfView = glm::tan(0.5f * verticalFieldOfView);
+
+// How big a pixel is at distance 1.
+inline float pixelSize(int height)
+{
+    return 2.0f * tanHalfView / static_cast<float>(height);
+}
+
 constexpr glm::vec3 skyColor(0.08f, 0.10f, 0.16f);  // simple look only
 
-// Towards the sun, in the pretty look: low, and ahead of the start position.
-const glm::vec3 sunDirection = glm::normalize(glm::vec3(-0.30f, 0.19f, -1.0f));
+// Towards the main light of a look: a low sun, ahead of the start position, or lamps above.
+glm::vec3 lightDirection(Look look);
 
-// Towards the main light of a look. The lamps of the lab hang from the ceiling.
-inline glm::vec3 lightDirection(Look look)
+// Where the camera is, and what it sees the world's directions as.
+struct ViewInWorld
 {
-    return look == Look::Lab || look == Look::Dark ? glm::normalize(glm::vec3(0.16f, 1.0f, 0.10f)) : sunDirection;
-}
+    glm::mat4 worldFromCamera{1.0f};
+    glm::vec4 sun{0.0f, 1.0f, 0.0f, 0.0f};  // in the world: a direction, or a point at infinity in hyperbolic space
+    glm::vec3 cameraSun{0.0f, 1.0f, 0.0f};
+    glm::vec3 cameraUp{0.0f, 1.0f, 0.0f};
+};
+ViewInWorld viewInWorld(Geometry geometry, const glm::dmat4& view, Look look);
 
 } // namespace engine

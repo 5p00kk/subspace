@@ -1,4 +1,3 @@
-
 // The walls, the floor, the ceiling and the planter. Joined after lab.glsl.
 
 uniform int box;

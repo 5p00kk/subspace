@@ -1,19 +1,19 @@
 #pragma once
 
 #include "engine/core/camera.hpp"
-#include "engine/core/free_camera.hpp"
+#include "engine/core/look.hpp"
 #include "engine/core/walker.hpp"
-#include "engine/objects/ground.hpp"
+#include "engine/objects/ground_textures.hpp"
 #include "engine/objects/hands.hpp"
+#include "engine/objects/mold_painter.hpp"
 #include "engine/objects/nature.hpp"
-#include "engine/objects/phone.hpp"
-#include "engine/objects/sand_texture.hpp"
 #include "engine/rendering/film.hpp"
 #include "engine/rendering/raster_renderer.hpp"
 #include "engine/rendering/ray_renderer.hpp"
 #include "engine/rendering/render_settings.hpp"
 #include "engine/rendering/scene.hpp"
 
+#include <array>
 #include <future>
 #include <memory>
 #include <vector>
@@ -33,10 +33,9 @@ public:
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;
 
-    // Draws one frame into the window. Tumbling space needs the free camera, all others
-    // the ordinary one, whose geometry must be geometryOf(settings.space).
+    // Draws one frame into the window. The camera's geometry must be
+    // geometryOf(settings.space).
     void draw(const Camera& camera, const RenderSettings& settings, int width, int height);
-    void draw(const FreeCamera& camera, const RenderSettings& settings, int width, int height);
 
     // Changes which trees there are, from the next frame on. Without models of your own, they
     // choose from the same ones as before. The light on the trees is worked out anew, so this
@@ -48,8 +47,6 @@ public:
 
 private:
     const Nature& natureFor(Look look, Geometry geometry);
-    const std::vector<TreeModel>& modelsFor(Look look);
-    void drawHands(const RenderSettings& settings, const Hands::Light& light, int width, int height);
 
     Scene scene;
 
@@ -57,22 +54,23 @@ private:
     std::future<SandTexture> ripples;
     std::future<SandTexture> grains;
     std::future<GroundMap> groundMap;
-    std::vector<std::future<TreeModel>> healthyTrees;
-    std::vector<std::future<TreeModel>> gloomyTrees;
 
-    // The same once they are done. Not used if the scene has its own.
-    std::vector<TreeModel> healthyModels;
-    std::vector<TreeModel> gloomyModels;
+    // The usual trees, unless the scene has its own.
+    struct UsualTrees
+    {
+        std::vector<std::future<TreeModel>> growing;  // on other threads
+        std::vector<TreeModel> models;                // once they are done
+    };
+    UsualTrees healthyTrees;
+    UsualTrees gloomyTrees;
+    const std::vector<TreeModel>& modelsFor(Look look);
 
     std::unique_ptr<GroundTextures> ground;
-    std::unique_ptr<Nature> prettyNature;
-    std::unique_ptr<Nature> uglyNature;
-    std::unique_ptr<Nature> labNature;
-    std::unique_ptr<Nature> darkNature;
+    std::array<std::unique_ptr<Nature>, lookCount> natures;  // made once a look needs them
+    MoldPainter moldPainter;
     RasterRenderer rasterRenderer;
     RayRenderer rayRenderer;
     Hands hands;
-    Phone phone;
     Film film;
 };
 

@@ -1,4 +1,3 @@
-
 // How big the things in the lab are, in units.
 
 const vec3 roomSize = vec3(9.0, 6.6, 8.0);  // half the width, the height, and half the depth

@@ -83,39 +83,4 @@ bool MoldMesh::isEmpty() const
     return threadCount == 0;
 }
 
-MoldPainter::MoldPainter()
-    : threadPrograms({"thread.vert"},
-                     {"look.glsl", "ground.glsl", "sand.glsl", "trees.glsl", "mold.glsl", "thread.frag"}),
-      berryPrograms({"berry.vert"},
-                    {"look.glsl", "ground.glsl", "sand.glsl", "trees.glsl", "mold.glsl", "berry.frag"})
-{
-}
-
-void MoldPainter::draw(const MoldMesh& mesh, Look look, const std::function<void(GLuint)>& prepare)
-{
-    // Berries and thick threads hide what is behind them. Their soft edges cover part of a
-    // pixel's samples, so the order is free.
-    glEnable(GL_DEPTH_TEST);
-    glDisable(GL_CULL_FACE);
-    glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-    prepare(berryPrograms.use(look));
-    mesh.drawBerries();
-
-    const GLuint program = threadPrograms.use(look);
-    prepare(program);
-    const GLint solid = glGetUniformLocation(program, "solid");
-    glUniform1i(solid, 1);
-    mesh.drawThreads(true);
-    glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-
-    // Fine threads are laid over that. They all look alike, so their order hardly shows.
-    glUniform1i(solid, 0);
-    glDepthMask(GL_FALSE);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    mesh.drawThreads(false);
-    glDisable(GL_BLEND);
-    glDepthMask(GL_TRUE);
-}
-
 } // namespace engine

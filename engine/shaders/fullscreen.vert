@@ -1,3 +1,5 @@
+// Covers the whole window, for everything that is drawn pixel by pixel.
+
 out vec2 screen;  // (0, 0) bottom left to (1, 1) top right
 
 void main()

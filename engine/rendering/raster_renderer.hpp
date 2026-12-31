@@ -1,14 +1,17 @@
 #pragma once
 
-#include "engine/core/camera.hpp"
 #include "engine/core/box.hpp"
+#include "engine/core/camera.hpp"
+#include "engine/core/empty_vertices.hpp"
 #include "engine/core/gl.hpp"
 #include "engine/core/look.hpp"
 #include "engine/core/mesh.hpp"
+#include "engine/core/view.hpp"
+#include "engine/objects/mold_painter.hpp"
 #include "engine/objects/nature.hpp"
 #include "engine/rendering/render_settings.hpp"
 
-#include <functional>
+#include <cstddef>
 #include <vector>
 
 namespace engine
@@ -19,7 +22,8 @@ namespace engine
 class RasterRenderer
 {
 public:
-    explicit RasterRenderer(const std::vector<Box>& boxes);
+    // Keeps a reference to "painter".
+    RasterRenderer(const std::vector<Box>& boxes, MoldPainter& painter);
     ~RasterRenderer();
     RasterRenderer(const RasterRenderer&) = delete;
     RasterRenderer& operator=(const RasterRenderer&) = delete;
@@ -50,21 +54,30 @@ private:
     static void destroyWorld(World& world);
     static std::vector<Object> makeRockObjects(Geometry geometry);
 
+    // What everything in one picture needs.
+    struct Frame
+    {
+        const Nature& nature;
+        const RenderSettings& settings;
+        Geometry geometry;
+        glm::dmat4 view;
+        glm::mat4 projection;
+        ViewInWorld world;
+        float aspect;
+        int height;
+    };
+
     void drawSimple(const World& world, const glm::dmat4& view, const glm::mat4& projection);
-    // All other looks: they differ in colours and in "nature".
-    void drawPretty(World& world, const Nature& nature, Geometry geometry,
-                    const glm::dmat4& view, const glm::mat4& projection, float aspect,
-                    const RenderSettings& settings, int height);
 
-    // The room around the trees, which are drawn already. "prepare" returns a program that
-    // is ready to use.
-    void drawLab(const glm::dmat4& view, const std::function<GLuint(LookProgram&)>& prepare,
-                 int height);
-
-    // Mold, once everything solid is drawn. "prepare" selects a program and gets it ready to
-    // use. Only in flat space.
-    void drawMold(const Nature& nature, const glm::dmat4& view, const std::function<void(GLuint)>& prepare,
-                  int height);
+    // The parts of all other looks.
+    static GLuint prepare(LookProgram& programs, const Frame& frame);
+    static bool isVisible(const Frame& frame, std::size_t index);
+    void drawTrees(const Frame& frame);
+    void drawSand(const Frame& frame, const World& world);
+    void drawRocks(const Frame& frame, World& world);
+    void drawSky(const Frame& frame);
+    void drawLab(const Frame& frame);
+    void drawMold(const Frame& frame);
 
     LookProgram simplePrograms;
     LookProgram sandPrograms;
@@ -72,8 +85,8 @@ private:
     LookProgram skyPrograms;
     LookProgram rockPrograms;
     LookProgram roomPrograms;
-    MoldPainter moldPainter;
-    GLuint emptyVertexArray = 0;
+    MoldPainter& moldPainter;
+    EmptyVertices emptyVertices;
     World flatWorld;
     World hyperbolicWorld;
 };

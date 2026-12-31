@@ -1,7 +1,6 @@
-
 // Follows one bent light ray per pixel through a world with a floor and, in the
-// simple look, boxes. In the pretty look trees stand in their place.
-// This file is joined after look, sand and trees.glsl and before one more file that says how light
+// simple look, boxes. In all others trees stand in their place.
+// This file is joined after ground_color.glsl and before one more file that says how light
 // moves in that space, by defining the functions declared below.
 //
 // A ray is a position x and a direction q (what the eye sees along).
@@ -39,7 +38,7 @@ vec3 paintOverGrid(vec3 color, vec2 position, vec2 pixel);
 vec3 skyDirection(vec3 atEye, vec3 atEnd);
 // Whether the ground runs on to a level horizon, where distant dunes can stand.
 bool hasHorizon();
-// Light given off by the floor itself in the pretty look.
+// Light given off by the floor itself, not in the simple look.
 vec3 floorGlow(vec2 position, vec2 pixel);
 
 const float worldEdge = 60.0;       // beyond this, a ray has reached the sky
@@ -61,6 +60,7 @@ struct Hit
     TreeHit onTree;  // trees only
     float travelled;  // how far the light came
 };
+const TreeHit noTree = TreeHit(-1, 0, vec2(0.0));
 
 // One fourth-order Runge-Kutta step.
 void advance(inout vec3 x, inout vec3 q, float h)
@@ -99,37 +99,13 @@ void hitBox(int index, vec3 from, vec3 move, inout float nearest, inout vec3 col
     color = boxFaceColor[index * 6 + face];
 }
 
-float heightAbove(vec3 position)
-{
-    return simpleLook ? position.y : position.y - groundAt(position.xz).x;
-}
-
-// Looks for the first thing on the straight segment between two points.
-// "near" says which trees to look at, see nearTrees().
-bool findHit(vec3 from, vec3 to, int near, inout Hit hit)
+// Looks for the first box or floor on the straight segment between two points.
+bool hitSimple(vec3 from, vec3 to, inout Hit hit)
 {
     vec3 move = to - from;
     float nearest = 1.0;
     bool found = false;
-
-    const TreeHit noTree = TreeHit(-1, 0, vec2(0.0));
-    if (!simpleLook)
-    {
-        TreeHit onTree = noTree;
-        for (int tree = 0; tree < treeCount; ++tree)
-        {
-            if ((near & (1 << tree)) != 0)
-            {
-                found = searchTree(tree, toTree(tree, from), turnToTree(tree, move) / treePlace[tree].w,
-                                   false, nearest, onTree) || found;
-            }
-        }
-        if (found)
-        {
-            hit = Hit(TREE, from + nearest * move, normalize(move), vec3(0.0), onTree, 0.0);
-        }
-    }
-    else if (min(from.y, to.y) < boxTop)
+    if (min(from.y, to.y) < boxTop)
     {
         // Compare bounding spheres first; almost every box is ruled out by that.
         vec3 middle = from + 0.5 * move;
@@ -150,30 +126,9 @@ bool findHit(vec3 from, vec3 to, int near, inout Hit hit)
             hit = Hit(BOX, from + nearest * move, normalize(move), color, noTree, 0.0);
         }
     }
-
-    float above = heightAbove(from);
-    float aboveEnd = heightAbove(to);
-    if (above * aboveEnd <= 0.0 && above != aboveEnd)
+    if (from.y * to.y <= 0.0 && from.y != to.y)
     {
-        // The ground is not straight, so guess where the ray meets it and correct.
-        float low = 0.0;
-        float high = 1.0;
-        float fraction = above / (above - aboveEnd);
-        for (int i = 0; i < 4 && !simpleLook; ++i)
-        {
-            float here = heightAbove(from + fraction * move);
-            if (here * above > 0.0)
-            {
-                low = fraction;
-                above = here;
-            }
-            else
-            {
-                high = fraction;
-                aboveEnd = here;
-            }
-            fraction = mix(low, high, above / (above - aboveEnd + (above >= aboveEnd ? 1e-7 : -1e-7)));
-        }
+        float fraction = from.y / (from.y - to.y);
         if (fraction <= nearest)
         {
             found = true;
@@ -181,6 +136,11 @@ bool findHit(vec3 from, vec3 to, int near, inout Hit hit)
         }
     }
     return found;
+}
+
+float heightAbove(vec3 position)
+{
+    return position.y - groundAt(position.xz).x;
 }
 
 // A stretch of a ray, bent smoothly between two points: a cubic curve that leaves "from"
@@ -241,7 +201,7 @@ float hitGround(Bend bend, float size)
 }
 
 // Trees and dunes on one stretch of a ray.
-bool hitDesert(Bend bend, float size, int near, bool nearGround, inout Hit hit)
+bool hitNature(Bend bend, float size, int near, bool nearGround, inout Hit hit)
 {
     float ground = nearGround ? hitGround(bend, size) : 2.0;
     if (near != 0)
@@ -256,7 +216,7 @@ bool hitDesert(Bend bend, float size, int near, bool nearGround, inout Hit hit)
             vec3 move = b - a;
             float nearest = min(1.0, ground * float(pieces) - float(piece));
             bool found = false;
-            TreeHit onTree = TreeHit(-1, 0, vec2(0.0));
+            TreeHit onTree = noTree;
             // Take the lowest bit that is set, use it, and clear it.
             for (int left = near; left != 0; left &= left - 1)
             {
@@ -277,7 +237,7 @@ bool hitDesert(Bend bend, float size, int near, bool nearGround, inout Hit hit)
     {
         vec3 place = alongBend(bend, ground);
         vec3 move = alongBend(bend, ground + 0.02) - alongBend(bend, ground - 0.02);
-        hit = Hit(FLOOR, place, normalize(move), vec3(0.0), TreeHit(-1, 0, vec2(0.0)), ground);
+        hit = Hit(FLOOR, place, normalize(move), vec3(0.0), noTree, ground);
         return true;
     }
     return false;
@@ -285,7 +245,7 @@ bool hitDesert(Bend bend, float size, int near, bool nearGround, inout Hit hit)
 
 Hit trace(vec3 x, vec3 q)
 {
-    Hit hit = Hit(DARK, vec3(0.0), vec3(0.0), vec3(0.0), TreeHit(-1, 0, vec2(0.0)), 0.0);
+    Hit hit = Hit(DARK, vec3(0.0), vec3(0.0), vec3(0.0), noTree, 0.0);
     float travelled = 0.0;
     float logRedshift = 0.0;
     float treeTop = 0.0;
@@ -304,7 +264,7 @@ Hit trace(vec3 x, vec3 q)
         bool close;
         if (simpleLook)
         {
-            close = from.y * x.y <= 0.0 || findHit(from, x, 0, hit);
+            close = from.y * x.y <= 0.0 || hitSimple(from, x, hit);
             if (close)
             {
                 // The ray really curves between the two points, so go back and take
@@ -315,7 +275,7 @@ Hit trace(vec3 x, vec3 q)
                 {
                     vec3 b = a;
                     advance(b, fromQ, h / float(pieces));
-                    if (findHit(a, b, 0, hit))
+                    if (hitSimple(a, b, hit))
                     {
                         return hit;
                     }
@@ -337,7 +297,7 @@ Hit trace(vec3 x, vec3 q)
                 rayChange(from, fromQ, bend.leaving, unused);
                 rayChange(x, q, bend.arriving, unused);
                 bend = Bend(from, x, h * bend.leaving, h * bend.arriving);
-                if (hitDesert(bend, h, near, nearGround, hit))
+                if (hitNature(bend, h, near, nearGround, hit))
                 {
                     hit.travelled = travelled + h * hit.travelled;
                     return hit;
@@ -427,31 +387,15 @@ vec3 prettyColor(Hit hit, vec3 atEye, vec2 pixel, vec2 across, vec2 down)
 
     vec2 position = hit.position.xz;
     Sand sand = sandAt(position, across, down, groundAt(position).yz);
-    vec3 color = drawGrid(sand.color, position, pixel);
-    float facingSun = dot(sand.normal, sun);
     float open = 1.0;
     for (int tree = 0; tree < treeCount; ++tree)
     {
-        float distance = length(position - treePlace[tree].xz) / treePlace[tree].w;
-        open *= 1.0 - 0.45 * exp(-0.8 * distance * distance) - 0.25 * exp(-12.0 * distance * distance);
+        open *= openBeside(length(position - treePlace[tree].xz) / treePlace[tree].w);
     }
     float lit = sunlightOnFloor(position, across, down);
-    if (ugly)
-    {
-        color = ashAt(position, pixel, groundAt(position), sun, lit, open);
-        color = drawGrid(color, position, pixel);
-        color += 0.10 * dot(floorGlow(position, pixel), vec3(0.5, 0.3, 0.2)) * vec3(1.0, 0.62, 0.55);
-    }
-    else if (jungle)
-    {
-        color = mossAt(position, pixel, groundAt(position), sun, lit, open);
-        color = drawGrid(color, position, pixel);
-    }
-    else
-    {
-        color = lightSurface(color, facingSun, 1.0, lit, open, 0.0);
-    }
-    color += ugly ? vec3(0.0) : floorGlow(position, pixel);
+    vec3 color = groundColor(sand, position, pixel, position, pixel, sun, lit, open);
+    vec3 glow = floorGlow(position, pixel);
+    color += ugly ? 0.10 * dot(glow, vec3(0.5, 0.3, 0.2)) * vec3(1.0, 0.62, 0.55) : glow;
 
     // Let the floor dissolve into the haze before it ends.
     color = addMist(color, hit.travelled, toSky, up, sun);
@@ -472,5 +416,6 @@ void main()
     vec2 down = dFdy(hit.position.xz);
     vec2 pixel = max(sqrt(across * across + down * down), vec2(1e-5));
 
-    outColor = vec4(simpleLook ? simpleColor(hit, pixel) : toScreen(prettyColor(hit, direction, pixel, across, down)), 1.0);
+    vec3 color = simpleLook ? simpleColor(hit, pixel) : toScreen(prettyColor(hit, direction, pixel, across, down));
+    outColor = vec4(color, 1.0);
 }

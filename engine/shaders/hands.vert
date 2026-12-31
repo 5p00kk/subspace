@@ -1,4 +1,3 @@
-
 // Bends the hand's mesh and works out the light that reaches it. Joined after
 // hand_shape.glsl.
 

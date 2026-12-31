@@ -1,17 +1,13 @@
 #include "engine/rendering/film.hpp"
 
+#include "engine/core/uniforms.hpp"
+
 namespace engine
 {
 
 Film::Film()
     : programs({"fullscreen.vert"}, {"look.glsl", "film.frag"})
 {
-    glGenVertexArrays(1, &emptyVertexArray);
-}
-
-Film::~Film()
-{
-    glDeleteVertexArrays(1, &emptyVertexArray);
 }
 
 void Film::draw(Look look, int width, int height)
@@ -22,10 +18,8 @@ void Film::draw(Look look, int width, int height)
     glEnable(GL_BLEND);
     glBlendFunc(GL_DST_COLOR, GL_SRC_COLOR);  // 2 * film * picture
     const GLuint program = programs.use(look);
-    glUniform1f(glGetUniformLocation(program, "aspect"),
-                static_cast<float>(width) / static_cast<float>(height));
-    glBindVertexArray(emptyVertexArray);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
+    setUniform(program, "aspect", static_cast<float>(width) / static_cast<float>(height));
+    screen.draw();
     glDisable(GL_BLEND);
 }
 

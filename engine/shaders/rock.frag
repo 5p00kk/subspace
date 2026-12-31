@@ -1,5 +1,4 @@
-
-// Wet stone with moss on top. Joined after desert.glsl.
+// Wet stone with moss on top. Joined after space.glsl.
 
 in vec3 local;
 in vec3 localNormal;
@@ -16,7 +15,7 @@ void main()
     // Look at the noise from the side that the surface faces most.
     vec3 side = abs(up);
     vec2 place = side.y > max(side.x, side.z) ? local.xz : (side.x > side.z ? local.zy : local.xy);
-    float grit = 0.45 * skyNoise(place * 24.0) + 0.55 * skyNoise(place * 67.0);
+    float grit = 0.45 * softNoise(place * 24.0) + 0.55 * softNoise(place * 67.0);
 
     float cover = up.y + 0.9 * (mossNoise(place * 2.2 + 11.0) - 0.5);
     float moss = smoothstep(0.55, 0.85, cover);

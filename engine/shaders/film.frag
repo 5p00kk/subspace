@@ -1,4 +1,3 @@
-
 // Laid over the finished picture of the ugly and jungle looks: film grain and dark
 // corners, and in the ugly look an unsteady light.
 // The result is blended as 2 * this * picture, so 0.5 changes nothing. Joined after

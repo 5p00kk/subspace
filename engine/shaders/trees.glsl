@@ -1,4 +1,3 @@
-
 // Trees made of real triangles, and rays that find them. Joined after look and
 // sand.glsl, whose grain bumps serve as bark.
 // See tree_model.hpp for the layout of the data.

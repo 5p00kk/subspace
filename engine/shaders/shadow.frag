@@ -1,6 +1,5 @@
-
 // Works out once how much sunlight reaches each spot of the desert floor. The
-// trees and the sun stand still, so the answer can be kept. Joined after desert.glsl.
+// trees and the sun stand still, so the answer can be kept. Joined after space.glsl.
 
 in vec2 screen;
 

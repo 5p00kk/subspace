@@ -1,4 +1,3 @@
-
 // One arm in front of the camera, made of triangles: see hands.vert. The shape is coarse
 // compared to skin and cloth, so their detail is added here. Joined after hand_shape.glsl.
 
@@ -80,11 +79,11 @@ vec3 gloveAt(vec3 p, out float gloss)
             vec3 along = normalize(joints[j + k + 1].xyz - joints[j + k - 1].xyz);
             float way = dot(p - joint.xyz, along);
             float near = length(p - joint.xyz) / joint.w;
-            float wrinkle = 0.5 + 0.5 * sin(way * 2600.0 + 5.0 * skyNoise(p.xy * 260.0 + p.z * 190.0));
+            float wrinkle = 0.5 + 0.5 * sin(way * 2600.0 + 5.0 * softNoise(p.xy * 260.0 + p.z * 190.0));
             color *= 1.0 - 0.20 * wrinkle * exp(-0.7 * near * near);
         }
     }
-    return color * (0.94 + 0.12 * skyNoise(p.xy * 90.0 + p.z * 70.0));
+    return color * (0.94 + 0.12 * softNoise(p.xy * 90.0 + p.z * 70.0));
 }
 
 void main()
@@ -100,7 +99,7 @@ void main()
         vec2 threads = vec2(onCloth.x * 2600.0, onCloth.y * 95.0);
         float weave = sin(threads.x) * sin(threads.y);
         color = clothColor * (1.0 + 0.16 * weave * exp(-0.5 * pow(pixelSize * length(p) * 2600.0, 2.0)));
-        color *= 0.85 + 0.3 * skyNoise(vec2(onCloth.x * 60.0, onCloth.y * 4.0));
+        color *= 0.85 + 0.3 * softNoise(vec2(onCloth.x * 60.0, onCloth.y * 4.0));
         color = ugly ? vec3(0.10 * dot(color, vec3(1.0))) : color;
         color = lab ? vec3(1.05 * dot(color, vec3(1.0))) : color;  // a white coat
         color *= 1.0 - 0.35 * exp(-pow((onCloth.x - 0.009) / 0.0009, 2.0));  // the seam
@@ -112,17 +111,17 @@ void main()
     else
     {
         color = skinAt(p, normal, gloss);
-        color *= 0.93 + 0.14 * skyNoise(p.xy * 900.0 + p.z * 700.0);
+        color *= 0.93 + 0.14 * softNoise(p.xy * 900.0 + p.z * 700.0);
         if (ugly)
         {
             // Pale dead skin, darker towards the fingertips, with veins showing through.
             float light = dot(color, vec3(0.4, 0.5, 0.1)) / 0.29;
             float reach = dot(p - wrist.xyz, normalize(wrist.xyz - elbow.xyz)) / 0.17;  // 1 at the fingertips
-            float cloudy = 0.65 * skyNoise(p.xy * 60.0 + p.z * 47.0) + 0.35 * skyNoise(p.xy * 170.0 - p.z * 130.0);
+            float cloudy = 0.65 * softNoise(p.xy * 60.0 + p.z * 47.0) + 0.35 * softNoise(p.xy * 170.0 - p.z * 130.0);
             color = light * mix(vec3(0.175, 0.168, 0.162), vec3(0.098, 0.080, 0.080), smoothstep(0.35, 0.75, cloudy));
 
             vec2 bent = vec2(p.x + 0.35 * p.y, p.z) * vec2(75.0, 30.0) + 1.5 * cloudy;
-            float vein = 1.0 - smoothstep(0.0, 0.055, abs(skyNoise(bent) - 0.5));
+            float vein = 1.0 - smoothstep(0.0, 0.055, abs(softNoise(bent) - 0.5));
             vein *= smoothstep(-1.2, 0.5, reach) * smoothstep(-0.1, 0.5, dot(normal, handBack));
             color = mix(color, vec3(0.022, 0.017, 0.022), 0.60 * vein);
 
