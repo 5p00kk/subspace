@@ -90,7 +90,19 @@ const Nature& Renderer::natureFor(Look look, Geometry geometry)
         nature = std::make_unique<Nature>(trees, modelsFor(own), *ground, own);
     }
     nature->prepare(geometry);
+    nature->setScreen(screen, buttonLight);
     return *nature;
+}
+
+void Renderer::setScreen(GLuint picture, float button)
+{
+    screen = picture;
+    buttonLight = button;
+}
+
+void Renderer::snapFingers(bool left)
+{
+    hands.snapFingers(left);
 }
 
 void Renderer::moveHands(const Motion& motion, const glm::vec2& look, float seconds)
@@ -105,9 +117,9 @@ void Renderer::draw(const Camera& camera, const RenderSettings& settings, int wi
     {
         throw std::invalid_argument("this camera does not belong in this space");
     }
-    if (isRoom(settings.look) && settings.space != Space::Flat)
+    if (!existsIn(settings.look, settings.space))
     {
-        throw std::invalid_argument("the lab and the dark only exist in flat space");
+        throw std::invalid_argument("this look does not exist in this space");
     }
 
     // The simple look needs no trees, so do not wait for them.
@@ -132,6 +144,10 @@ void Renderer::draw(const Camera& camera, const RenderSettings& settings, int wi
     if (hasFilm(settings.look))
     {
         film.draw(settings.look, width, height);
+    }
+    if (settings.white > 0.0f || settings.blackout)
+    {
+        film.whiten(settings.white, settings.blackout, width, height);
     }
 }
 

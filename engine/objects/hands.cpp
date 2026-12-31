@@ -48,10 +48,24 @@ Hands::~Hands()
     destroyMesh(sleeve);
 }
 
+void Hands::snapFingers(bool left)
+{
+    // One at a time, but the hand need not go down in between.
+    float& since = sinceSnap[left ? 0 : 1];
+    if (since > timeToClick + 0.12f)
+    {
+        since = since < 0.9f ? 0.10f : 0.0f;
+    }
+}
+
 void Hands::update(const Motion& newMotion, const glm::vec2& look, float seconds)
 {
     motion = newMotion;
     time += static_cast<double>(seconds);
+    for (float& since : sinceSnap)
+    {
+        since = std::min(since + seconds, 100.0f);
+    }
 
     const glm::vec2 speed = look / std::max(seconds, 1e-3f);
     const glm::vec2 goal = glm::clamp(0.012f * speed, glm::vec2(-0.045f), glm::vec2(0.045f));
@@ -61,7 +75,8 @@ void Hands::update(const Motion& newMotion, const glm::vec2& look, float seconds
     // finally the fingers.
     for (int i = 0; i < 2; ++i)
     {
-        const ArmPose wanted = makePose(motion, sway, time, i == 0);
+        const bool left = i == 0;
+        const ArmPose wanted = raiseToSnap(makePose(motion, sway, time, left), sinceSnap[i], timeToClick);
         ArmPose& pose = poses[i];
         ArmPose& speeds = poseSpeeds[i];
         spring(pose.elbow, speeds.elbow, wanted.elbow, 420.0f, 36.0f, seconds);
@@ -74,6 +89,8 @@ void Hands::update(const Motion& newMotion, const glm::vec2& look, float seconds
         spring(pose.curl, speeds.curl, wanted.curl + drag, 75.0f, 13.0f, seconds);
         spring(pose.spread, speeds.spread, wanted.spread, 60.0f, 13.0f, seconds);
         pose.curl = std::max(pose.curl, 0.02f);
+        pose.pinch = wanted.pinch;
+        pose.flick = wanted.flick;
     }
 }
 

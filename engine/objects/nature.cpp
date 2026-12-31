@@ -16,7 +16,7 @@ namespace engine
 
 std::vector<std::string> natureShader(const std::vector<std::string>& files)
 {
-    std::vector<std::string> all = {"look.glsl", "ground.glsl", "sand.glsl", "trees.glsl"};
+    std::vector<std::string> all = {"look.glsl", "ground.glsl", "sand.glsl", "terminal.glsl", "trees.glsl"};
     all.insert(all.end(), files.begin(), files.end());
     return all;
 }
@@ -66,7 +66,7 @@ Nature::Nature(const std::vector<Tree>& trees, const std::vector<TreeModel>& tre
         roots.push_back(packNodes(model, vertices.size() / 3, nodes));
         models.push_back({static_cast<GLint>(vertices.size()),
                           static_cast<GLsizei>(model.mesh.vertices.size()), model.crownCenter,
-                          model.crownRadius, model.nodes.front().low, model.nodes.front().high});
+                          model.crownRadius, model.moldLight, model.kind, model.nodes.front().low, model.nodes.front().high});
         if (!model.mold.threads.empty())
         {
             models.back().mold.upload(model.mold);
@@ -273,6 +273,12 @@ Nature::~Nature()
     }
 }
 
+void Nature::setScreen(GLuint picture, float button)
+{
+    screen = picture;
+    buttonLight = button;
+}
+
 void Nature::use(GLuint program, Geometry geometry) const
 {
     const Sunlight& light = sunlightIn(geometry);
@@ -285,6 +291,9 @@ void Nature::use(GLuint program, Geometry geometry) const
     setTexture(program, "treeEdges", unit++, GL_TEXTURE_BUFFER, textures[2]);
     setTexture(program, "sandShadow", unit++, GL_TEXTURE_2D, light.shadow);
     setTexture(program, "treeLight", unit++, GL_TEXTURE_BUFFER, light.treeLight);
+    setTexture(program, "screenPicture", unit++, GL_TEXTURE_2D, screen);
+    setUniform(program, "screenIsOn", screen != 0);
+    setUniform(program, "buttonLight", buttonLight);
     setUniform(program, "shadowReach", shadowReach);
     setUniform(program, "hyperbolic", geometry == Geometry::Hyperbolic);
     setUniform(program, "unitsPerRadius", unitsPerRadius(geometry));
@@ -305,7 +314,7 @@ void Nature::use(GLuint program, Geometry geometry) const
         turn.emplace_back(std::cos(tree.yaw), std::sin(tree.yaw));
         low.push_back(model.low);
         high.push_back(model.high);
-        glow.push_back(model.mold.isEmpty() ? 0.0f : 1.0f);
+        glow.push_back(model.mold.isEmpty() ? 0.0f : model.moldLight);
     }
     setUniform(program, "treeCount", static_cast<int>(placed.size()));
     setUniforms(program, "treePlace", place);
@@ -335,6 +344,11 @@ const MoldMesh& Nature::mold(std::size_t index) const
 const std::vector<Tree>& Nature::trees() const
 {
     return placed;
+}
+
+TreeKind Nature::kind(std::size_t index) const
+{
+    return models[static_cast<std::size_t>(placed[index].model)].kind;
 }
 
 glm::vec3 Nature::low(std::size_t index) const

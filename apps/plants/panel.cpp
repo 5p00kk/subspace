@@ -9,89 +9,26 @@ using namespace engine;
 static const float usualThickness = LSystem().thickness;
 static const float usualLeafSize = LSystem().leafSize;
 
-Panel::Panel(GLFWwindow* window, const LSystem& start)
-    : menu(window)
+Panel::Panel(GLFWwindow* window, Design& sharedDesign)
+    : menu(window),
+      design(sharedDesign)
 {
-    show(start);
-}
-
-const LSystem& Panel::plant() const
-{
-    return system;
-}
-
-void Panel::makeRandom(Settings& settings)
-{
-    LSystem next = randomPlant(random, randomKind);
-    next.thickness = system.thickness;
-    next.leafSize = system.leafSize;
-    start(next, settings);
-}
-
-void Panel::start(const LSystem& newSystem, Settings& settings)
-{
-    show(newSystem);
-    settings.step.fit = true;
-}
-
-void Panel::show(const LSystem& newSystem)
-{
-    system = newSystem;
-    system.variation = stochastic ? variation : Variation();
-    axiom = system.axiom;
-    rules.clear();
-    for (const auto& [symbol, text] : system.rules)
-    {
-        rules.push_back({std::string(1, symbol), text});
-    }
-    mistake.clear();
-}
-
-bool Panel::enter(Settings& settings)
-{
-    std::map<char, std::string> entered;
-    for (const Rule& rule : rules)
-    {
-        if (rule.symbol.empty() && rule.text.empty())
-        {
-            continue;
-        }
-        if (rule.symbol.size() != 1)
-        {
-            mistake = "A rule needs exactly one symbol in front of the =";
-            return false;
-        }
-        if (!entered.emplace(rule.symbol.front(), rule.text).second)
-        {
-            mistake = "There are two rules for " + rule.symbol;
-            return false;
-        }
-    }
-    mistake.clear();
-    system.axiom = axiom;
-    system.rules = entered;
-    settings.step.fit = true;
-    return true;
 }
 
 bool Panel::drawVariation()
 {
-    const bool before = stochastic;
-    widgets::toggle("Stochastic", nullptr, stochastic);
-    bool changed = stochastic != before;
-    if (stochastic)
+    const bool before = design.stochastic;
+    widgets::toggle("Stochastic", nullptr, design.stochastic);
+    bool changed = design.stochastic != before;
+    if (design.stochastic)
     {
-        changed = widgets::slider("Vary F", variation.length, 0.0f, 0.5f) || changed;
-        changed = widgets::slider("Vary angle", variation.angle, 0.0f, 30.0f) || changed;
-        if (widgets::action("Another one like this", nullptr))
+        changed = widgets::slider("Vary F", design.variation.length, 0.0f, 0.5f) || changed;
+        changed = widgets::slider("Vary angle", design.variation.angle, 0.0f, 30.0f) || changed;
+        if (widgets::action("Another one like this", "T"))
         {
-            ++variation.seed;
+            design.varyAgain();
             changed = true;
         }
-    }
-    if (changed)
-    {
-        system.variation = stochastic ? variation : Variation();
     }
     return changed;
 }
@@ -106,62 +43,62 @@ bool Panel::drawPlant(Settings& settings)
     if (chosen >= 0)
     {
         const LSystem plants[] = {roundPlant(), flatPlant(), forkingPlant()};
-        start(plants[chosen], settings);
+        design.start(plants[chosen], settings);
         changed = true;
     }
     widgets::gap();
 
     widgets::heading("Random");
     const char* kinds[] = {"Balanced", "Wild"};
-    widgets::choice("random", kinds, randomKind);
-    if (widgets::action("New random plant", "R"))
+    widgets::choice("random", kinds, design.randomKind);
+    if (widgets::action("New random plant", nullptr))
     {
-        makeRandom(settings);
+        design.makeRandom(settings);
         changed = true;
     }
     widgets::gap();
 
-    bool entered = widgets::field("Axiom", axiom);
+    bool entered = widgets::field("Axiom", design.axiom);
     widgets::gap();
     widgets::heading("Rules");
-    for (std::size_t i = 0; i < rules.size(); ++i)
+    for (std::size_t i = 0; i < design.rules.size(); ++i)
     {
         bool removed = false;
-        entered = widgets::rule(std::to_string(i).c_str(), rules[i].symbol, rules[i].text, removed) || entered;
+        entered = widgets::rule(std::to_string(i).c_str(), design.rules[i].symbol, design.rules[i].text, removed) || entered;
         if (removed)
         {
-            rules.erase(rules.begin() + static_cast<std::ptrdiff_t>(i));
+            design.rules.erase(design.rules.begin() + static_cast<std::ptrdiff_t>(i));
             break;  // the rest is back in the next frame
         }
     }
     if (widgets::action("Add a rule", nullptr))
     {
-        rules.push_back({});
+        design.rules.push_back({});
     }
     entered = widgets::action("Grow", "Enter", true) || entered;
     if (entered)
     {
-        changed = enter(settings) || changed;
+        changed = design.enter(settings) || changed;
     }
     widgets::gap();
 
-    changed = widgets::slider("Steps", system.steps, 0, 10) || changed;
+    changed = widgets::slider("Steps", design.system.steps, 0, 10) || changed;
     if (settings.growth == Growth::Tree && widgets::slider("Length of F", settings.step.units, 0.01f, 10.0f, true))
     {
         settings.step.fit = false;
         changed = true;
     }
-    changed = widgets::slider("Angle", system.angle, 0.0f, 90.0f) || changed;
-    float thickness = system.thickness / usualThickness;
+    changed = widgets::slider("Angle", design.system.angle, 0.0f, 90.0f) || changed;
+    float thickness = design.system.thickness / usualThickness;
     if (widgets::slider("Thickness", thickness, 0.2f, 4.0f, true))
     {
-        system.thickness = thickness * usualThickness;
+        design.system.thickness = thickness * usualThickness;
         changed = true;
     }
-    float leafSize = system.leafSize / usualLeafSize;
+    float leafSize = design.system.leafSize / usualLeafSize;
     if (widgets::slider("Leaf size", leafSize, 0.2f, 4.0f, true))
     {
-        system.leafSize = leafSize * usualLeafSize;
+        design.system.leafSize = leafSize * usualLeafSize;
         changed = true;
     }
     widgets::gap();
@@ -176,7 +113,7 @@ bool Panel::draw(Settings& settings, bool mouseCaptured, double drawingTime, con
     {
         widgets::title("plants", drawingTime);
 
-        widgets::heading("Grow", "G");
+        widgets::heading("Grow", "N");
         const char* growths[] = {"Tree", "Mold"};
         widgets::choice("growth", growths, settings.growth);
         widgets::gap();
@@ -190,7 +127,7 @@ bool Panel::draw(Settings& settings, bool mouseCaptured, double drawingTime, con
         int place = onlyDark ? none : settings.place;
         if (widgets::choice("place", places, place))
         {
-            settings.choosePlace(place);
+            settings.place = place;
         }
         widgets::gap();
 
@@ -199,13 +136,13 @@ bool Panel::draw(Settings& settings, bool mouseCaptured, double drawingTime, con
         Space space = onlyDark ? Space::Flat : settings.space;
         if (widgets::choice("space", spaces, space))
         {
-            settings.chooseSpace(space);
+            settings.space = space;
         }
         ImGui::EndDisabled();
         widgets::gap();
 
         changed = drawPlant(settings);
-        widgets::note(mistake.empty() ? message.c_str() : mistake.c_str(), failed || !mistake.empty());
+        widgets::note(design.mistake.empty() ? message.c_str() : design.mistake.c_str(), failed || !design.mistake.empty());
         widgets::gap();
 
         if (widgets::more("Symbols"))
@@ -222,12 +159,14 @@ bool Panel::draw(Settings& settings, bool mouseCaptured, double drawingTime, con
             widgets::toggle("Music", "M", settings.music);
             widgets::nextCell();
             widgets::toggle("Full screen", "F11", settings.fullscreen);
+            widgets::nextCell();
+            widgets::toggle("Computer", nullptr, settings.showTerminal);
             widgets::endColumns();
         }
         widgets::volume(settings);
         widgets::gap();
 
-        const widgets::Key keys[] = {{"Walk", "W A S D"}, {"Jump", "Space"}, {"Run", "Shift"},
+        const widgets::Key keys[] = {{"Grow the screen", "G"}, {"Walk", "W A S D"}, {"Jump", "Space"}, {"Run", "Shift"},
                                      {"Hide menu", "Tab"}, {"Quit", "Esc"}};
         widgets::keys(keys);
     }

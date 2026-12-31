@@ -2,9 +2,11 @@
 
 #include "engine/objects/ground.hpp"
 #include "engine/objects/lab.hpp"
+#include "engine/objects/terminal.hpp"
 
 #include <algorithm>
 #include <string>
+#include <utility>
 
 using namespace engine;
 
@@ -147,11 +149,37 @@ LSystem randomPlant(std::mt19937& random, RandomKind kind)
     return system;
 }
 
-std::vector<Tree> plantPlaces(Look look)
+std::vector<Tree> plantPlaces(Look look, bool withTerminal)
 {
     const glm::vec3 green(0.085f, 0.165f, 0.030f);
     const float ground = look == Look::Dark ? 0.0f : look == Look::Lab ? labPlanterTop : groundHeight(0.0f, 0.0f);
-    return {{{0.0f, ground - 0.08f, 0.0f}, 0.0f, 1.0f, 0, green}};
+    std::vector<Tree> places = {{{0.0f, ground - 0.08f, 0.0f}, 0.0f, 1.0f, 0, green}};
+    if (withTerminal)
+    {
+        places.push_back(terminalPlace(look));
+    }
+    if (look == Look::Dark)
+    {
+        places.push_back(cordPlace());
+    }
+    return places;
+}
+
+Tree terminalPlace(Look look)
+{
+    const glm::vec2 beside(3.9f, 2.2f);  // it faces where we start
+    const float floor = isRoom(look) ? 0.0f : groundHeight(beside.x, beside.y) - 0.03f;
+    return {{beside.x, floor, beside.y}, -0.68f, 1.0f, look == Look::Dark ? 2 : 1, glm::vec3(0.075f, 0.150f, 0.028f)};
+}
+
+Tree cordPlace()
+{
+    return {{-3.4f, 0.0f, 2.2f}, 0.0f, 1.0f, 3, glm::vec3(0.0f)};
+}
+
+std::vector<TreeModel> makeFurniture()
+{
+    return {makeTerminal(), makeMoldyTerminal(), makeCord()};
 }
 
 TreeModel grow(const LSystem& system, Growth growth, Geometry geometry)
@@ -164,5 +192,9 @@ Scene makePlantScene(const LSystem& system, Look look, Growth growth)
     Scene scene;
     scene.trees = plantPlaces(look);
     scene.treeModels.push_back(grow(system, growth));
+    for (TreeModel& model : makeFurniture())
+    {
+        scene.treeModels.push_back(std::move(model));
+    }
     return scene;
 }

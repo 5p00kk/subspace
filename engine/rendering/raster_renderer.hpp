@@ -72,11 +72,13 @@ private:
     // The parts of all other looks.
     static GLuint prepare(LookProgram& programs, const Frame& frame);
     static bool isVisible(const Frame& frame, std::size_t index);
+    static float glowOf(const Frame& frame, std::size_t index);  // in the dark look
     void drawTrees(const Frame& frame);
     void drawSand(const Frame& frame, const World& world);
     void drawRocks(const Frame& frame, World& world);
     void drawSky(const Frame& frame);
     void drawLab(const Frame& frame);
+    void drawCurvedLab(const Frame& frame);
     void drawMold(const Frame& frame);
 
     LookProgram simplePrograms;
@@ -85,6 +87,8 @@ private:
     LookProgram skyPrograms;
     LookProgram rockPrograms;
     LookProgram roomPrograms;
+    LookProgram curvedRoomPrograms;  // the same in hyperbolic space
+    Mesh curvedRoom;                // made once it is needed
     MoldPainter& moldPainter;
     EmptyVertices emptyVertices;
     World flatWorld;

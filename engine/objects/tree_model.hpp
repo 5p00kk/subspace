@@ -14,11 +14,20 @@ namespace engine
 // Bark:   u is 10 or more, and (u - 10, v) runs around and along the branch.
 // Leaves: u goes from 0 at the stem to 1 at the tip, and v from -1 to 1 across, plus
 //         4 times a random whole number that gives each leaf its own shade.
+// A terminal has u of 20 or more, see terminal.cpp.
 
 enum class TreeStyle
 {
     Healthy,
     Gloomy  // twisted and weeping, and nearly bare
+};
+
+// What it is. In the dark look each kind has its own brightness, see RenderSettings.
+enum class TreeKind
+{
+    Plant,
+    Terminal,
+    Cord
 };
 
 struct TreeModel
@@ -28,8 +37,10 @@ struct TreeModel
     glm::vec3 crownCenter{0.0f};
     float crownRadius = 1.0f;
 
-    // A tree of mold has only this. Only drawn in flat space, and rays do not see it.
+    // A tree of mold has only this. Only drawn in the dark look, and rays do not see it.
     Mold mold = {};
+    TreeKind kind = TreeKind::Plant;
+    float moldLight = 1.0f;  // how much light that throws on what is around it
 };
 
 // Grows a tree standing on the origin, about 4 units tall. The same seed always

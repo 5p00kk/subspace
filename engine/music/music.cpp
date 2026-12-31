@@ -2,6 +2,8 @@
 
 #include <dlfcn.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <memory>
@@ -43,6 +45,186 @@ using OpenFunction = void* (*)(const char* server, const char* name, int directi
 using WriteFunction = int (*)(void* stream, const void* data, std::size_t bytes, int* error);
 using CloseFunction = void (*)(void* stream);
 
+// A dry click with a short hollow ring, like two fingers.
+class Snap
+{
+public:
+    void start(float volume)
+    {
+        loudness = volume;
+        sample = 0;
+    }
+
+    float next()
+    {
+        const float seconds = static_cast<float>(sample) / static_cast<float>(MusicSynth::sampleRate);
+        if (loudness <= 0.0f || seconds > 0.25f)
+        {
+            return 0.0f;
+        }
+        ++sample;
+        const float noise = std::uniform_real_distribution<float>(-1.0f, 1.0f)(random);
+        const auto ring = [seconds](float pitch, float fading)
+        {
+            return std::sin(6.2832f * pitch * seconds) * std::exp(-fading * seconds);
+        };
+
+        // The slap on the palm comes right after the fingers part.
+        const float slap = std::max(seconds - 0.006f, 0.0f);
+        smooth += 0.45f * (noise - smooth);
+        const float click = 0.5f * smooth * std::exp(-420.0f * seconds) + (slap > 0.0f ? 0.9f * smooth * std::exp(-190.0f * slap) : 0.0f);
+        const float room = 0.05f * smooth * std::exp(-22.0f * seconds);
+        return loudness * (click + room + 0.45f * ring(1650.0f, 130.0f) + 0.30f * ring(2700.0f, 210.0f));
+    }
+
+private:
+    std::minstd_rand random;
+    float loudness = 0.0f;
+    float smooth = 0.0f;
+    int sample = 0;
+};
+
+// Something hard that hits its stop, "since" seconds ago.
+static float knock(std::minstd_rand& random, float since, float pitch)
+{
+    if (since < 0.0f)
+    {
+        return 0.0f;
+    }
+    const float noise = std::uniform_real_distribution<float>(-1.0f, 1.0f)(random);
+    return 0.8f * noise * std::exp(-260.0f * since) + 0.5f * std::sin(6.2832f * pitch * since) * std::exp(-38.0f * since) +
+           0.3f * std::sin(6.2832f * 9.3f * pitch * since) * std::exp(-120.0f * since);
+}
+
+// A light switch.
+class Switch
+{
+public:
+    void start(float volume)
+    {
+        loudness = volume;
+        sample = 0;
+    }
+
+    float next()
+    {
+        const float seconds = static_cast<float>(sample) / static_cast<float>(MusicSynth::sampleRate);
+        if (loudness <= 0.0f || seconds > 0.3f)
+        {
+            return 0.0f;
+        }
+        ++sample;
+        return loudness * (0.20f * knock(random, seconds, 420.0f) + 0.45f * knock(random, seconds - 0.022f, 260.0f));
+    }
+
+private:
+    std::minstd_rand random;
+    float loudness = 0.0f;
+    int sample = 0;
+};
+
+// The same snap, but deeper, with a short thump of bass. And it breaks: the click is overloaded
+// and falls apart into a few more.
+class DeepSnap
+{
+public:
+    void start(float volume)
+    {
+        loudness = volume;
+        sample = 0;
+        turn = 0.0f;
+    }
+
+    float next()
+    {
+        const float rate = static_cast<float>(MusicSynth::sampleRate);
+        const float seconds = static_cast<float>(sample) / rate;
+        if (loudness <= 0.0f || seconds > 0.4f)
+        {
+            return 0.0f;
+        }
+        ++sample;
+        const float noise = std::uniform_real_distribution<float>(-1.0f, 1.0f)(random);
+        smooth += 0.24f * (noise - smooth);
+
+        // Where it breaks, in seconds, and how hard.
+        const float breaks[][2] = {{0.0f, 0.6f}, {0.006f, 1.2f}, {0.021f, 0.65f}, {0.034f, 0.45f}, {0.056f, 0.28f}};
+        float click = 0.0f;
+        for (const auto& [start, strength] : breaks)
+        {
+            const float since = seconds - start;
+            if (since > 0.0f)
+            {
+                click += strength * (1.5f * smooth * std::exp(-210.0f * since) +
+                                     0.40f * std::sin(6.2832f * 720.0f * since) * std::exp(-120.0f * since) +
+                                     0.25f * std::sin(6.2832f * 1180.0f * since) * std::exp(-180.0f * since));
+            }
+        }
+        turn += 6.2832f * (62.0f + 85.0f * std::exp(-38.0f * seconds)) / rate;
+        const float thump = std::sin(turn) * std::exp(-17.0f * seconds);
+        const float room = 0.06f * smooth * std::exp(-20.0f * seconds);
+        return loudness * (0.60f * std::tanh(2.2f * click) + 0.42f * thump + room);
+    }
+
+private:
+    std::minstd_rand random;
+    float loudness = 0.0f;
+    float smooth = 0.0f;
+    float turn = 0.0f;
+    int sample = 0;
+};
+
+class Passage
+{
+public:
+    void start(float volume)
+    {
+        loudness = volume;
+        sample = 0;
+        turn = 0.0;
+        music = 0.0f;
+    }
+
+    // How much of the music is left.
+    float musicShare() const
+    {
+        return music;
+    }
+
+    float next()
+    {
+        const float seconds = static_cast<float>(sample) / static_cast<float>(MusicSynth::sampleRate);
+        const float white = static_cast<float>(Music::timeToWhite);
+        if (loudness <= 0.0f || seconds > white)
+        {
+            music += (1.0f - music) / (0.7f * static_cast<float>(MusicSynth::sampleRate));
+        }
+        if (loudness <= 0.0f || seconds > white + 2.0f)
+        {
+            return 0.0f;
+        }
+        ++sample;
+
+        // A heavy switch: it snaps over, and hits its stop a little later.
+        const float click = 0.55f * knock(random, seconds, 190.0f) + 0.75f * knock(random, seconds - 0.055f, 120.0f);
+
+        // The ringing in the ears: two high tones close together.
+        const float silence = static_cast<float>(Music::timeToRing);
+        const float rise = std::clamp((seconds - silence) / (white - silence), 0.0f, 1.0f);
+        const float fade = std::exp(-3.5f * std::max(seconds - white, 0.0f)) * std::min((white + 2.0f - seconds) / 0.2f, 1.0f);
+        turn += 6.283185307 * (1500.0 + 1500.0 * static_cast<double>(rise)) / static_cast<double>(MusicSynth::sampleRate);
+        const float ringing = static_cast<float>(std::sin(turn) + 0.6 * std::sin(1.004 * turn) + 0.25 * std::sin(0.5 * turn));
+        return loudness * (click + 0.16f * rise * rise * fade * ringing);
+    }
+
+private:
+    std::minstd_rand random;
+    float loudness = 0.0f;
+    float music = 1.0f;
+    double turn = 0.0;
+    int sample = 0;
+};
+
 struct CloseLibrary
 {
     void operator()(void* library) const
@@ -72,6 +254,26 @@ void Music::setVolume(float volume)
 void Music::setMood(Mood mood)
 {
     wantedMood = mood;
+}
+
+void Music::playSnap(float volume)
+{
+    wantedSnap = volume;
+}
+
+void Music::playDeepSnap(float volume)
+{
+    wantedDeepSnap = volume;
+}
+
+void Music::playPassage(float volume)
+{
+    wantedPassage = volume;
+}
+
+void Music::playSwitch(float volume)
+{
+    wantedSwitch = volume;
 }
 
 void Music::startCapture(const std::string& path)
@@ -119,16 +321,44 @@ void Music::play()
     MusicSynth synth(std::random_device{}());
     std::vector<float> samples(2 * 1024);
     float volume = 0.0f;
+    Snap snap;
+    DeepSnap deepSnap;
+    Passage passage;
+    Switch lightSwitch;
     while (!stopping)
     {
         synth.setMood(wantedMood);
         synth.render(samples.data(), samples.size() / 2);
         const float goal = wantedVolume;
+        const float loudness = wantedSnap.exchange(0.0f);
+        if (loudness > 0.0f)
+        {
+            snap.start(loudness);
+        }
+        const float passing = wantedPassage.exchange(0.0f);
+        if (passing > 0.0f)
+        {
+            passage.start(passing);
+        }
+        const float switching = wantedSwitch.exchange(0.0f);
+        if (switching > 0.0f)
+        {
+            lightSwitch.start(switching);
+        }
+        const float deep = wantedDeepSnap.exchange(0.0f);
+        if (deep > 0.0f)
+        {
+            deepSnap.start(deep);
+        }
         for (std::size_t i = 0; i < samples.size(); i += 2)
         {
             volume += 0.0002f * (goal - volume);
-            samples[i] *= volume;
-            samples[i + 1] *= volume;
+            const float loud = passage.next() + lightSwitch.next();
+            const float music = volume * passage.musicShare();
+            const float click = snap.next();          // the right hand
+            const float deepClick = deepSnap.next();  // the left one
+            samples[i] = samples[i] * music + loud + 0.8f * click + deepClick;
+            samples[i + 1] = samples[i + 1] * music + loud + click + 0.8f * deepClick;
         }
         {
             const std::lock_guard<std::mutex> lock(captureMutex);

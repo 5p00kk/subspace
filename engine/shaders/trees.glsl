@@ -16,7 +16,7 @@ uniform vec2 treeTurn[MAX_TREES];       // cosine and sine of the angle it is tu
 uniform vec3 treeLow[MAX_TREES];        // box around it, in its own frame
 uniform vec3 treeHigh[MAX_TREES];
 uniform int treeRoot[MAX_TREES];        // packed like the nodes
-uniform float treeGlow[MAX_TREES];      // 1 for mold, which gives off light in the dark, or 0
+uniform float treeGlow[MAX_TREES];      // how much light mold gives off in the dark, or 0
 
 const vec3 moldLight = vec3(0.90, 0.95, 0.93);
 
@@ -259,6 +259,12 @@ vec3 gloomyTreeColor(int tree, vec3 local, vec2 uv, float facingSun, float facin
 vec3 treeColor(int tree, vec3 local, vec2 uv, float facingSun, float facingUp, float facingEye,
                float sunBehind, float lit)
 {
+    vec2 wide = fwidth(uv);
+    if (isTerminal(uv))
+    {
+        return terminalColor(local, uv, wide, facingSun, facingUp, facingEye, lit);
+    }
+
     // Deep inside the crown little sky light arrives.
     float depth = length(local - treeCrown[tree].xyz) / treeCrown[tree].w;
     float open = mix(0.25, 1.0, smoothstep(0.25, 1.05, depth));

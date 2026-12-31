@@ -16,6 +16,10 @@ public:
     void begin(bool mouseCaptured);
     void end();
 
+    // Call instead while the menu is hidden. Clicks and keys would wait for it otherwise, and
+    // all happen once it opens.
+    static void ignoreInput();
+
     // True while a click or key press is meant for the menu and not the scene.
     static bool wantsMouse();
     static bool wantsKeyboard();

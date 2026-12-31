@@ -48,6 +48,7 @@ add_engine_part(objects
   objects/ground_textures.cpp
   objects/hand_mesh.cpp
   objects/hands.cpp
+  objects/lab.cpp
   objects/leaf.cpp
   objects/lsystem.cpp
   objects/mold.cpp
@@ -58,6 +59,7 @@ add_engine_part(objects
   objects/packed_nodes.cpp
   objects/rocks.cpp
   objects/sand_texture.cpp
+  objects/terminal.cpp
   objects/tree_model.cpp
 )
 target_link_libraries(engine_objects PUBLIC engine_core)

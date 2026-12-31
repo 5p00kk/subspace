@@ -4,6 +4,7 @@
 uniform vec3 eyePosition;
 uniform vec3 sunDirection;  // towards the lamps
 uniform float pixelAngle;   // radians that one pixel covers
+uniform float switchGlow;   // from 0 to 1, for the light switch
 
 struct LabHit
 {
@@ -95,6 +96,33 @@ float fineNoise(vec2 place)
 }
 
 // A sliding door that stays shut. "place" is measured from the middle of its foot.
+// A small light switch beside the door. Its place must match lab.cpp.
+void addSwitch(vec2 place, float pixel, inout vec3 color, inout float gloss)
+{
+    vec2 middle = place - vec2(-2.0, 1.35);
+    if (max(abs(middle.x), abs(middle.y)) > 0.3)
+    {
+        return;
+    }
+    const vec2 size = vec2(0.070, 0.105);  // half its width and height
+    color *= 1.0 - 0.40 * exp(-32.0 * length(max(abs(middle + vec2(0.0, 0.012)) - size, 0.0)));
+    float plate = plateAt(middle, size, pixel);
+    color = mix(color, vec3(0.70, 0.70, 0.67), plate);
+    gloss = mix(gloss, 0.25, plate);
+
+    // The rocker leans out at the top, and catches the light there.
+    const vec2 rocker = vec2(0.032, 0.056);
+    float inside = plateAt(middle, rocker, pixel);
+    color = mix(color, vec3(0.80, 0.80, 0.77) * mix(0.62, 1.08, smoothstep(-0.006, 0.006, middle.y)), inside);
+    vec2 toSide = abs(middle) - rocker;
+    color *= 1.0 - 0.65 * lineAt(max(toSide.x, toSide.y), 0.004, pixel);
+
+    // A tiny lamp, so that you find it.
+    float lamp = 1.0 - smoothstep(0.007 - pixel, 0.007 + pixel, length(middle - vec2(0.0, -0.082)));
+    float halo = exp(-34.0 * length(middle - vec2(0.0, -0.082)));
+    color = mix(color, vec3(0.95, 0.38, 0.05), lamp) + vec3(1.1, 0.45, 0.06) * switchGlow * (2.0 * lamp + halo);
+}
+
 void addDoor(vec2 place, float pixel, inout vec3 color, inout float gloss)
 {
     const vec2 size = vec2(1.15, 1.45);  // half its width and height
@@ -119,14 +147,11 @@ void addDoor(vec2 place, float pixel, inout vec3 color, inout float gloss)
     }
 }
 
-void wallAt(vec3 position, vec3 normal, float pixel, inout vec3 color, inout float gloss)
+// "place" is along the wall and up. "panel" is how far the closest gaps between the panels are,
+// and "number" is a random one for each panel.
+void paintWall(vec2 place, vec2 panel, float number, bool door, float pixel, inout vec3 color, inout float gloss)
 {
-    bool side = abs(normal.x) > 0.5;
-    vec2 place = vec2(side ? position.z * sign(normal.x) : -position.x * sign(normal.z), position.y);
-
     // White panels with thin gaps, worn edges and a screw in every corner.
-    vec2 panel = vec2(toGrid(place.x - 0.8, 1.6), toGrid(place.y - 0.25, 1.55));
-    float number = randomIn(round((place - vec2(0.8, 0.25)) / vec2(1.6, 1.55) + 0.5) + 3.0 * normal.xz + 9.0);
     color = vec3(0.80, 0.81, 0.82) * (0.975 + 0.05 * number) * (0.985 + 0.03 * fineNoise(place * 38.0));
     float gap = max(lineAt(panel.x, 0.006, pixel), lineAt(panel.y, 0.006, pixel));
     float edge = max(lineAt(panel.x - 0.012, 0.005, pixel), lineAt(panel.y + 0.012, 0.005, pixel));
@@ -139,39 +164,64 @@ void wallAt(vec3 position, vec3 normal, float pixel, inout vec3 color, inout flo
     color = mix(color, vec3(0.30, 0.31, 0.32), smoothstep(-pixel, pixel, 0.20 - place.y));
     color *= 1.0 - 0.5 * lineAt(place.y - 0.20, 0.006, pixel);
 
-    // A single door, in the wall we face at the start.
-    if (normal.z > 0.5)
+    // A single door, in the wall we face at the start, and the light switch.
+    if (door)
     {
         addDoor(place, pixel, color, gloss);
+        addSwitch(place, pixel, color, gloss);
     }
 }
 
-void ceilingAt(vec2 place, float pixel, inout vec3 color, inout vec3 glow)
+void wallAt(vec3 position, vec3 normal, float pixel, inout vec3 color, inout float gloss)
+{
+    bool side = abs(normal.x) > 0.5;
+    vec2 place = vec2(side ? position.z * sign(normal.x) : -position.x * sign(normal.z), position.y);
+    vec2 panel = vec2(toGrid(place.x - 0.8, 1.6), toGrid(place.y - 0.25, 1.55));
+    float number = randomIn(round((place - vec2(0.8, 0.25)) / vec2(1.6, 1.55) + 0.5) + 3.0 * normal.xz + 9.0);
+    paintWall(place, panel, number, normal.z > 0.5, pixel, color, gloss);
+}
+
+// "gap" is how far the closest gaps between the panels are, and "lamp" the middle of the
+// closest lamp.
+void paintCeiling(vec2 place, vec2 gap, vec2 lamp, float pixel, inout vec3 color, inout vec3 glow)
 {
     color = vec3(0.74, 0.75, 0.76) * (0.97 + 0.06 * fineNoise(place * 60.0));
-    color *= 1.0 - 0.55 * max(lineAt(toGrid(place.x - 0.5, 1.0), 0.008, pixel), lineAt(toGrid(place.y - 0.6, 1.0), 0.008, pixel));
+    color *= 1.0 - 0.55 * max(lineAt(gap.x, 0.008, pixel), lineAt(gap.y, 0.008, pixel));
 
     // The lamps: bright panes behind a fine grid.
-    vec2 lamp = vec2(place.x - 6.0 * clamp(round(place.x / 6.0), -1.0, 1.0), place.y - 5.2 * clamp(round(place.y / 5.2), -1.0, 1.0));
     float pane = plateAt(lamp, vec2(1.42, 0.52), pixel);
     color = mix(color, vec3(0.22), plateAt(lamp, vec2(1.50, 0.60), pixel));
     float bars = max(lineAt(toGrid(lamp.x, 0.142), 0.005, pixel), lineAt(toGrid(lamp.y, 0.130), 0.005, pixel));
     glow += vec3(5.6, 5.9, 6.2) * pane * (1.0 - 0.45 * bars) * (1.0 - 0.35 * lineAt(lamp.x, 0.025, pixel));
 }
 
-void floorAt(vec2 place, float pixel, inout vec3 color, inout float gloss)
+void ceilingAt(vec2 place, float pixel, inout vec3 color, inout vec3 glow)
+{
+    vec2 gap = vec2(toGrid(place.x - 0.5, 1.0), toGrid(place.y - 0.6, 1.0));
+    vec2 lamp = vec2(place.x - 6.0 * clamp(round(place.x / 6.0), -1.0, 1.0), place.y - 5.2 * clamp(round(place.y / 5.2), -1.0, 1.0));
+    paintCeiling(place, gap, lamp, pixel, color, glow);
+}
+
+// "gap" is how far the closest gaps between the tiles are, and "number" a random one for each.
+void paintFloor(vec2 place, vec2 gap, float number, float pixel, inout vec3 color, inout float gloss)
 {
     // Polished tiles with tiny specks.
     float specks = fineNoise(place * 130.0);
     color = vec3(0.50, 0.515, 0.53) * mix(0.90 + 0.20 * specks, 1.0, smoothstep(0.004, 0.03, pixel));
-    color *= 0.975 + 0.05 * randomIn(round(place / 1.2 - 0.5) + 40.0);
-    color *= 1.0 - 0.45 * max(lineAt(toGrid(place.x, 1.2), 0.005, pixel), lineAt(toGrid(place.y, 1.2), 0.005, pixel));
+    color *= 0.975 + 0.05 * number;
+    color *= 1.0 - 0.45 * max(lineAt(gap.x, 0.005, pixel), lineAt(gap.y, 0.005, pixel));
     gloss = 1.0;
 
     // It is dark where the planter meets the floor.
     vec2 beyond = abs(place) - planterSize - planterRim;
     float away = max(beyond.x, beyond.y);
     color *= 1.0 - 0.45 * exp(-7.0 * max(away, 0.0));
+}
+
+void floorAt(vec2 place, float pixel, inout vec3 color, inout float gloss)
+{
+    vec2 gap = vec2(toGrid(place.x, 1.2), toGrid(place.y, 1.2));
+    paintFloor(place, gap, randomIn(round(place / 1.2 - 0.5) + 40.0), pixel, color, gloss);
 }
 
 void planterAt(vec3 position, vec3 normal, float pixel, inout vec3 color, inout float gloss)

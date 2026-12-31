@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/core/gl.hpp"
+#include "engine/core/space.hpp"
 
 #include <array>
 #include <string>
@@ -21,10 +22,16 @@ enum class Look
 constexpr int lookCount = 6;
 
 // The lab and the dark: small places for a single plant. They have a level floor and light
-// from above, and only exist in flat space.
+// from above.
 constexpr bool isRoom(Look look)
 {
     return look == Look::Lab || look == Look::Dark;
+}
+
+// The lab also exists in hyperbolic space, but the dark only in flat space.
+constexpr bool existsIn(Look look, Space space)
+{
+    return !isRoom(look) || space == Space::Flat || (look == Look::Lab && space == Space::Hyperbolic);
 }
 
 // These look like an old film: grain that keeps moving, and dark corners.

@@ -79,6 +79,13 @@ glm::dvec3 Camera::floorOffset() const
     return offsetOf(space, body[3]);
 }
 
+bool Camera::looksAt(const glm::dvec4& point, double size, double reach) const
+{
+    const glm::dvec3 way = offsetOf(space, view() * point);
+    const double distance = glm::length(way);
+    return way.z < 0.0 && distance < reach && glm::length(glm::dvec2(way)) < size;
+}
+
 glm::dmat4 Camera::view() const
 {
     const glm::dmat4 eye = body * translation(space, glm::dvec3(0.0, height, 0.0)) *

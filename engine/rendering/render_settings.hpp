@@ -15,7 +15,13 @@ struct RenderSettings
     bool showGrid = false;  // draw the floor tiles on the ground, not in the simple look
     bool showHands = true;  // not in the simple look
 
-    float moldGlow = 1.0f;  // from 0 to 1, how bright everything is in the dark look
+    float moldGlow = 1.0f;      // from 0 to 1, how bright everything is in the dark look
+    float terminalGlow = 1.0f;  // but a terminal has its own brightness there
+
+    // What we can use in the lab and the dark, see lab.hpp
+    float switchGlow = 0.0f;  // from 0 to 1, how brightly the light switch shines
+    float cordGlow = 0.0f;    // the same for the cord, which is at least as bright as the mold
+    float cordPull = 0.0f;    // units it is pulled down
 
     // Wind
     Whirlpool whirlpool{0.6f, 0.0f, 1.5f};
@@ -28,6 +34,10 @@ struct RenderSettings
     float stepSize = 0.25f;      // smaller follows bent light more exactly, but is slower
     float resolution = 0.75f;    // rays per screen pixel, along each side
     bool autoResolution = true;  // choose it so that movement stays smooth
+
+    // Laid over the finished picture
+    float white = 0.0f;     // from 0 to 1, how much of it is lost in white light
+    bool blackout = false;  // nothing is seen at all
 };
 
 } // namespace engine

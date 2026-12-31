@@ -37,10 +37,15 @@ struct ArmPose
     glm::vec3 back{0.0f};      // out of the back of the hand
     float curl = 0.0f;         // radians per joint
     float spread = 0.0f;       // 0 closed to 1 wide open
+    float pinch = 0.0f;        // 1 if the thumb presses against the middle finger
+    float flick = 0.0f;        // 1 if that finger has slipped off and hit the palm
 };
 
 // What an arm would like to do. "sway" is how far it lags behind when we look around.
 ArmPose makePose(const Motion& motion, const glm::vec2& sway, double time, bool left);
+
+// The same arm while it snaps its fingers, some seconds after it began to.
+ArmPose raiseToSnap(const ArmPose& pose, float seconds, float timeToClick);
 
 // Where that puts every joint and bone.
 Arm makeArm(const ArmPose& pose, double time, bool left);
