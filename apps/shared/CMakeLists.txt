@@ -16,9 +16,9 @@ target_compile_features(imgui PUBLIC cxx_std_20)
 target_include_directories(imgui SYSTEM PUBLIC ${IMGUI} ${IMGUI}/backends ${IMGUI}/misc/cpp)
 target_link_libraries(imgui PUBLIC glfw ${CMAKE_DL_LIBS})
 
-# What the programs have in common: the menu's looks, and window and mouse handling.
+# What the apps have in common: the menu's looks, and window and mouse handling.
 add_library(shared STATIC draw_timer.cpp menu.cpp widgets.cpp)
 target_compile_options(shared PRIVATE -Wall -Wextra)
 target_compile_definitions(shared PRIVATE MENU_FONT="${IMGUI}/misc/fonts/Karla-Regular.ttf")
-target_include_directories(shared PUBLIC ${PROJECT_SOURCE_DIR})
+target_include_directories(shared PUBLIC ${PROJECT_SOURCE_DIR}/apps)
 target_link_libraries(shared PUBLIC engine::core imgui)

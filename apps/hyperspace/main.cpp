@@ -307,7 +307,7 @@ int main()
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     glfwWindowHint(GLFW_SAMPLES, 4);  // smooth edges in flat and hyperbolic space
 
-    GLFWwindow* window = glfwCreateWindow(1280, 720, "engine", nullptr, nullptr);
+    GLFWwindow* window = glfwCreateWindow(1280, 720, "hyperspace", nullptr, nullptr);
     if (!window)
     {
         glfwTerminate();

@@ -1,6 +1,6 @@
 #pragma once
 
-// Everything a program needs to use the engine. See examples/minimal.cpp.
+// Everything a program needs to use the engine. See apps/minimal/main.cpp.
 
 #include "engine/core/camera.hpp"
 #include "engine/core/free_camera.hpp"
