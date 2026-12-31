@@ -40,6 +40,9 @@ public:
     static constexpr double timeToWhite = 1.4;
     static constexpr double timeToRing = 0.3;  // after the click
 
+    // Rocks that fall and tumble.
+    void playRocks(float volume);
+
     // The click of a light switch.
     void playSwitch(float volume);
 
@@ -57,6 +60,7 @@ private:
     std::atomic<float> wantedDeepSnap{0.0f};
     std::atomic<float> wantedPassage{0.0f};
     std::atomic<float> wantedSwitch{0.0f};
+    std::atomic<float> wantedRocks{0.0f};
     std::mutex captureMutex;
     std::ofstream capture;
     std::thread thread;

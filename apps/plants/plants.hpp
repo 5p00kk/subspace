@@ -29,7 +29,7 @@ engine::LSystem randomPlant(std::mt19937& random, RandomKind kind);
 
 // Where the plant stands: in the middle, on the ground of that look. It is followed by the
 // terminal beside it. In the dark there is also a cord, on the other side.
-std::vector<engine::Tree> plantPlaces(engine::Look look, bool withTerminal = true);
+std::vector<engine::Tree> plantPlaces(engine::Look look);
 
 engine::Tree terminalPlace(engine::Look look);
 engine::Tree cordPlace();

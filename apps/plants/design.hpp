@@ -8,6 +8,10 @@
 #include <string>
 #include <vector>
 
+// Thickness and leaf size are shown as multiples of these.
+inline const float usualThickness = engine::LSystem().thickness;
+inline const float usualLeafSize = engine::LSystem().leafSize;
+
 // The rules of the next plant, while they are being written. The menu and the terminal beside
 // the plant both change this one.
 class Design
@@ -24,16 +28,17 @@ public:
     // Takes over what was typed. False if that makes no sense; then "mistake" says why.
     bool enter(Settings& settings);
 
-    // Lets the plant vary, each time in another way.
+    // Lets the plant vary, each time in another way. Until followRules(), or until there are
+    // other rules.
     void varyAgain();
+    void followRules();
 
     // What to grow, once everything is entered.
     engine::LSystem plant() const;
 
     engine::LSystem system;  // without its variation
     RandomKind randomKind = RandomKind::Balanced;
-    bool stochastic = false;
-    engine::Variation variation{0.15f, 6.0f, 1};  // used if stochastic; kept from plant to plant
+    int variety = 30;  // from 0 to 100, how much plants vary when they do
 
     // As typed, which only counts once it is entered.
     struct Rule
@@ -48,5 +53,7 @@ public:
 private:
     void show(const engine::LSystem& system);
 
+    bool varies = false;
+    unsigned seed = 0;  // of the variation
     std::mt19937 random{std::random_device{}()};
 };

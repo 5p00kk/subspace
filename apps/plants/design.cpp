@@ -1,5 +1,7 @@
 #include "design.hpp"
 
+#include <cmath>
+
 using namespace engine;
 
 Design::Design(const LSystem& start)
@@ -10,6 +12,7 @@ Design::Design(const LSystem& start)
 void Design::start(const LSystem& newSystem, Settings& settings)
 {
     show(newSystem);
+    followRules();
     settings.step.fit = true;
 }
 
@@ -65,16 +68,25 @@ bool Design::enter(Settings& settings)
 
 void Design::varyAgain()
 {
-    if (stochastic)
-    {
-        ++variation.seed;
-    }
-    stochastic = true;
+    ++seed;
+    varies = true;
+}
+
+void Design::followRules()
+{
+    varies = false;
+}
+
+// Small numbers are for fine differences, and at 100 hardly anything is left of the rules.
+static Variation variationFor(int variety, unsigned seed)
+{
+    const float part = std::pow(static_cast<float>(variety) / 100.0f, 1.5f);
+    return {0.7f * part, 45.0f * part, seed};
 }
 
 LSystem Design::plant() const
 {
     LSystem result = system;
-    result.variation = stochastic ? variation : Variation();
+    result.variation = varies ? variationFor(variety, seed) : Variation();
     return result;
 }

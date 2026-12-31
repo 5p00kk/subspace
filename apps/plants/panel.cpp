@@ -6,9 +6,6 @@
 
 using namespace engine;
 
-static const float usualThickness = LSystem().thickness;
-static const float usualLeafSize = LSystem().leafSize;
-
 Panel::Panel(GLFWwindow* window, Design& sharedDesign)
     : menu(window),
       design(sharedDesign)
@@ -17,18 +14,12 @@ Panel::Panel(GLFWwindow* window, Design& sharedDesign)
 
 bool Panel::drawVariation()
 {
-    const bool before = design.stochastic;
-    widgets::toggle("Stochastic", nullptr, design.stochastic);
-    bool changed = design.stochastic != before;
-    if (design.stochastic)
+    // Shows at once on a plant that already varies.
+    const bool changed = widgets::slider("Vary", design.variety, 0, 100);
+    if (widgets::action("Another one like this", "T"))
     {
-        changed = widgets::slider("Vary F", design.variation.length, 0.0f, 0.5f) || changed;
-        changed = widgets::slider("Vary angle", design.variation.angle, 0.0f, 30.0f) || changed;
-        if (widgets::action("Another one like this", "T"))
-        {
-            design.varyAgain();
-            changed = true;
-        }
+        design.varyAgain();
+        return true;
     }
     return changed;
 }
@@ -76,9 +67,10 @@ bool Panel::drawPlant(Settings& settings)
         design.rules.push_back({});
     }
     entered = widgets::action("Grow", "Enter", true) || entered;
-    if (entered)
+    if (entered && design.enter(settings))
     {
-        changed = design.enter(settings) || changed;
+        design.followRules();
+        changed = true;
     }
     widgets::gap();
 
@@ -160,13 +152,13 @@ bool Panel::draw(Settings& settings, bool mouseCaptured, double drawingTime, con
             widgets::nextCell();
             widgets::toggle("Full screen", "F11", settings.fullscreen);
             widgets::nextCell();
-            widgets::toggle("Computer", nullptr, settings.showTerminal);
+            widgets::toggle("Computer", "C", settings.showTerminal);
             widgets::endColumns();
         }
         widgets::volume(settings);
         widgets::gap();
 
-        const widgets::Key keys[] = {{"Grow the screen", "G"}, {"Walk", "W A S D"}, {"Jump", "Space"}, {"Run", "Shift"},
+        const widgets::Key keys[] = {{"Grow", "Click"}, {"Vary", "Right click"}, {"Walk", "W A S D"}, {"Jump", "Space"}, {"Run", "Shift"},
                                      {"Hide menu", "Tab"}, {"Quit", "Esc"}};
         widgets::keys(keys);
     }

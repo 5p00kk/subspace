@@ -37,7 +37,7 @@ void Gardener::update(Settings& settings, bool hold, double seconds, Renderer& r
     {
         if (mold && kind.growth != Growth::Mold)
         {
-            enterTheDark(settings, renderer, picture);
+            enterTheDark(renderer, picture);
         }
         kind = wanted;
         waiting = true;
@@ -69,32 +69,17 @@ void Gardener::update(Settings& settings, bool hold, double seconds, Renderer& r
     {
         // In another space we wait for the plant that belongs there.
         picture.look = place;
-        arrange(settings, renderer, place);
-    }
-    if (terminalIsThere != settings.showTerminal)
-    {
-        arrange(settings, renderer, picture.look);
+        renderer.setTrees(plantPlaces(place));
     }
 }
 
-void Gardener::arrange(const Settings& settings, Renderer& renderer, Look look, std::vector<TreeModel> models)
-{
-    std::vector<Tree> places = plantPlaces(look, settings.showTerminal);
-    if (look == Look::Dark && !moldIsThere)
-    {
-        // Nobody should see the tree in there, so it is missing until the mold has grown.
-        places.erase(places.begin());
-    }
-    terminalIsThere = settings.showTerminal;
-    renderer.setTrees(std::move(places), std::move(models));
-}
-
-void Gardener::enterTheDark(const Settings& settings, Renderer& renderer, RenderSettings& picture)
+void Gardener::enterTheDark(Renderer& renderer, RenderSettings& picture)
 {
     picture.look = Look::Dark;
     picture.space = Space::Flat;
+    // Nobody should see the tree in here, so it is not there until the mold has grown.
+    renderer.setTrees({terminalPlace(Look::Dark), cordPlace()});
     moldIsThere = false;
-    arrange(settings, renderer, Look::Dark);
     sinceDark = 0.0;
     sinceGlow = 0.0;
 }
@@ -121,7 +106,7 @@ void Gardener::harvest(Settings& settings, Renderer& renderer, RenderSettings& p
                            : std::to_string(models.front().mesh.vertices.size() / 3) + " triangles";
         picture.look = moldIsThere ? Look::Dark : placeLooks[settings.place];
         picture.space = kind.space;
-        arrange(settings, renderer, picture.look, std::move(models));
+        renderer.setTrees(plantPlaces(picture.look), std::move(models));
     }
     catch (const std::exception& error)
     {

@@ -31,6 +31,10 @@ public:
     // Works out the sunlight in one geometry, unless that is done. Needed before drawing in it.
     void prepare(Geometry geometry);
 
+    // Whether there are terminals. Shadows without them, or with them again, are worked out bit
+    // by bit in the next few calls of prepare(). Call this before it.
+    void showTerminals(bool show);
+
     // What is on the screens of terminals, and how brightly their buttons shine.
     void setScreen(GLuint picture, float button);
 
@@ -74,8 +78,20 @@ private:
 
     // These trace many rays towards the sun once, so that drawing needs none.
     GLuint loadLightProgram(const char* fragmentFile, Geometry geometry) const;
-    void makeShadow(Geometry geometry);
+    int shadowPasses() const;
+    void beginShadow(Geometry geometry);
+    void continueShadow(Geometry geometry, int passes);
     void makeTreeLight(Geometry geometry);
+
+    // A shadow that is not finished yet.
+    struct ShadowWork
+    {
+        GLuint shadow = 0;  // 0 if there is nothing to do
+        GLuint framebuffer = 0;
+        GLuint program = 0;
+        int done = 0;  // passes
+    };
+    static void drop(ShadowWork& work);
 
     // Where the trees stand and what the sun reaches, in one geometry.
     struct Sunlight
@@ -83,6 +99,8 @@ private:
         std::vector<glm::dmat4> treeModels;    // each tree's own place -> world
         std::vector<glm::mat4> treeFromWorld;  // and back
         GLuint shadow = 0;  // on the floor
+        bool withTerminals = true;  // that one, or the one being made
+        ShadowWork work;
         GLuint treeLight = 0;
         GLuint treeLightBuffer = 0;
     };
@@ -92,6 +110,8 @@ private:
     const GroundTextures& ground;
     Look look;
     std::vector<Tree> placed;
+    std::vector<float> heights;  // of their feet
+    bool terminalsShown = true;
     std::vector<int> rootNodes;  // of each tree, packed as in packNodes()
     std::vector<Model> models;
     std::vector<GLint> firstLights;

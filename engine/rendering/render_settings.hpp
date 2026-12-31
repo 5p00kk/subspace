@@ -18,6 +18,8 @@ struct RenderSettings
     float moldGlow = 1.0f;      // from 0 to 1, how bright everything is in the dark look
     float terminalGlow = 1.0f;  // but a terminal has its own brightness there
 
+    bool showTerminals = true;
+
     // What we can use in the lab and the dark, see lab.hpp
     float switchGlow = 0.0f;  // from 0 to 1, how brightly the light switch shines
     float cordGlow = 0.0f;    // the same for the cord, which is at least as bright as the mold

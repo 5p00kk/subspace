@@ -309,16 +309,22 @@ void Screen::drawContents(Design& design, Settings& settings, const std::string&
         changed = true;
     }
     changed = slider("ANGLE", design.system.angle, 0.0f, 90.0f, 0.5f, "%.1f") || changed;
-    label("VARY");
-    if (word("OFF", !design.stochastic) && design.stochastic)
+    float thickness = design.system.thickness / usualThickness;
+    if (slider("THICKNESS", thickness, 0.2f, 4.0f, 0.01f, "%.2f", true))
     {
-        design.stochastic = false;
+        design.system.thickness = thickness * usualThickness;
         changed = true;
     }
-    if (word("ON", design.stochastic, true) && !design.stochastic)
+    float leafSize = design.system.leafSize / usualLeafSize;
+    if (slider("LEAF SIZE", leafSize, 0.2f, 4.0f, 0.01f, "%.2f", true))
     {
-        design.stochastic = true;
+        design.system.leafSize = leafSize * usualLeafSize;
         changed = true;
+    }
+    float variety = static_cast<float>(design.variety);
+    if (slider("VARY", variety, 0.0f, 100.0f, 1.0f, "%.0f"))
+    {
+        design.variety = static_cast<int>(variety);  // only counts for the next one that varies
     }
     line();
 
@@ -351,14 +357,14 @@ void Screen::drawContents(Design& design, Settings& settings, const std::string&
 
     std::string text = onButton                  ? "CLICK TO GO SOMEWHERE ELSE"
                        : !design.mistake.empty() ? design.mistake
-                       : changed               ? "CHANGED. PRESS G TO GROW IT"
+                       : changed               ? "CHANGED. LMB TO GROW IT"
                        : failed                ? message
-                       : surprise              ? design.randomKind == RandomKind::Wild ? "PRESS G FOR A WILD PLANT" : "PRESS G FOR A RANDOM PLANT"
+                       : surprise              ? design.randomKind == RandomKind::Wild ? "LMB FOR A WILD PLANT" : "LMB FOR A RANDOM PLANT"
                                                : "READY";
     std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
     text = "> " + text + (std::fmod(ImGui::GetTime(), 1.0) < 0.5 ? "_" : "");
     write(corner.x, corner.y, 1.0f, text.c_str());
-    write(corner.x, corner.y + 1.2f * row, dim, "G GROW  T VARY");
+    write(corner.x, corner.y + 1.2f * row, dim, "LMB GROW  RMB VARY");
 }
 
 void Screen::draw(Design& design, Settings& settings, const std::optional<glm::vec2>& pointer, double seconds,
