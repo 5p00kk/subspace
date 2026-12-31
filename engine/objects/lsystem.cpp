@@ -1,9 +1,11 @@
 #include "engine/objects/lsystem.hpp"
 
+#include "engine/objects/chart.hpp"
 #include "engine/objects/leaf.hpp"
 #include "engine/objects/mold.hpp"
 
 #include <glm/gtc/constants.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -22,27 +24,22 @@ namespace
 const std::size_t mostSymbols = 2'000'000;
 const std::size_t mostPieces = 40'000;
 const std::size_t mostLeaves = 60'000;
-const float plantSize = 4.5f;  // units
+const float biggest = 36.0f;  // units; the floor ends there too
+const float fittingSize = 4.5f;  // units, see sizeOf()
 
-// Where the turtle is and how it is turned.
+// Where the turtle is and how it is turned. For itself, x is to its right, y ahead and z up.
 struct Turtle
 {
-    glm::vec3 position{0.0f};
-    glm::vec3 ahead{0.0f, 1.0f, 0.0f};
-    glm::vec3 left{-1.0f, 0.0f, 0.0f};
-    glm::vec3 up{0.0f, 0.0f, 1.0f};
+    glm::dmat4 place{1.0};
     std::size_t joint = 0;  // the last one it made
+
+    void turn(float angle, const glm::dvec3& axis)
+    {
+        place = glm::rotate(place, static_cast<double>(angle), axis);
+    }
 };
 
-// Turns "a" towards "b", which is at a right angle to it.
-void turn(glm::vec3& a, glm::vec3& b, float angle)
-{
-    const glm::vec3 oldA = a;
-    a = glm::normalize(a * std::cos(angle) + b * std::sin(angle));
-    b = glm::normalize(b * std::cos(angle) - oldA * std::sin(angle));
-}
-
-// Where a leaf points, and its side.
+// Where a leaf points, and its side. In true angles, see Chart::turned().
 struct LeafPlace
 {
     glm::vec3 direction;
@@ -52,7 +49,7 @@ struct LeafPlace
 // A point where pieces of stem meet. Each one but the first is also the end of a piece.
 struct Joint
 {
-    glm::vec3 position{0.0f};
+    glm::vec3 position{0.0f};  // this and the direction are in the coordinates of a Chart
     glm::vec3 direction{0.0f, 1.0f, 0.0f};  // of the piece that ends here
     std::size_t parent = 0;
     std::vector<std::size_t> children;
@@ -92,9 +89,13 @@ float readAngle(const std::string& orders, std::size_t& i, float usual)
     return glm::radians(degrees);
 }
 
-// Follows the orders. Every joint comes after its parent in the list.
-std::vector<Joint> walk(const std::string& orders, float angle)
+// Follows the orders, with steps of some units. Every joint comes after its parent in the list.
+std::vector<Joint> walk(const std::string& orders, float angle, const Chart& chart, double step)
 {
+    const glm::dvec3 right(1.0, 0.0, 0.0);
+    const glm::dvec3 ahead(0.0, 1.0, 0.0);
+    const glm::dvec3 up(0.0, 0.0, 1.0);
+    const glm::dmat4 forward = translation(chart.geometry(), step * ahead);
     std::vector<Joint> joints(1);
     std::vector<Turtle> remembered;
     Turtle turtle;
@@ -104,14 +105,16 @@ std::vector<Joint> walk(const std::string& orders, float angle)
         {
         case 'F':
         {
-            turtle.position += turtle.ahead;
+            turtle.place = turtle.place * forward;
+            const glm::vec3 position = chart.position(turtle.place);
+            const glm::vec3 direction = glm::normalize(position - joints[turtle.joint].position);
 
             // Rules often draw the same piece twice. Follow the first one instead.
             const std::vector<std::size_t>& others = joints[turtle.joint].children;
             const auto same = std::find_if(others.begin(), others.end(),
                                            [&](std::size_t other)
                                            {
-                                               return glm::distance(joints[other].direction, turtle.ahead) < 1e-3f;
+                                               return glm::distance(joints[other].direction, direction) < 1e-3f;
                                            });
             if (same != others.end())
             {
@@ -119,8 +122,8 @@ std::vector<Joint> walk(const std::string& orders, float angle)
                 break;
             }
             Joint joint;
-            joint.position = turtle.position;
-            joint.direction = turtle.ahead;
+            joint.position = position;
+            joint.direction = direction;
             joint.parent = turtle.joint;
             joints[turtle.joint].children.push_back(joints.size());
             turtle.joint = joints.size();
@@ -129,39 +132,39 @@ std::vector<Joint> walk(const std::string& orders, float angle)
         }
         case 'L':
         {
+            const glm::mat3 turned(chart.turned(turtle.place));
             std::vector<LeafPlace>& leaves = joints[turtle.joint].leaves;
             const bool taken = std::any_of(leaves.begin(), leaves.end(),
                                            [&](const LeafPlace& leaf)
                                            {
-                                               return glm::distance(leaf.direction, turtle.ahead) < 1e-3f;
+                                               return glm::distance(leaf.direction, turned[1]) < 1e-3f;
                                            });
             if (!taken)
             {
-                leaves.push_back({turtle.ahead, turtle.left});
+                leaves.push_back({turned[1], -turned[0]});
             }
             break;
         }
         case '+':
-            turn(turtle.ahead, turtle.left, readAngle(orders, i, angle));
+            turtle.turn(readAngle(orders, i, angle), up);
             break;
         case '-':
-            turn(turtle.ahead, turtle.left, -readAngle(orders, i, angle));
+            turtle.turn(-readAngle(orders, i, angle), up);
             break;
         case '^':
-            turn(turtle.ahead, turtle.up, readAngle(orders, i, angle));
+            turtle.turn(readAngle(orders, i, angle), right);
             break;
         case '&':
-            turn(turtle.ahead, turtle.up, -readAngle(orders, i, angle));
+            turtle.turn(-readAngle(orders, i, angle), right);
             break;
         case '\\':
-            turn(turtle.left, turtle.up, readAngle(orders, i, angle));
+            turtle.turn(readAngle(orders, i, angle), ahead);
             break;
         case '/':
-            turn(turtle.left, turtle.up, -readAngle(orders, i, angle));
+            turtle.turn(-readAngle(orders, i, angle), ahead);
             break;
         case '|':
-            turtle.ahead = -turtle.ahead;
-            turtle.left = -turtle.left;
+            turtle.turn(glm::pi<float>(), up);
             break;
         case '[':
             remembered.push_back(turtle);
@@ -241,11 +244,10 @@ void setOrders(std::vector<Joint>& joints)
 }
 
 // The lower the order, the thinner the stem: each order is thinner by the same factor.
-void setThickness(std::vector<Joint>& joints, float thickest)
+void setThickness(std::vector<Joint>& joints, float thickest, float thinnest)
 {
     setOrders(joints);
     const int highest = joints.front().order;
-    const float thinnest = std::min(0.006f, thickest);
     const float factor = highest == 1 ? 1.0f
                                       : std::max(std::pow(thinnest / thickest, 1.0f / static_cast<float>(highest - 1)), 0.5f);
 
@@ -272,9 +274,24 @@ void setThickness(std::vector<Joint>& joints, float thickest)
     }
 }
 
-// The size from end to end along the longest side.
-float sizeOf(const std::vector<Joint>& joints)
+// In flat space from end to end along the longest side, and in hyperbolic space from the
+// ground to the farthest tip.
+float sizeOf(const std::vector<Joint>& joints, const Chart& chart)
 {
+    if (chart.geometry() == Geometry::Hyperbolic)
+    {
+        float farthest = 0.0f;
+        for (const Joint& joint : joints)
+        {
+            const float distance = chart.distance(joint.position);
+            if (!std::isfinite(distance))
+            {
+                return std::numeric_limits<float>::infinity();  // too far to count
+            }
+            farthest = std::max(farthest, distance);
+        }
+        return farthest;
+    }
     glm::vec3 low(std::numeric_limits<float>::max());
     glm::vec3 high(-std::numeric_limits<float>::max());
     for (const Joint& joint : joints)
@@ -291,8 +308,9 @@ class StemBuilder
 {
 public:
     // With "wantedPaths" there is no bark. Instead, the way along each piece is added to them.
-    explicit StemBuilder(const std::vector<Joint>& plant, std::vector<StemPath>* wantedPaths = nullptr)
+    StemBuilder(const std::vector<Joint>& plant, const Chart& plantChart, std::vector<StemPath>* wantedPaths = nullptr)
         : joints(plant),
+          chart(plantChart),
           ends(plant.size()),
           pathEnds(plant.size()),
           stems(plant.size(), 0),
@@ -310,7 +328,8 @@ public:
     }
 
 private:
-    // The outline of a stem at a joint. The next piece goes on from it without a gap.
+    // The outline of a stem at a joint. The next piece goes on from it without a gap. Only the
+    // center is in the chart's coordinates, all else is true sizes and angles.
     struct Ring
     {
         glm::vec3 center{0.0f};
@@ -348,12 +367,24 @@ private:
         return {center, across, glm::cross(direction, across), radius, along, sides};
     }
 
+    // The true direction of a piece where it touches a joint.
+    glm::vec3 directionAtJoint(std::size_t piece, std::size_t joint) const
+    {
+        return glm::normalize(chart.grow(joints[joint].position, joints[piece].direction));
+    }
+
     // The direction in which a stem passes through a joint: halfway around the bend.
     glm::vec3 passing(std::size_t index) const
     {
-        const glm::vec3& direction = joints[index].direction;
+        const glm::vec3 direction = directionAtJoint(index, index);
         const std::size_t next = mainChild(index);
-        return next == 0 ? direction : halfway(direction, joints[next].direction);
+        return next == 0 ? direction : halfway(direction, directionAtJoint(next, index));
+    }
+
+    // The true length of a short way between two places.
+    float lengthOf(const glm::vec3& from, const glm::vec3& to) const
+    {
+        return glm::length(chart.grow(0.5f * (from + to), to - from));
     }
 
     // Turns back too sharp to be round keep their corner.
@@ -369,12 +400,14 @@ private:
         const Joint& parent = joints[joint.parent];
         const bool first = joint.parent == 0;
         const bool goesOn = !first && mainChild(joint.parent) == index;
-        const float length = glm::distance(parent.position, joint.position);
+        const glm::vec3 way = joint.position - parent.position;
+        const float length = lengthOf(parent.position, joint.position);
+        const glm::vec3 direction = directionAtJoint(index, joint.parent);
 
         // The stem is a curve that leaves in one direction and arrives in another.
-        const glm::vec3 leaving = first    ? joint.direction
+        const glm::vec3 leaving = first    ? direction
                                   : goesOn ? passing(joint.parent)
-                                           : halfway(passing(joint.parent), joint.direction);
+                                           : halfway(passing(joint.parent), direction);
         const glm::vec3 arriving = passing(index);
 
         // A side branch grows out of the stem with a wide foot. "reach" is about where it
@@ -388,7 +421,7 @@ private:
         }
         else if (!goesOn)
         {
-            const float slope = glm::length(glm::cross(passing(joint.parent), joint.direction));
+            const float slope = glm::length(glm::cross(passing(joint.parent), direction));
             footRadius = std::max(joint.radius, std::min(0.9f * parent.radius, 1.8f * joint.radius));
             reach = 1.3f * parent.radius / std::max(slope, 0.3f);
         }
@@ -406,17 +439,26 @@ private:
         }
         const float startRadius = ring.radius;
 
-        // A cubic curve (Hermite) and its direction.
+        // A cubic curve (Hermite) and its direction. It leaves and arrives as fast as a
+        // straight way would.
+        const auto speed = [&](const glm::vec3& place, const glm::vec3& trueDirection)
+        {
+            const float straight = glm::length(chart.grow(place, way));
+            return chart.shrink(place, straight * trueDirection);
+        };
+        const glm::vec3 leavingSpeed = speed(parent.position, leaving);
+        const glm::vec3 arrivingSpeed = speed(joint.position, arriving);
         const auto centerAt = [&](float t)
         {
             return (1.0f + 2.0f * t) * (1.0f - t) * (1.0f - t) * parent.position +
                    t * t * (3.0f - 2.0f * t) * joint.position +
-                   length * (t * (1.0f - t) * (1.0f - t) * leaving - t * t * (1.0f - t) * arriving);
+                   t * (1.0f - t) * (1.0f - t) * leavingSpeed - t * t * (1.0f - t) * arrivingSpeed;
         };
         const auto directionAt = [&](float t)
         {
-            const glm::vec3 slope = 6.0f * t * (1.0f - t) * (joint.position - parent.position) +
-                                    length * ((1.0f - t) * (1.0f - 3.0f * t) * leaving + t * (3.0f * t - 2.0f) * arriving);
+            const glm::vec3 slope = chart.grow(centerAt(t), 6.0f * t * (1.0f - t) * way +
+                                                                (1.0f - t) * (1.0f - 3.0f * t) * leavingSpeed +
+                                                                t * (3.0f * t - 2.0f) * arrivingSpeed);
             return glm::length(slope) > 1e-4f * length ? glm::normalize(slope) : arriving;
         };
         const auto radiusAt = [&](float t)
@@ -432,7 +474,7 @@ private:
         for (const float part : cuts(joint.radius, length, leaving, arriving, footRadius > joint.radius ? reach : 0.0f))
         {
             const glm::vec3 center = centerAt(part);
-            const float along = ring.along + glm::distance(ring.center, center);
+            const float along = ring.along + lengthOf(ring.center, center);
             const Ring next = makeRing(center, directionAt(part), ring.side, radiusAt(part), along, ring.sides);
             if (paths == nullptr)
             {
@@ -468,7 +510,7 @@ private:
                 const float t = static_cast<float>(i) / static_cast<float>(pieces);
                 const glm::vec3 center = centerAt(t);
                 ring = makeRing(center, directionAt(t), ring.side, radiusAt(t),
-                                ring.along + glm::distance(ring.center, center), 0);
+                                ring.along + lengthOf(ring.center, center), 0);
             }
             path.points.push_back({ring.center, ring.side, ring.other, ring.radius, ring.along});
         }
@@ -478,12 +520,13 @@ private:
 
     // Where to cut a stem into straight pieces, as parts of its length: more where it bends
     // or has a foot, and few if it is too thin to see.
-    static std::vector<float> cuts(float radius, float length, const glm::vec3& leaving,
-                                   const glm::vec3& arriving, float reach)
+    std::vector<float> cuts(float radius, float length, const glm::vec3& leaving, const glm::vec3& arriving, float reach) const
     {
         const bool thin = radius < 0.012f;
         const float bend = std::acos(std::clamp(glm::dot(leaving, arriving), -1.0f, 1.0f));
-        const int pieces = std::clamp(static_cast<int>(std::ceil(bend / glm::radians(9.0f))), 1, thin ? 2 : 6);
+        // In hyperbolic space a stem that keeps its thickness is curved in the chart.
+        const int least = chart.geometry() == Geometry::Flat ? 1 : std::clamp(static_cast<int>(length / 1.5f), 1, 4);
+        const int pieces = std::clamp(static_cast<int>(std::ceil(bend / glm::radians(9.0f))), least, thin ? std::max(least, 2) : 6);
         std::vector<float> parts;
         for (int i = 1; i <= pieces; ++i)
         {
@@ -521,15 +564,17 @@ private:
         }
     }
 
-    static MeshVertex corner(const Ring& ring, int number)
+    MeshVertex corner(const Ring& ring, int number) const
     {
         const float around = static_cast<float>(number) / static_cast<float>(ring.sides);
         const float angle = around * glm::two_pi<float>();
         const glm::vec3 out = ring.side * std::cos(angle) + ring.other * std::sin(angle);
-        return {ring.center + out * ring.radius, ring.along, out, 10.0f + around};
+        return {ring.center + chart.shrink(ring.center, out * ring.radius), ring.along,
+                chart.normal(ring.center, out), 10.0f + around};
     }
 
     const std::vector<Joint>& joints;
+    const Chart chart;
     std::vector<Ring> ends;
     std::vector<Ring> pathEnds;  // the same for the paths, which have more points
     std::vector<int> stems;      // the number of the stem that each piece belongs to
@@ -566,7 +611,7 @@ std::size_t measureCrown(const std::vector<Joint>& joints, TreeModel& model)
     return count;
 }
 
-void placeLeaves(const std::vector<Joint>& joints, float length, TreeModel& model)
+void placeLeaves(const std::vector<Joint>& joints, const Chart& chart, float length, TreeModel& model)
 {
     measureCrown(joints, model);
     int number = 0;
@@ -575,9 +620,16 @@ void placeLeaves(const std::vector<Joint>& joints, float length, TreeModel& mode
         for (const LeafPlace& leaf : joint.leaves)
         {
             // Start at the bark, not inside. Neighbours differ in colour.
-            const glm::vec3 stem = joint.position + 0.8f * joint.radius * leaf.direction;
+            const glm::vec3 stem = joint.position + chart.shrink(joint.position, 0.8f * joint.radius * leaf.direction);
+            const std::size_t first = model.mesh.vertices.size();
             addLeaf(model.mesh, {stem, leaf.direction, leaf.across, length, 0.27f * length, 7 * number % 16},
                     model.crownCenter);
+            for (std::size_t i = first; i < model.mesh.vertices.size(); ++i)
+            {
+                MeshVertex& vertex = model.mesh.vertices[i];
+                vertex.position = stem + chart.shrink(stem, vertex.position - stem);
+                vertex.normal = chart.normal(stem, vertex.normal);
+            }
             ++number;
         }
     }
@@ -612,53 +664,78 @@ std::string expand(const LSystem& system)
     return orders;
 }
 
-// The joints of the finished plant, in units.
-static std::vector<Joint> makeJoints(const LSystem& system)
+// How big the plant is in flat space if F is one unit.
+static float sizeOfUnitPlant(const std::string& orders, float angle)
 {
-    std::vector<Joint> joints = joinStraight(walk(expand(system), system.angle));
-    if (joints.size() > mostPieces)
-    {
-        throw std::runtime_error("the plant has too many branches: " + std::to_string(joints.size()));
-    }
-    const float scale = plantSize / sizeOf(joints);
-    for (Joint& joint : joints)
-    {
-        joint.position *= scale;
-    }
-    setThickness(joints, system.thickness * plantSize);
-    return joints;
+    const Chart flat(Geometry::Flat);
+    return sizeOf(walk(orders, angle, flat, 1.0), flat);
 }
 
-TreeModel growPlant(const LSystem& system)
+float fittingStep(const LSystem& system)
 {
-    const std::vector<Joint> joints = makeJoints(system);
+    return fittingSize / sizeOfUnitPlant(expand(system), system.angle);
+}
+
+struct Plant
+{
+    std::vector<Joint> joints;
+    float size;  // in flat space, which stems and leaves are compared to in both spaces
+};
+
+static Plant makePlant(const LSystem& system, const Chart& chart)
+{
+    const std::string orders = expand(system);
+    const float unitSize = sizeOfUnitPlant(orders, system.angle);
+    const float step = system.step > 0.0f ? system.step : fittingSize / unitSize;
+    Plant plant{joinStraight(walk(orders, system.angle, chart, step)), step * unitSize};
+    if (plant.joints.size() > mostPieces)
+    {
+        throw std::runtime_error("the plant has too many branches: " + std::to_string(plant.joints.size()));
+    }
+    if (sizeOf(plant.joints, chart) > biggest)
+    {
+        throw std::runtime_error("the plant gets too big, try a shorter F");
+    }
+    const float thickest = system.thickness * plant.size;
+    setThickness(plant.joints, thickest, std::min(0.00133f * plant.size, thickest));
+    return plant;
+}
+
+TreeModel growPlant(const LSystem& system, Geometry geometry)
+{
+    const Chart chart(geometry);
+    const Plant plant = makePlant(system, chart);
     TreeModel model;
-    model.mesh = StemBuilder(joints).build();
-    placeLeaves(joints, system.leafSize * plantSize, model);
+    model.mesh = StemBuilder(plant.joints, chart).build();
+    placeLeaves(plant.joints, chart, system.leafSize * plant.size, model);
     model.nodes = sortForRays(model.mesh);
     return model;
 }
 
 TreeModel growMold(const LSystem& system)
 {
-    std::vector<Joint> joints = makeJoints(system);
+    const Chart chart(Geometry::Flat);
+    LSystem fitting = system;
+    fitting.step = 0.0f;
+    const Plant plant = makePlant(fitting, chart);
+    const std::vector<Joint>& joints = plant.joints;
     TreeModel model;
     std::vector<BerryPlace> berries;
     if (measureCrown(joints, model) == 0)
     {
-        model.crownCenter = glm::vec3(0.0f, 0.4f * plantSize, 0.0f);
-        model.crownRadius = 0.4f * plantSize;
+        model.crownCenter = glm::vec3(0.0f, 0.4f * fittingSize, 0.0f);
+        model.crownRadius = 0.4f * fittingSize;
     }
     for (const Joint& joint : joints)
     {
         for (const LeafPlace& leaf : joint.leaves)
         {
-            berries.push_back({joint.position, leaf.direction, system.leafSize * plantSize});
+            berries.push_back({joint.position, leaf.direction, system.leafSize * fittingSize});
         }
     }
 
     std::vector<StemPath> paths;
-    StemBuilder(joints, &paths).build();
+    StemBuilder(joints, chart, &paths).build();
     model.mold = growMoldOn(paths, berries);
 
     // Everything that searches trees with rays needs a triangle. This one is under the ground.

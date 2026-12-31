@@ -26,6 +26,17 @@ LSystem roundPlant()
     return system;
 }
 
+LSystem forkingPlant()
+{
+    LSystem system;
+    system.axiom = "X";
+    system.rules = {{'X', "F/(40)[&X][/(120)&X][/(240)&X][&L]/(72)[&L]/(72)[&L]/(72)[&L]/(72)[&L]"}};
+    system.steps = 7;
+    system.angle = 45.0f;
+    system.leafSize = 0.05f;
+    return system;
+}
+
 static int between(std::mt19937& random, int low, int high)
 {
     return std::uniform_int_distribution<int>(low, high)(random);
@@ -143,9 +154,9 @@ std::vector<Tree> plantPlaces(Look look)
     return {{{0.0f, ground - 0.08f, 0.0f}, 0.0f, 1.0f, 0, green}};
 }
 
-TreeModel grow(const LSystem& system, Growth growth)
+TreeModel grow(const LSystem& system, Growth growth, Geometry geometry)
 {
-    return growth == Growth::Mold ? growMold(system) : growPlant(system);
+    return growth == Growth::Mold ? growMold(system) : growPlant(system, geometry);
 }
 
 Scene makePlantScene(const LSystem& system, Look look, Growth growth)

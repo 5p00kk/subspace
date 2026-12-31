@@ -42,7 +42,13 @@ static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int
     case GLFW_KEY_P:
         if (settings.growth == Growth::Tree)
         {
-            settings.place = (settings.place + 1) % placeCount;
+            settings.choosePlace((settings.place + 1) % placeCount);
+        }
+        break;
+    case GLFW_KEY_H:
+        if (settings.growth == Growth::Tree)
+        {
+            settings.chooseSpace(settings.space == Space::Flat ? Space::Hyperbolic : Space::Flat);
         }
         break;
     case GLFW_KEY_G:
@@ -101,10 +107,14 @@ static void run(GLFWwindow* window, const LSystem& start)
         if (app.makeRandom)
         {
             app.makeRandom = false;
-            panel.makeRandom();
+            panel.makeRandom(app.settings);
             gardener.plant(panel.plant());
         }
         gardener.update(app.settings, input.seconds, renderer, picture);
+        if (camera.geometry() != geometryOf(picture.space))
+        {
+            camera.setGeometry(geometryOf(picture.space));
+        }
         music.setMood(moodOf(picture.look));
         music.setVolume(app.settings.music ? app.settings.musicVolume : 0.0f);
 

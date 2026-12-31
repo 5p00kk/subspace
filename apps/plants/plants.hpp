@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/core/geometry.hpp"
 #include "engine/core/look.hpp"
 #include "engine/objects/lsystem.hpp"
 #include "engine/rendering/scene.hpp"
@@ -12,6 +13,10 @@ engine::LSystem flatPlant();
 
 // The same plant, but with leaves, and its branches grow to all sides.
 engine::LSystem roundPlant();
+
+// Every branch forks into three just like it. In flat space they soon get in each other's way,
+// but hyperbolic space has room for all of them.
+engine::LSystem forkingPlant();
 
 enum class RandomKind
 {
@@ -31,7 +36,9 @@ enum class Growth
     Tree,
     Mold
 };
-engine::TreeModel grow(const engine::LSystem& system, Growth growth);
+
+// Mold only grows in flat space.
+engine::TreeModel grow(const engine::LSystem& system, Growth growth, engine::Geometry geometry = engine::Geometry::Flat);
 
 // One plant and nothing else.
 engine::Scene makePlantScene(const engine::LSystem& system, engine::Look look, Growth growth = Growth::Tree);

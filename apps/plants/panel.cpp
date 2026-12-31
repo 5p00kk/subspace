@@ -20,12 +20,18 @@ const LSystem& Panel::plant() const
     return system;
 }
 
-void Panel::makeRandom()
+void Panel::makeRandom(Settings& settings)
 {
     LSystem next = randomPlant(random, randomKind);
     next.thickness = system.thickness;
     next.leafSize = system.leafSize;
-    show(next);
+    start(next, settings);
+}
+
+void Panel::start(const LSystem& newSystem, Settings& settings)
+{
+    show(newSystem);
+    settings.step.fit = true;
 }
 
 void Panel::show(const LSystem& newSystem)
@@ -40,7 +46,7 @@ void Panel::show(const LSystem& newSystem)
     mistake.clear();
 }
 
-bool Panel::enter()
+bool Panel::enter(Settings& settings)
 {
     std::map<char, std::string> entered;
     for (const Rule& rule : rules)
@@ -63,19 +69,21 @@ bool Panel::enter()
     mistake.clear();
     system.axiom = axiom;
     system.rules = entered;
+    settings.step.fit = true;
     return true;
 }
 
-bool Panel::drawPlant()
+bool Panel::drawPlant(Settings& settings)
 {
     bool changed = false;
 
     widgets::heading("Start from");
-    const char* names[] = {"3D plant", "Flat plant"};
+    const char* names[] = {"3D plant", "Flat plant", "Forking plant"};
     const int chosen = widgets::presets("start", names);
     if (chosen >= 0)
     {
-        show(chosen == 0 ? roundPlant() : flatPlant());
+        const LSystem plants[] = {roundPlant(), flatPlant(), forkingPlant()};
+        start(plants[chosen], settings);
         changed = true;
     }
     widgets::gap();
@@ -85,7 +93,7 @@ bool Panel::drawPlant()
     widgets::choice("random", kinds, randomKind);
     if (widgets::action("New random plant", "R"))
     {
-        makeRandom();
+        makeRandom(settings);
         changed = true;
     }
     widgets::gap();
@@ -110,11 +118,16 @@ bool Panel::drawPlant()
     entered = widgets::action("Grow", "Enter", true) || entered;
     if (entered)
     {
-        changed = enter() || changed;
+        changed = enter(settings) || changed;
     }
     widgets::gap();
 
     changed = widgets::slider("Steps", system.steps, 0, 10) || changed;
+    if (settings.growth == Growth::Tree && widgets::slider("Length of F", settings.step.units, 0.01f, 10.0f, true))
+    {
+        settings.step.fit = false;
+        changed = true;
+    }
     changed = widgets::slider("Angle", system.angle, 0.0f, 90.0f) || changed;
     float thickness = system.thickness / usualThickness;
     if (widgets::slider("Thickness", thickness, 0.2f, 4.0f, true))
@@ -149,12 +162,25 @@ bool Panel::draw(Settings& settings, bool mouseCaptured, double drawingTime, con
         widgets::heading("Place", "P");
         const char* places[] = {"Lab", "Beach", "Jungle"};
         static_assert(std::size(places) == placeCount);
-        int none = -1;  // the choice for trees is kept, but does not count now
-        widgets::choice("place", places, onlyDark ? none : settings.place);
+        const int none = -1;  // the choice for trees is kept, but does not count now
+        int place = onlyDark ? none : settings.place;
+        if (widgets::choice("place", places, place))
+        {
+            settings.choosePlace(place);
+        }
+        widgets::gap();
+
+        widgets::heading("Space", "H");
+        const char* spaces[] = {"Flat", "Hyperbolic"};
+        Space space = onlyDark ? Space::Flat : settings.space;
+        if (widgets::choice("space", spaces, space))
+        {
+            settings.chooseSpace(space);
+        }
         ImGui::EndDisabled();
         widgets::gap();
 
-        changed = drawPlant();
+        changed = drawPlant(settings);
         widgets::note(mistake.empty() ? message.c_str() : mistake.c_str(), failed || !mistake.empty());
         widgets::gap();
 
