@@ -257,13 +257,12 @@ bool hitDesert(Bend bend, float size, int near, bool nearGround, inout Hit hit)
             float nearest = min(1.0, ground * float(pieces) - float(piece));
             bool found = false;
             TreeHit onTree = TreeHit(-1, 0, vec2(0.0));
-            for (int tree = 0; tree < treeCount; ++tree)
+            // Take the lowest bit that is set, use it, and clear it.
+            for (int left = near; left != 0; left &= left - 1)
             {
-                if ((near & (1 << tree)) != 0)
-                {
-                    found = searchTree(tree, toTree(tree, a), turnToTree(tree, move) / treePlace[tree].w,
-                                       false, nearest, onTree) || found;
-                }
+                int tree = int(log2(float(left & -left)) + 0.5);
+                found = searchTree(tree, toTree(tree, a), turnToTree(tree, move) / treePlace[tree].w,
+                                   false, nearest, onTree) || found;
             }
             if (found)
             {

@@ -26,7 +26,7 @@ enum class TreeStyle
 };
 
 // A box in the bounding volume hierarchy: a tree of boxes within boxes that lets a
-// ray skip nearly all triangles. Also read by shaders, as two vec4s.
+// ray skip nearly all triangles. The children of a node are next to each other.
 struct TreeNode
 {
     glm::vec3 low;
