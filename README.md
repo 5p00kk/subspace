@@ -2,6 +2,16 @@
 
 A C++20 / OpenGL 3.3 engine for walking through non-Euclidean spaces. See [examples/minimal.cpp](examples/minimal.cpp) for a minimal example.
 
+## Dependencies
+
+Linux only. On Ubuntu:
+
+```sh
+sudo apt install build-essential cmake libglfw3-dev libglm-dev libgl-dev
+```
+
+Recording videos also needs `ffmpeg`.
+
 ## Build
 
 ```sh
