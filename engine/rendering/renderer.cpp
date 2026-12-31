@@ -63,6 +63,7 @@ void Renderer::setTrees(std::vector<Tree> trees, std::vector<TreeModel> models)
     prettyNature.reset();
     uglyNature.reset();
     labNature.reset();
+    darkNature.reset();
 }
 
 const Nature& Renderer::natureFor(Look look, Geometry geometry)
@@ -86,14 +87,16 @@ const Nature& Renderer::natureFor(Look look, Geometry geometry)
         uglyNature->prepare(geometry);
         return *uglyNature;
     }
-    if (look == Look::Lab)
+    if (look == Look::Lab || look == Look::Dark)
     {
-        if (!labNature)
+        // These have a level floor, and light from above.
+        std::unique_ptr<Nature>& nature = look == Look::Lab ? labNature : darkNature;
+        if (!nature)
         {
-            labNature = std::make_unique<Nature>(scene.trees, modelsFor(look), *ground, look);
+            nature = std::make_unique<Nature>(scene.trees, modelsFor(look), *ground, look);
         }
-        labNature->prepare(geometry);
-        return *labNature;
+        nature->prepare(geometry);
+        return *nature;
     }
     if (!prettyNature)
     {
@@ -115,9 +118,9 @@ void Renderer::draw(const Camera& camera, const RenderSettings& settings, int wi
         throw std::invalid_argument("this camera does not belong in this space");
     }
 
-    if (settings.look == Look::Lab && settings.space != Space::Flat)
+    if ((settings.look == Look::Lab || settings.look == Look::Dark) && settings.space != Space::Flat)
     {
-        throw std::invalid_argument("the lab only exists in flat space");
+        throw std::invalid_argument("the lab and the dark only exist in flat space");
     }
 
     // The simple look needs no trees, so do not wait for them.
@@ -138,7 +141,8 @@ void Renderer::draw(const Camera& camera, const RenderSettings& settings, int wi
     light.worldFromCamera = glm::mat4(inverseMovement(camera.geometry(), view));
     light.cameraSun = glm::vec3(glm::normalize(glm::dvec3(view * sun)));
     light.cameraUp = glm::vec3(glm::normalize(glm::dvec3(view * glm::dvec4(0.0, 1.0, 0.0, 0.0))));
-    light.treeShadows = !hyperbolic && settings.look != Look::Lab;
+    light.moldGlow = settings.moldGlow;
+    light.treeShadows = !hyperbolic && settings.look != Look::Lab && settings.look != Look::Dark;
     drawHands(settings, light, width, height);
 
     if (settings.look == Look::Ugly || settings.look == Look::Jungle)

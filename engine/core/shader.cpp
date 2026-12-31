@@ -44,7 +44,8 @@ static GLuint compileShader(GLenum type, const std::vector<std::string>& fileNam
         std::string("#define simpleLook ") + (look == Look::Simple ? "true" : "false") +
         "\n#define ugly " + (look == Look::Ugly ? "true" : "false") +
         "\n#define jungle " + (look == Look::Jungle ? "true" : "false") +
-        "\n#define lab " + (look == Look::Lab ? "true" : "false") + "\n";
+        "\n#define lab " + (look == Look::Lab ? "true" : "false") +
+        "\n#define dark " + (look == Look::Dark ? "true" : "false") + "\n";
     sources.insert(sources.begin(), version + constants);
 
     // Error messages start with the number of the file, counting from 0.

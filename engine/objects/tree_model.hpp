@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/core/mesh_data.hpp"
+#include "engine/objects/mold.hpp"
 
 #include <glm/glm.hpp>
 
@@ -26,6 +27,9 @@ struct TreeModel
     std::vector<RayNode> nodes;  // the first one holds the whole tree
     glm::vec3 crownCenter{0.0f};
     float crownRadius = 1.0f;
+
+    // A tree of mold has only this. Only drawn in flat space, and rays do not see it.
+    Mold mold = {};
 };
 
 // Grows a tree standing on the origin, about 4 units tall. The same seed always

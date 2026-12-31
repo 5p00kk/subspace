@@ -177,9 +177,8 @@ void RasterRenderer::drawPretty(World& world, const Nature& nature, Geometry geo
 
     const glm::vec4 eye(inverseMovement(geometry, view)[3]);
     const glm::vec4 worldSun(sun);
-    const auto prepare = [&](LookProgram& programs)
+    const auto prepareProgram = [&](GLuint program)
     {
-        const GLuint program = programs.use(settings.look);
         nature.use(program, geometry);
         const auto location = [program](const char* name)
         {
@@ -191,12 +190,18 @@ void RasterRenderer::drawPretty(World& world, const Nature& nature, Geometry geo
                     hyperbolic ? static_cast<float>(1.0 / radiiPerUnit()) : 1.0f);
         glUniform1f(location("floorEdge"), floorFadeEnd);
         glUniform1i(location("showGrid"), settings.showGrid ? 1 : 0);
+        glUniform1f(location("moldGlow"), settings.moldGlow);
         glUniform4fv(location("eye"), 1, glm::value_ptr(eye));
         glUniform4fv(location("sun"), 1, glm::value_ptr(worldSun));
         glUniform3fv(location("cameraUp"), 1, glm::value_ptr(cameraUp));
         glUniform3fv(location("cameraSun"), 1, glm::value_ptr(cameraSun));
         glUniformMatrix4fv(location("treeFromWorld"), static_cast<GLsizei>(treeFromWorld.size()),
                            GL_FALSE, reinterpret_cast<const float*>(treeFromWorld.data()));
+    };
+    const auto prepare = [&](LookProgram& programs)
+    {
+        const GLuint program = programs.use(settings.look);
+        prepareProgram(program);
         return program;
     };
 
@@ -258,6 +263,7 @@ void RasterRenderer::drawPretty(World& world, const Nature& nature, Geometry geo
     if (settings.look == Look::Lab)
     {
         drawLab(view, prepare, height);
+        drawMold(nature, view, prepareProgram, height);
         return;
     }
 
@@ -291,6 +297,7 @@ void RasterRenderer::drawPretty(World& world, const Nature& nature, Geometry geo
     const GLuint skyProgram = skyPrograms.use(settings.look);
     glUniform2f(glGetUniformLocation(skyProgram, "halfView"), tanHalfView * aspect, tanHalfView);
     glUniform3fv(glGetUniformLocation(skyProgram, "cameraUp"), 1, glm::value_ptr(cameraUp));
+    glUniform1f(glGetUniformLocation(skyProgram, "moldGlow"), settings.moldGlow);
     glUniform3fv(glGetUniformLocation(skyProgram, "cameraSun"), 1, glm::value_ptr(cameraSun));
     glUniform1i(glGetUniformLocation(skyProgram, "dunes"), hyperbolic ? 0 : 1);
     glDepthRange(1.0, 1.0);
@@ -299,6 +306,10 @@ void RasterRenderer::drawPretty(World& world, const Nature& nature, Geometry geo
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glDepthFunc(GL_LESS);
     glDepthRange(0.0, 1.0);
+    if (!hyperbolic)
+    {
+        drawMold(nature, view, prepareProgram, height);
+    }
 }
 
 void RasterRenderer::drawLab(const glm::dmat4& view,
@@ -328,6 +339,31 @@ void RasterRenderer::drawLab(const glm::dmat4& view,
     drawBox(room, GL_FRONT);  // we are inside
     glCullFace(GL_BACK);
     glDisable(GL_CULL_FACE);
+}
+
+void RasterRenderer::drawMold(const Nature& nature, const glm::dmat4& view,
+                              const std::function<void(GLuint)>& prepare, int height)
+{
+    for (std::size_t i = 0; i < nature.trees().size(); ++i)
+    {
+        if (nature.mold(i).isEmpty())
+        {
+            continue;
+        }
+        moldPainter.draw(nature.mold(i), Look::Dark, [&](GLuint program)
+        {
+            const Tree& tree = nature.trees()[i];
+            const glm::dmat4& model = nature.treeModels(Geometry::Flat)[i];
+            prepare(program);
+            sendMatrix(glGetUniformLocation(program, "model"), glm::mat4(model));
+            sendMatrix(glGetUniformLocation(program, "modelView"), glm::mat4(view * model));
+            glUniform1f(glGetUniformLocation(program, "scale"), tree.scale);
+            glUniform1f(glGetUniformLocation(program, "yaw"), tree.yaw);
+            glUniform1i(glGetUniformLocation(program, "tree"), static_cast<GLint>(i));
+            glUniform1f(glGetUniformLocation(program, "pixelSize"),
+                        2.0f * std::tan(verticalFieldOfView * 0.5f) / static_cast<float>(height));
+        });
+    }
 }
 
 } // namespace engine

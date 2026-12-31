@@ -25,5 +25,13 @@ engine::LSystem randomPlant(std::mt19937& random, RandomKind kind);
 // Where the plant stands: in the middle, on the ground of that look.
 std::vector<engine::Tree> plantPlaces(engine::Look look);
 
+// What to make of the rules.
+enum class Growth
+{
+    Tree,
+    Mold
+};
+engine::TreeModel grow(const engine::LSystem& system, Growth growth);
+
 // One plant and nothing else.
-engine::Scene makePlantScene(const engine::LSystem& system, engine::Look look);
+engine::Scene makePlantScene(const engine::LSystem& system, engine::Look look, Growth growth = Growth::Tree);

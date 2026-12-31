@@ -44,6 +44,14 @@ void main()
         color = mossAt(place, fwidth(place), groundAt(place), vec3(compass.x, height, compass.y), lit, open);
         color = drawGrid(color, tilePosition, fwidth(tilePosition));
     }
+    else if (dark)
+    {
+        // Fine gray dust, which the mold lights up from the side.
+        vec3 dust = vec3(0.20, 0.20, 0.205) * (0.55 + 0.9 * dot(sand.color, vec3(0.33)));
+        vec3 bumpy = normalize(sand.normal * vec3(0.6, 1.0, 0.6));
+        color = lightSurface(dust, facingSun, 1.0, lit, open, 0.0) +
+                1.5 * dust * moldLight * glowAt(vec3(place.x, 0.0, place.y), bumpy);
+    }
     else
     {
         color = lightSurface(color, facingSun, 1.0, lit, open, 0.0);

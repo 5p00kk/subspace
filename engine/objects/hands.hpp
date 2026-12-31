@@ -3,6 +3,7 @@
 #include "engine/core/gl.hpp"
 #include "engine/core/look.hpp"
 #include "engine/core/mesh.hpp"
+#include "engine/objects/mold_mesh.hpp"
 #include "engine/objects/nature.hpp"
 #include "engine/core/walker.hpp"
 
@@ -43,11 +44,16 @@ public:
         glm::vec3 cameraSun{0.0f, 1.0f, 0.0f};
         glm::vec3 cameraUp{0.0f, 1.0f, 0.0f};
         bool treeShadows = false;  // needs ordinary flat positions
+        float moldGlow = 1.0f;     // only in the dark look, where hands are mold
     };
     void draw(const Nature& nature, Look look, const Light& light, int width, int height);
 
 private:
+    void drawMold(const Nature& nature, const Light& light, int width, int height);
+
     LookProgram programs;
+    MoldPainter moldPainter;
+    MoldMesh moldMesh;
     std::future<MeshData> newSkin;  // being made on another thread
     Mesh skin;
     Mesh sleeve;

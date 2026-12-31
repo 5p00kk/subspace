@@ -36,24 +36,36 @@ struct App
 class Gardener
 {
 public:
-    void plant(const LSystem& system)
+    void plant(const LSystem& system, Growth growth)
     {
         wish = system;
+        wishedGrowth = growth;
         waiting = true;
     }
 
-    // Call once per frame.
-    void update(Renderer& renderer, Look look)
+    // Call once per frame. Returns true if a new plant is there: a tree on the ground of
+    // "treeLook", or mold.
+    bool update(Renderer& renderer, Look treeLook)
     {
+        bool arrived = false;
         if (growing.valid() && growing.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
         {
             try
             {
                 std::vector<TreeModel> models;
                 models.push_back(growing.get());
-                text = std::to_string(models.front().mesh.vertices.size() / 3) + " triangles";
                 broken = false;
-                renderer.setTrees(plantPlaces(look), std::move(models));
+
+                // Did we want something else in the meantime?
+                if (growingNow == wishedGrowth)
+                {
+                    const TreeModel& model = models.front();
+                    text = growingNow == Growth::Mold
+                               ? std::to_string(model.mold.berries.size()) + " berries"
+                               : std::to_string(model.mesh.vertices.size() / 3) + " triangles";
+                    renderer.setTrees(plantPlaces(growingNow == Growth::Mold ? Look::Dark : treeLook), std::move(models));
+                    arrived = true;
+                }
             }
             catch (const std::exception& error)
             {
@@ -65,8 +77,10 @@ public:
         if (waiting && !growing.valid())
         {
             waiting = false;
-            growing = std::async(std::launch::async, growPlant, wish);
+            growingNow = wishedGrowth;
+            growing = std::async(std::launch::async, grow, wish, wishedGrowth);
         }
+        return arrived;
     }
 
     const std::string& message() const
@@ -81,6 +95,8 @@ public:
 
 private:
     LSystem wish;
+    Growth wishedGrowth = Growth::Tree;
+    Growth growingNow = Growth::Tree;
     bool waiting = false;
     std::future<TreeModel> growing;
     std::string text;
@@ -103,7 +119,13 @@ static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int
         app->makeRandom = true;
         break;
     case GLFW_KEY_P:
-        app->settings.place = (app->settings.place + 1) % placeCount;
+        if (app->settings.growth == Growth::Tree)
+        {
+            app->settings.place = (app->settings.place + 1) % placeCount;
+        }
+        break;
+    case GLFW_KEY_G:
+        app->settings.growth = app->settings.growth == Growth::Tree ? Growth::Mold : Growth::Tree;
         break;
     case GLFW_KEY_M:
         app->settings.music = !app->settings.music;
@@ -147,15 +169,25 @@ static void onMouseButton(GLFWwindow* window, int /*button*/, int action, int /*
     }
 }
 
-// The lab has a level floor.
+// The lab and the dark have a level floor.
 static GroundShape groundIn(Look look)
 {
-    return look == Look::Lab ? GroundShape() : GroundShape(groundHeight);
+    return look == Look::Lab || look == Look::Dark ? GroundShape() : GroundShape(groundHeight);
 }
 
 static Mood moodOf(Look look)
 {
-    return look == Look::Lab ? Mood::Synthetic : (look == Look::Jungle ? Mood::Rainy : Mood::Calm);
+    switch (look)
+    {
+    case Look::Lab:
+        return Mood::Synthetic;
+    case Look::Jungle:
+        return Mood::Rainy;
+    case Look::Dark:
+        return Mood::Gloomy;
+    default:
+        return Mood::Calm;
+    }
 }
 
 static void run(GLFWwindow* window, const LSystem& system)
@@ -179,6 +211,9 @@ static void run(GLFWwindow* window, const LSystem& system)
     FullscreenSwitch fullscreenSwitch;
     Music music;
 
+    Growth growth = app.settings.growth;
+    double brightening = 0.0;  // from 0 to 1, after entering the dark
+    bool moldIsThere = false;
     double lastTime = glfwGetTime();
     while (!glfwWindowShouldClose(window))
     {
@@ -190,7 +225,25 @@ static void run(GLFWwindow* window, const LSystem& system)
         const double seconds = std::min(now - lastTime, 0.1);
         lastTime = now;
 
-        if (const Look wanted = placeLooks[app.settings.place]; wanted != settings.look)
+        if (app.settings.growth != growth)
+        {
+            growth = app.settings.growth;
+            gardener.plant(panel.plant(), growth);
+            if (growth == Growth::Mold)
+            {
+                // Total darkness, until the mold is there and slowly begins to glow.
+                settings.look = Look::Dark;
+                renderer.setTrees({});
+                brightening = 0.0;
+                moldIsThere = false;
+            }
+        }
+        if (settings.look == Look::Dark)
+        {
+            brightening = std::min(brightening + (moldIsThere ? seconds / 9.0 : 0.0), 1.0);
+            settings.moldGlow = static_cast<float>(brightening * brightening * (3.0 - 2.0 * brightening));
+        }
+        else if (const Look wanted = placeLooks[app.settings.place]; growth == Growth::Tree && wanted != settings.look)
         {
             settings.look = wanted;
             renderer.setTrees(plantPlaces(wanted));
@@ -212,9 +265,15 @@ static void run(GLFWwindow* window, const LSystem& system)
         {
             app.makeRandom = false;
             panel.makeRandom();
-            gardener.plant(panel.plant());
+            gardener.plant(panel.plant(), growth);
         }
-        gardener.update(renderer, settings.look);
+        const Look treeLook = placeLooks[app.settings.place];
+        if (gardener.update(renderer, treeLook))
+        {
+            // Leave the dark only when the tree is there.
+            moldIsThere = growth == Growth::Mold;
+            settings.look = moldIsThere ? Look::Dark : treeLook;
+        }
 
         int width, height;
         glfwGetFramebufferSize(window, &width, &height);
@@ -224,7 +283,7 @@ static void run(GLFWwindow* window, const LSystem& system)
         if (app.showPanel && panel.draw(app.settings, app.steering, drawTimer.milliseconds(), gardener.message(),
                                         gardener.failed()))
         {
-            gardener.plant(panel.plant());
+            gardener.plant(panel.plant(), growth);
         }
         glfwSwapBuffers(window);
     }

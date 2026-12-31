@@ -2,6 +2,7 @@
 // Colours are linear light in here, and toScreen() converts them for display.
 
 uniform float lookTime;  // seconds
+uniform float moldGlow;  // from 0 to 1, how bright everything is in the dark look
 
 const float tileSize = 6.0;  // must match geometry.hpp
 
@@ -12,6 +13,10 @@ vec3 toLinear(vec3 color)
 
 vec3 toScreen(vec3 color)
 {
+    if (dark)
+    {
+        color *= moldGlow;
+    }
     if (ugly)
     {
         color *= 1.45;
@@ -42,6 +47,10 @@ vec3 skyLight(vec3 direction, vec3 up, vec3 sun)
         return gloom + vec3(0.140, 0.014, 0.007) * pow(towardSun, 50.0);
     }
 
+    if (dark)
+    {
+        return vec3(0.0011, 0.0012, 0.0014);
+    }
     if (lab)
     {
         return mix(vec3(0.55, 0.57, 0.59), vec3(1.10, 1.14, 1.18), smoothstep(0.0, 0.8, height));
@@ -117,6 +126,10 @@ vec3 addMoon(vec3 color, vec3 direction, vec3 up, vec3 moon)
 vec3 skyView(vec3 direction, vec3 up, vec3 sun, bool dunes)
 {
     vec3 color = skyLight(direction, up, sun);
+    if (dark)
+    {
+        return color;
+    }
     float towardSun = max(dot(direction, sun), 0.0);
     if (ugly)
     {
@@ -205,6 +218,12 @@ vec3 lightSurface(vec3 color, float facingSun, float facingUp, float lit, float 
         // White lamps above, and white walls all around.
         sun = vec3(1.25, 1.29, 1.33) * lit;
         sky = mix(vec3(0.42, 0.43, 0.44), vec3(0.68, 0.70, 0.72), 0.5 + 0.5 * facingUp);
+    }
+    if (dark)
+    {
+        // Just enough to find your way.
+        sun = vec3(0.030, 0.032, 0.035) * lit;
+        sky = vec3(0.012, 0.013, 0.014);
     }
     return color * (sun * max(facingSun, 0.0) + sky * open) + sun * shine;
 }

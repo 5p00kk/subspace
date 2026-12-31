@@ -157,6 +157,10 @@ Nature::Nature(const std::vector<Tree>& trees, const std::vector<TreeModel>& tre
         models.push_back({static_cast<GLint>(vertices.size()),
                           static_cast<GLsizei>(model.mesh.vertices.size()), model.crownCenter,
                           model.crownRadius, model.nodes.front().low, model.nodes.front().high});
+        if (!model.mold.threads.empty())
+        {
+            models.back().mold.upload(model.mold);
+        }
         vertices.insert(vertices.end(), model.mesh.vertices.begin(), model.mesh.vertices.end());
     }
     for (const Tree& tree : placed)
@@ -416,6 +420,7 @@ void Nature::use(GLuint program, Geometry geometry) const
     std::vector<glm::vec2> turn;
     std::vector<glm::vec3> low;
     std::vector<glm::vec3> high;
+    std::vector<float> glow;
     for (const Tree& tree : placed)
     {
         const Model& model = models[static_cast<std::size_t>(tree.model)];
@@ -425,6 +430,7 @@ void Nature::use(GLuint program, Geometry geometry) const
         turn.emplace_back(std::cos(tree.yaw), std::sin(tree.yaw));
         low.push_back(model.low);
         high.push_back(model.high);
+        glow.push_back(model.mold.isEmpty() ? 0.0f : 1.0f);
     }
     const GLsizei count = static_cast<GLsizei>(placed.size());
     glUniform1i(glGetUniformLocation(program, "treeCount"), count);
@@ -435,6 +441,7 @@ void Nature::use(GLuint program, Geometry geometry) const
     glUniform3fv(glGetUniformLocation(program, "treeLow"), count, reinterpret_cast<const float*>(low.data()));
     glUniform3fv(glGetUniformLocation(program, "treeHigh"), count, reinterpret_cast<const float*>(high.data()));
     glUniform1iv(glGetUniformLocation(program, "treeRoot"), count, rootNodes.data());
+    glUniform1fv(glGetUniformLocation(program, "treeGlow"), count, glow.data());
     if (!firstLights.empty())
     {
         glUniform1iv(glGetUniformLocation(program, "treeFirstLight"), count, firstLights.data());
@@ -446,6 +453,11 @@ void Nature::drawTree(std::size_t index) const
     const Model& model = models[static_cast<std::size_t>(placed[index].model)];
     glBindVertexArray(vertexArray);
     glDrawArrays(GL_TRIANGLES, model.firstVertex, model.vertexCount);
+}
+
+const MoldMesh& Nature::mold(std::size_t index) const
+{
+    return models[static_cast<std::size_t>(placed[index].model)].mold;
 }
 
 const std::vector<Tree>& Nature::trees() const

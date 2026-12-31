@@ -17,7 +17,7 @@ const glm::vec3 sunDirection = glm::normalize(glm::vec3(-0.30f, 0.19f, -1.0f));
 // Towards the main light of a look. The lamps of the lab hang from the ceiling.
 inline glm::vec3 lightDirection(Look look)
 {
-    return look == Look::Lab ? glm::normalize(glm::vec3(0.16f, 1.0f, 0.10f)) : sunDirection;
+    return look == Look::Lab || look == Look::Dark ? glm::normalize(glm::vec3(0.16f, 1.0f, 0.10f)) : sunDirection;
 }
 
 } // namespace engine
