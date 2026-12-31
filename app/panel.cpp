@@ -1,10 +1,14 @@
 #include "panel.hpp"
 
 #include "engine/objects/phone.hpp"
+#include "widgets.hpp"
 
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_opengl3.h>
+
+#include <cstdio>
+#include <iterator>
 
 using namespace engine;
 
@@ -12,9 +16,7 @@ Panel::Panel(GLFWwindow* window)
 {
     ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr;  // do not leave an imgui.ini behind
-    ImGui::StyleColorsDark();
-    ImGui::GetStyle().WindowRounding = 6.0f;
-    ImGui::GetStyle().FrameRounding = 4.0f;
+    widgets::setStyle();
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init("#version 330 core");
 }
@@ -39,153 +41,182 @@ bool Panel::wantsKeyboard()
 static void drawWindControls(Settings& settings)
 {
     Whirlpool& whirlpool = settings.whirlpool;
-
-    ImGui::SeparatorText("Presets");
-    const float core = whirlpool.core;
-    if (ImGui::Button("Calm"))
+    const char* names[] = {"Calm", "Whirlpool", "Drain", "Fountain"};
+    const float swirls[] = {0.0f, 0.6f, 0.8f, 0.8f};
+    const float pulls[] = {0.0f, 0.0f, 1.4f, -1.4f};
+    const int chosen = widgets::presets("wind", names, static_cast<int>(std::size(names)));
+    if (chosen >= 0)
     {
-        whirlpool = {0.0f, 0.0f, core};
+        whirlpool.swirl = swirls[chosen];
+        whirlpool.pull = pulls[chosen];
     }
-    ImGui::SameLine();
-    if (ImGui::Button("Whirlpool"))
+    widgets::slider("Swirl", whirlpool.swirl, -3.0f, 3.0f);
+    widgets::slider("Pull", whirlpool.pull, -3.0f, 3.0f);
+    widgets::slider("Core", whirlpool.core, 0.5f, 4.0f);
+    widgets::toggle("Show the wind", nullptr, settings.showWind);
+    if (findOneWayRing(whirlpool).outer > 0.0f)
     {
-        whirlpool = {0.6f, 0.0f, core};
+        widgets::note(whirlpool.pull > 0.0f ? "Faster than light: it gets in, but not out."
+                                            : "Faster than light: it gets out, but not in.");
     }
-    ImGui::SameLine();
-    if (ImGui::Button("Drain"))
-    {
-        whirlpool = {0.8f, 1.4f, core};
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Fountain"))
-    {
-        whirlpool = {0.8f, -1.4f, core};
-    }
-
-    ImGui::SeparatorText("Wind (1 = speed of light)");
-    ImGui::SliderFloat("Swirl", &whirlpool.swirl, -3.0f, 3.0f, "%.2f",
-                       ImGuiSliderFlags_AlwaysClamp);
-    ImGui::SliderFloat("Pull", &whirlpool.pull, -3.0f, 3.0f, "%.2f",
-                       ImGuiSliderFlags_AlwaysClamp);
-    ImGui::SliderFloat("Core size", &whirlpool.core, 0.5f, 4.0f, "%.2f",
-                       ImGuiSliderFlags_AlwaysClamp);
-    ImGui::Checkbox("Show wind on the floor", &settings.showWind);
-
-    ImGui::Text("Fastest wind: %.2f", static_cast<double>(fastestWind(whirlpool)));
-    const OneWayRing ring = findOneWayRing(whirlpool);
-    if (ring.outer > 0.0f)
-    {
-        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.2f, 1.0f), "One-way ring: %.1f to %.1f units",
-                           static_cast<double>(ring.inner), static_cast<double>(ring.outer));
-        ImGui::TextUnformatted(whirlpool.pull > 0.0f ? "Light gets in but not out."
-                                                     : "Light gets out but not in.");
-    }
-    else
-    {
-        ImGui::TextDisabled("Pull past 1 (or -1) for one-way sight.");
-    }
-
 }
 
 static void drawMorphControls(Settings& settings)
 {
     Morph& morph = settings.morph;
-    ImGui::SeparatorText("Shape of space");
-    if (ImGui::Button("Sol"))
+    const char* names[] = {"Sol", "H2 x R", "Hyperbolic"};
+    const int chosen = widgets::presets("shape", names, static_cast<int>(std::size(names)));
+    if (chosen >= 0)
     {
-        morph.shape = -1.0f;
+        morph.shape = static_cast<float>(chosen - 1);
         settings.sweepMorph = false;
     }
-    ImGui::SameLine();
-    if (ImGui::Button("H2 x R"))
-    {
-        morph.shape = 0.0f;
-        settings.sweepMorph = false;
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Hyperbolic##shape"))
-    {
-        morph.shape = 1.0f;
-        settings.sweepMorph = false;
-    }
-    if (ImGui::SliderFloat("Shape", &morph.shape, -1.0f, 1.0f, "%.2f",
-                           ImGuiSliderFlags_AlwaysClamp))
+    if (widgets::slider("Shape", morph.shape, -1.0f, 1.0f))
     {
         settings.sweepMorph = false;
     }
-    ImGui::Checkbox("Sweep back and forth", &settings.sweepMorph);
-    ImGui::SliderFloat("Curvature", &morph.strength, 0.0f, 0.4f, "%.2f",
-                       ImGuiSliderFlags_AlwaysClamp);
-    ImGui::TextDisabled("Shape only changes the blue (z) direction.");
+    widgets::slider("Curvature", morph.strength, 0.0f, 0.4f);
+    widgets::toggle("Drift back and forth", nullptr, settings.sweepMorph);
 }
 
 static void drawTumbleControls(Settings& settings, const std::string& place)
 {
     glm::vec3& moments = settings.moments;
-
-    ImGui::SeparatorText("Bending");
-    int flat = settings.flatCopy ? 1 : 0;
-    ImGui::RadioButton("Tumbling light", &flat, 0);
-    ImGui::SameLine();
-    ImGui::RadioButton("Flat copy", &flat, 1);
-    settings.flatCopy = flat == 1;
-    ImGui::Checkbox("Fly straight ahead (F)", &settings.flyAhead);
-
-    if (settings.flatCopy)
+    const char* names[] = {"Round", "Twisted", "Phone", "Extreme"};
+    const glm::vec3 shapes[] = {{1.0f, 1.0f, 1.0f}, {1.0f, 1.0f, 0.3f}, {0.25f, 1.0f, 1.2f}, {0.4f, 1.0f, 2.5f}};
+    const int chosen = widgets::presets("moments", names, static_cast<int>(std::size(names)));
+    if (chosen >= 0)
     {
-        ImGui::TextDisabled("The same cubes and rods, but light goes");
-        ImGui::TextDisabled("straight. Switch back and compare.");
+        moments = shapes[chosen];
     }
-    else
+    widgets::slider("Red axis", moments.x, 0.2f, 4.0f, true);
+    widgets::slider("Green axis", moments.y, 0.2f, 4.0f, true);
+    widgets::slider("Blue axis", moments.z, 0.2f, 4.0f, true);
+    widgets::toggle("Without the bending", nullptr, settings.flatCopy);
+    widgets::toggle("Fly straight ahead", "F", settings.flyAhead);
+    if (!settings.flatCopy)
     {
-        ImGui::TextUnformatted("Where you are = how the phone is turned.");
-        ImGui::Text("Now: %s", place.c_str());
-        ImGui::TextDisabled("Fly ahead: your path is straight, and the");
-        ImGui::TextDisabled("phone spins as if you had thrown it.");
+        widgets::note(canBeSolid(moments) ? ("You are " + place + ".").c_str()
+                                          : "No real object could spin like this.");
     }
-
-    ImGui::SeparatorText("Presets");
-    if (ImGui::Button("Round"))
-    {
-        moments = glm::vec3(1.0f);
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Twisted"))
-    {
-        moments = glm::vec3(1.0f, 1.0f, 0.3f);
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Phone"))
-    {
-        moments = glm::vec3(0.25f, 1.0f, 1.2f);
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Extreme"))
-    {
-        moments = glm::vec3(0.4f, 1.0f, 2.5f);
-    }
-
-    ImGui::SeparatorText("How hard it is to spin about");
-    const char* names[] = {"Red axis", "Green axis", "Blue axis"};
-    for (int i = 0; i < 3; ++i)
-    {
-        ImGui::SliderFloat(names[i], &moments[i], 0.2f, 4.0f, "%.2f",
-                           ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
-    }
-    ImGui::TextDisabled("%s", canBeSolid(moments) ? "Light flips along the middle one of the three."
-                                                  : "No real object could spin like this.");
 }
 
 static void drawQualityControls(Settings& settings)
 {
-    ImGui::SeparatorText("Quality");
-    ImGui::Checkbox("Automatic resolution (60 fps)", &settings.autoResolution);
-    ImGui::BeginDisabled(settings.autoResolution);
-    ImGui::SliderFloat("Resolution", &settings.resolution, 0.25f, 2.0f, "%.2f",
-                       ImGuiSliderFlags_AlwaysClamp);
-    ImGui::EndDisabled();
-    ImGui::SliderFloat("Ray step", &settings.stepSize, 0.03f, 0.40f, "%.2f",
-                       ImGuiSliderFlags_AlwaysClamp);
+    widgets::toggle("Automatic resolution", nullptr, settings.autoResolution);
+    if (!settings.autoResolution)
+    {
+        widgets::slider("Resolution", settings.resolution, 0.25f, 2.0f);
+    }
+    widgets::slider("Ray step", settings.stepSize, 0.03f, 0.40f);
+}
+
+static void drawMenu(Settings& settings, Panel::Actions& actions, const std::string& place, bool recording,
+                     const std::string& recordingStatus)
+{
+    const float pause = 13.0f;  // between groups
+    const bool tumbling = settings.space == Space::Tumble;
+
+    char speed[24];
+    std::snprintf(speed, sizeof(speed), "%.0f fps", static_cast<double>(ImGui::GetIO().Framerate));
+    widgets::heading("subspace", speed);
+    widgets::gap(pause);
+
+    widgets::heading("Look", "P");
+    const char* looks[] = {"Simple", "Pretty", "Ugly"};
+    static_assert(std::size(looks) == lookCount);
+    int look = static_cast<int>(settings.look);
+    widgets::choice("look", looks, lookCount, look);
+    settings.look = static_cast<Look>(look);
+    widgets::gap(pause);
+
+    widgets::heading("Space", "G");
+    const char* spaces[] = {"Flat", "Hyperbolic", "Wind", "Morphing", "Tumbling"};
+    static_assert(std::size(spaces) == spaceCount);
+    int space = static_cast<int>(settings.space);
+    widgets::choice("space", spaces, spaceCount, space);
+    settings.space = static_cast<Space>(space);
+    widgets::gap(pause);
+
+    if (settings.space == Space::Wind || settings.space == Space::Morph || tumbling)
+    {
+        if (settings.space == Space::Wind)
+        {
+            drawWindControls(settings);
+        }
+        else if (settings.space == Space::Morph)
+        {
+            drawMorphControls(settings);
+        }
+        else
+        {
+            drawTumbleControls(settings, place);
+        }
+        if (widgets::more("More"))
+        {
+            drawQualityControls(settings);
+        }
+        widgets::gap(pause);
+    }
+
+    if (widgets::beginColumns("switches"))
+    {
+        if (settings.look != Look::Simple)
+        {
+            widgets::nextCell();
+            widgets::toggle("Hands", "H", settings.showHands);
+        }
+        if (settings.look != Look::Simple && !tumbling)
+        {
+            widgets::nextCell();
+            widgets::toggle("Grid", nullptr, settings.showGrid);
+        }
+        if (!tumbling)
+        {
+            widgets::nextCell();
+            widgets::toggle("Fly", "V", settings.fly);
+        }
+        widgets::nextCell();
+        widgets::toggle("Full screen", "F11", settings.fullscreen);
+        widgets::nextCell();
+        widgets::toggle("Music", "M", settings.music);
+        widgets::endColumns();
+    }
+    if (settings.music)
+    {
+        widgets::slider("Volume", settings.musicVolume, 0.0f, 1.0f);
+    }
+    widgets::gap(pause);
+
+    actions.record = widgets::action(recording ? "Stop recording" : "Record video", "F9", recording);
+    if (!recordingStatus.empty())
+    {
+        widgets::note(recordingStatus.c_str());
+    }
+    actions.screenshot = widgets::action("Screenshot", "F12");
+    actions.backToStart = widgets::action("Back to start", nullptr);
+    widgets::gap(pause);
+
+    if (widgets::beginColumns("keys"))
+    {
+        const bool flying = tumbling || settings.fly;
+        widgets::nextCell();
+        widgets::heading(flying ? "Move" : "Walk", "W A S D");
+        widgets::nextCell();
+        widgets::heading(flying ? "Up" : "Jump", "Space");
+        widgets::nextCell();
+        widgets::heading(flying ? "Down" : "Run", "Shift");
+        if (tumbling)
+        {
+            widgets::nextCell();
+            widgets::heading("Roll", "Q  E");
+        }
+        widgets::nextCell();
+        widgets::heading("Hide menu", "Tab");
+        widgets::nextCell();
+        widgets::heading("Quit", "Esc");
+        widgets::endColumns();
+    }
 }
 
 Panel::Actions Panel::draw(Settings& settings, bool mouseCaptured, const std::string& place,
@@ -209,102 +240,11 @@ Panel::Actions Panel::draw(Settings& settings, bool mouseCaptured, const std::st
     ImGui::NewFrame();
 
     Actions actions;
-    ImGui::SetNextWindowPos(ImVec2(12.0f, 12.0f), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowBgAlpha(0.85f);
-    if (ImGui::Begin("Controls", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    if (widgets::beginMenu("Menu", 362.0f))
     {
-        ImGui::PushItemWidth(190.0f);
-
-        ImGui::SeparatorText("Look (P)");
-        int look = static_cast<int>(settings.look);
-        ImGui::RadioButton("Simple", &look, static_cast<int>(Look::Simple));
-        ImGui::SameLine();
-        ImGui::RadioButton("Pretty", &look, static_cast<int>(Look::Pretty));
-        ImGui::SameLine();
-        ImGui::RadioButton("Ugly", &look, static_cast<int>(Look::Ugly));
-        settings.look = static_cast<Look>(look);
-        if (settings.look != Look::Simple)
-        {
-            ImGui::Checkbox("Show hands (H)", &settings.showHands);
-        }
-        if (settings.look != Look::Simple && settings.space != Space::Tumble)
-        {
-            ImGui::Checkbox("Draw the grid on the ground", &settings.showGrid);
-        }
-
-        ImGui::SeparatorText("Space (G)");
-        int space = static_cast<int>(settings.space);
-        ImGui::RadioButton("Flat", &space, static_cast<int>(Space::Flat));
-        ImGui::SameLine();
-        ImGui::RadioButton("Hyperbolic", &space, static_cast<int>(Space::Hyperbolic));
-        ImGui::SameLine();
-        ImGui::RadioButton("Wind", &space, static_cast<int>(Space::Wind));
-        ImGui::RadioButton("Morphing", &space, static_cast<int>(Space::Morph));
-        ImGui::SameLine();
-        ImGui::RadioButton("Tumbling", &space, static_cast<int>(Space::Tumble));
-        settings.space = static_cast<Space>(space);
-
-        if (settings.space == Space::Wind)
-        {
-            drawWindControls(settings);
-        }
-        else if (settings.space == Space::Morph)
-        {
-            drawMorphControls(settings);
-        }
-        else if (settings.space == Space::Tumble)
-        {
-            drawTumbleControls(settings, place);
-        }
-        if (settings.space != Space::Flat && settings.space != Space::Hyperbolic)
-        {
-            drawQualityControls(settings);
-        }
-
-        if (settings.space != Space::Tumble)
-        {
-            ImGui::SeparatorText("Movement");
-            ImGui::Checkbox("Fly (V)", &settings.fly);
-        }
-
-        ImGui::Checkbox("Full screen (F11)", &settings.fullscreen);
-
-        ImGui::SeparatorText("Sound");
-        ImGui::Checkbox("Music (M)", &settings.music);
-        ImGui::SliderFloat("Volume", &settings.musicVolume, 0.0f, 1.0f, "%.2f",
-                           ImGuiSliderFlags_AlwaysClamp);
-
-        ImGui::SeparatorText("Video");
-        actions.record = ImGui::Button(recording ? "Stop recording (F9)" : "Record video (F9)");
-        if (!recordingStatus.empty())
-        {
-            ImGui::TextUnformatted(recordingStatus.c_str());
-        }
-
-        ImGui::Separator();
-        actions.backToStart = ImGui::Button("Back to start");
-        ImGui::SameLine();
-        actions.screenshot = ImGui::Button("Screenshot (F12)");
-        ImGui::SameLine();
-        ImGui::Text("%.0f fps", static_cast<double>(io.Framerate));
-        ImGui::TextDisabled("%s", mouseCaptured ? "Esc: free the mouse"
-                                                : "Tab: hide menu and play, Esc: quit");
-        if (settings.space == Space::Tumble)
-        {
-            ImGui::TextDisabled("WASD: move, Space / Shift: up / down, Q / E: roll");
-        }
-        else if (settings.fly)
-        {
-            ImGui::TextDisabled("WASD: move, Space / Shift: up / down");
-        }
-        else
-        {
-            ImGui::TextDisabled("WASD: walk, Shift: run, Space: jump");
-        }
-
-        ImGui::PopItemWidth();
+        drawMenu(settings, actions, place, recording, recordingStatus);
     }
-    ImGui::End();
+    widgets::endMenu();
 
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
