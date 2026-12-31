@@ -31,9 +31,7 @@ public:
     bool failed() const;
 
 private:
-    // Puts everything in its place in the current look.
-    void arrange(const Settings& settings, engine::Renderer& renderer, engine::Look look, std::vector<engine::TreeModel> models = {});
-    void enterTheDark(const Settings& settings, engine::Renderer& renderer, engine::RenderSettings& picture);
+    void enterTheDark(engine::Renderer& renderer, engine::RenderSettings& picture);
     void harvest(Settings& settings, engine::Renderer& renderer, engine::RenderSettings& picture);
 
     // What to make of the rules.
@@ -60,7 +58,6 @@ private:
     Kind growingAs;
 
     bool moldIsThere = false;
-    bool terminalIsThere = true;
     double sinceDark = 0.0;  // seconds since the light went off
     double sinceGlow = 0.0;  // seconds since the mold began to glow
     std::string text;

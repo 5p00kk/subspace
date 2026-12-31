@@ -66,8 +66,9 @@ void Renderer::setTrees(std::vector<Tree> trees, std::vector<TreeModel> models)
     }
 }
 
-const Nature& Renderer::natureFor(Look look, Geometry geometry)
+const Nature& Renderer::natureFor(const RenderSettings& settings, Geometry geometry)
 {
+    const Look look = settings.look;
     if (!ground)
     {
         ground = std::make_unique<GroundTextures>(ripples.get(), grains.get(), groundMap.get());
@@ -89,6 +90,7 @@ const Nature& Renderer::natureFor(Look look, Geometry geometry)
         }
         nature = std::make_unique<Nature>(trees, modelsFor(own), *ground, own);
     }
+    nature->showTerminals(settings.showTerminals);
     nature->prepare(geometry);
     nature->setScreen(screen, buttonLight);
     return *nature;
@@ -123,7 +125,7 @@ void Renderer::draw(const Camera& camera, const RenderSettings& settings, int wi
     }
 
     // The simple look needs no trees, so do not wait for them.
-    const Nature* nature = settings.look == Look::Simple ? nullptr : &natureFor(settings.look, geometry);
+    const Nature* nature = settings.look == Look::Simple ? nullptr : &natureFor(settings, geometry);
     if (settings.space == Space::Wind || settings.space == Space::Morph)
     {
         rayRenderer.draw(camera, nature, settings, width, height);

@@ -3,8 +3,9 @@
 //     ./run-nvidia.sh plants [flat]
 //
 // The terminal beside the plant shows its rules. Look at its screen to change them with the
-// mouse and the keyboard, and press G to grow the result, or T for another one like it. Tab opens
-// a menu with everything there is, for debugging.
+// mouse and the keyboard, and click anywhere else to grow the result, or with the right button
+// for another one like it. G and T do the same. C makes the terminal vanish. Tab opens a menu
+// with everything there is, for debugging.
 //
 // A violet key on the terminal leads to the next place. The switch beside the lab's door turns
 // the light off, and a cord in the dark turns it on again.
@@ -28,12 +29,12 @@
 
 using namespace engine;
 
-// What a movement of our hands does to the plant.
+// What a snap of the fingers does to the plant.
 enum class Magic
 {
     None,
-    Grow,        // what the terminal says
-    Vary,        // another one with the same rules
+    Grow,        // what the terminal says, exactly
+    Vary,        // the same rules, but with some chance
     ChangeSpace,
     ChangeGrowth  // tree or mold
 };
@@ -45,6 +46,7 @@ struct App
     Controls controls;
     Screen screen;
     bool aiming = false;         // we look at the terminal's screen
+    bool nearKeys = false;       // or anywhere at the terminal
     bool onButton = false;       // or at its violet button
     bool onSwitch = false;       // or at the light switch in the lab, or the cord in the dark
     bool flip = false;           // which was pressed since the last frame
@@ -79,6 +81,9 @@ static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int
     case GLFW_KEY_N:
         app.magic = Magic::ChangeGrowth;
         break;
+    case GLFW_KEY_C:
+        settings.showTerminal = !settings.showTerminal;
+        break;
     case GLFW_KEY_P:
         if (settings.growth == Growth::Tree)
         {
@@ -108,23 +113,36 @@ static void onMouseButton(GLFWwindow* window, int button, int action, int /*mods
 {
     App& app = *static_cast<App*>(glfwGetWindowUserPointer(window));
     const bool down = action == GLFW_PRESS;
-    if (button == GLFW_MOUSE_BUTTON_LEFT && (!down || (app.aiming && app.controls.steering)))
+    const bool left = button == GLFW_MOUSE_BUTTON_LEFT;
+    if (left && !down)
     {
-        app.screen.onMouseButton(down);
+        app.screen.onMouseButton(false);
     }
-    if (button == GLFW_MOUSE_BUTTON_LEFT && down && app.onButton && app.controls.steering)
+    if (down && app.controls.steering)
     {
-        app.travel = true;
-    }
-    if (button == GLFW_MOUSE_BUTTON_LEFT && down && app.onSwitch && app.controls.steering)
-    {
-        app.flip = true;
+        if (left && app.aiming)
+        {
+            app.screen.onMouseButton(true);
+        }
+        else if (left && app.onButton)
+        {
+            app.travel = true;
+        }
+        else if (left && app.onSwitch)
+        {
+            app.flip = true;
+        }
+        else if (!app.nearKeys && !app.onSwitch && !app.onButton && (left || button == GLFW_MOUSE_BUTTON_RIGHT))
+        {
+            // Not at anything, so it is for the plant.
+            app.magic = left ? Magic::Grow : Magic::Vary;
+        }
     }
     app.controls.onMouseButton(action);
 }
 
-// Snaps the fingers, and says when that is heard and when it takes effect. The left hand varies
-// the plant, and the right one does everything else.
+// Snaps the fingers, and says when that is heard and when it takes effect. The right hand varies
+// the plant, like the right mouse button, and the left one does everything else.
 class Gesture
 {
 public:
@@ -136,7 +154,7 @@ public:
         }
         varying = magic == Magic::Vary;
         silent = true;
-        renderer.snapFingers(varying);
+        renderer.snapFingers(!varying);
         left = static_cast<double>(Hands::timeToClick);
     }
 
@@ -289,6 +307,33 @@ private:
     bool goingOff = false;
 };
 
+// Makes the terminal vanish and come back, just when that is heard.
+class Vanishing
+{
+public:
+    void update(double seconds, bool wanted, Music& music, float volume, bool& shown)
+    {
+        if (wanted == shown)
+        {
+            left = 0.0;
+            return;
+        }
+        if (left <= 0.0)
+        {
+            music.playRocks(volume);
+            left = Music::delay;
+        }
+        left -= seconds;
+        if (left <= 0.0)
+        {
+            shown = wanted;
+        }
+    }
+
+private:
+    double left = 0.0;  // seconds until it is heard
+};
+
 // Changes the design as asked. Returns whether there is something to grow.
 static bool apply(Magic magic, Design& design, Screen& screen, Settings& settings)
 {
@@ -305,7 +350,11 @@ static bool apply(Magic magic, Design& design, Screen& screen, Settings& setting
         return false;  // the terminal says what is wrong
     }
     const bool tree = settings.growth == Growth::Tree;
-    if (magic == Magic::Vary)
+    if (magic == Magic::Grow)
+    {
+        design.followRules();
+    }
+    else if (magic == Magic::Vary)
     {
         design.varyAgain();
     }
@@ -355,8 +404,8 @@ static void run(GLFWwindow* window, const LSystem& start)
     Gesture gesture;
     Passage passage;
     Lights lights;
+    Vanishing vanishing;
     float buttonLight = 0.0f;
-    bool nearKeys = false;  // we look at the terminal or its keyboard
     DrawTimer drawTimer;
     Music music;
     const glm::dvec3 entrance(0.0, 0.0, 7.0);
@@ -402,6 +451,7 @@ static void run(GLFWwindow* window, const LSystem& start)
             walker.stand(camera, groundIn(Look::Dark));
         }
         gesture.update(input.seconds, music, app.settings.musicVolume);
+        vanishing.update(input.seconds, app.settings.showTerminal, music, app.settings.musicVolume, picture.showTerminals);
         gardener.update(app.settings, gesture.isWaiting(), input.seconds, renderer, picture);
         if (camera.geometry() != geometryOf(picture.space))
         {
@@ -415,20 +465,20 @@ static void run(GLFWwindow* window, const LSystem& start)
         walker.update(camera, steps, groundIn(picture.look), input.seconds);
         app.controls.jump = false;
         Motion motion = walker.motion();
-        motion.lowered = nearKeys ? 1.0f : 0.0f;
+        motion.lowered = app.nearKeys ? 1.0f : 0.0f;
         renderer.moveHands(motion, glm::vec2(input.look), static_cast<float>(input.seconds));
 
         std::optional<glm::vec2> aim;
         app.onButton = false;
         const bool dark = picture.look == Look::Dark;
         app.onSwitch = dark ? aimsAtCord(camera, cordPlace()) : picture.look == Look::Lab && aimsAtSwitch(camera);
-        if (passage.hasPower() && app.settings.showTerminal)
+        if (passage.hasPower() && picture.showTerminals)
         {
             const Tree terminal = terminalPlace(picture.look);
             aim = aimAtTerminal(camera, terminal);
             app.onButton = !dark && aimsAtButton(camera, terminal);  // in the dark it has none
         }
-        nearKeys = aim && aim->x > -0.1f && aim->x < 1.1f && aim->y > -0.1f && aim->y < 2.2f;
+        app.nearKeys = aim && aim->x > -0.1f && aim->x < 1.1f && aim->y > -0.1f && aim->y < 2.2f;
         app.aiming = aim && aim->x > -0.1f && aim->x < 1.1f && aim->y > -0.1f && aim->y < 1.1f;
         const float quickly = 1.0f - std::exp(-14.0f * static_cast<float>(input.seconds));
         buttonLight += ((app.onButton ? 1.0f : 0.0f) - buttonLight) * quickly;

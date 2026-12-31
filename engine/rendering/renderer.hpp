@@ -54,7 +54,7 @@ public:
     void moveHands(const Motion& motion, const glm::vec2& look, float seconds);
 
 private:
-    const Nature& natureFor(Look look, Geometry geometry);
+    const Nature& natureFor(const RenderSettings& settings, Geometry geometry);
 
     Scene scene;
     GLuint screen = 0;

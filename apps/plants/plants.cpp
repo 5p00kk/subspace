@@ -149,15 +149,12 @@ LSystem randomPlant(std::mt19937& random, RandomKind kind)
     return system;
 }
 
-std::vector<Tree> plantPlaces(Look look, bool withTerminal)
+std::vector<Tree> plantPlaces(Look look)
 {
     const glm::vec3 green(0.085f, 0.165f, 0.030f);
     const float ground = look == Look::Dark ? 0.0f : look == Look::Lab ? labPlanterTop : groundHeight(0.0f, 0.0f);
     std::vector<Tree> places = {{{0.0f, ground - 0.08f, 0.0f}, 0.0f, 1.0f, 0, green}};
-    if (withTerminal)
-    {
-        places.push_back(terminalPlace(look));
-    }
+    places.push_back(terminalPlace(look));
     if (look == Look::Dark)
     {
         places.push_back(cordPlace());

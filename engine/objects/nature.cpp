@@ -107,6 +107,10 @@ Nature::Nature(const std::vector<Tree>& trees, const std::vector<TreeModel>& tre
                           reinterpret_cast<const void*>(offsetof(MeshVertex, normal)));
     glBindVertexArray(0);
 
+    for (const Tree& tree : placed)
+    {
+        heights.push_back(tree.position.y);
+    }
     for (const Geometry geometry : {Geometry::Flat, Geometry::Hyperbolic})
     {
         Sunlight& light = sunlightIn(geometry);
@@ -118,12 +122,53 @@ Nature::Nature(const std::vector<Tree>& trees, const std::vector<TreeModel>& tre
     }
 }
 
+void Nature::showTerminals(bool show)
+{
+    if (show == terminalsShown)
+    {
+        return;
+    }
+    terminalsShown = show;
+    for (std::size_t i = 0; i < placed.size(); ++i)
+    {
+        if (kind(i) == TreeKind::Terminal)
+        {
+            // Far below the ground neither rays nor the camera find it.
+            placed[i].position.y = heights[i] - (show ? 0.0f : 100.0f);
+            for (const Geometry geometry : {Geometry::Flat, Geometry::Hyperbolic})
+            {
+                Sunlight& light = sunlightIn(geometry);
+                light.treeModels[i] = placeOnFloor(geometry, glm::dvec3(placed[i].position));
+                light.treeFromWorld[i] = glm::mat4(inverseMovement(geometry, light.treeModels[i]));
+            }
+        }
+    }
+}
+
+int Nature::shadowPasses() const
+{
+    return look == Look::Lab ? 40 : 16;  // big lamps make softer shadows
+}
+
 void Nature::prepare(Geometry geometry)
 {
-    if (sunlightIn(geometry).shadow == 0)
+    Sunlight& light = sunlightIn(geometry);
+    if (light.shadow == 0)
     {
-        makeShadow(geometry);
+        beginShadow(geometry);
+        continueShadow(geometry, shadowPasses());
         makeTreeLight(geometry);
+        return;
+    }
+
+    // A terminal is too far away from the trees to matter for the light on them.
+    if (light.withTerminals != terminalsShown)
+    {
+        beginShadow(geometry);
+    }
+    if (light.work.shadow != 0)
+    {
+        continueShadow(geometry, look == Look::Lab ? 2 : 1);
     }
 }
 
@@ -203,56 +248,85 @@ void Nature::makeTreeLight(Geometry geometry)
     glDeleteRenderbuffers(1, &picture);
 }
 
-void Nature::makeShadow(Geometry geometry)
+static const int shadowSize = 2048;
+
+void Nature::drop(ShadowWork& work)
 {
-    GLuint& shadow = sunlightIn(geometry).shadow;
-    glGenTextures(1, &shadow);
+    glDeleteTextures(1, &work.shadow);
+    glDeleteFramebuffers(1, &work.framebuffer);
+    glDeleteProgram(work.program);
+    work = {};
+}
 
-    const int size = 2048;
-    const int passes = look == Look::Lab ? 40 : 16;  // big lamps make softer shadows
-
-    glBindTexture(GL_TEXTURE_2D, shadow);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R16F, size, size, 0, GL_RED, GL_FLOAT, nullptr);
+void Nature::beginShadow(Geometry geometry)
+{
+    Sunlight& light = sunlightIn(geometry);
+    ShadowWork& work = light.work;
+    drop(work);
+    light.withTerminals = terminalsShown;
+    glGenTextures(1, &work.shadow);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, work.shadow);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R16F, shadowSize, shadowSize, 0, GL_RED, GL_FLOAT, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 
-    GLuint framebuffer = 0;
-    glGenFramebuffers(1, &framebuffer);
-    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, shadow, 0);
+    glGenFramebuffers(1, &work.framebuffer);
+    glBindFramebuffer(GL_FRAMEBUFFER, work.framebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, work.shadow, 0);
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
     {
         throw std::runtime_error("cannot draw the shadows of the trees");
     }
 
-    const EmptyVertices screen;
-    const GLuint program = loadLightProgram("shadow.frag", geometry);
-    setUniform(program, "share", 1.0f / static_cast<float>(passes));
-    glViewport(0, 0, size, size);
-    glDisable(GL_DEPTH_TEST);
     glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
     glClear(GL_COLOR_BUFFER_BIT);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    work.program = loadLightProgram("shadow.frag", geometry);
+    setUniform(work.program, "share", 1.0f / static_cast<float>(shadowPasses()));
+}
+
+void Nature::continueShadow(Geometry geometry, int count)
+{
+    Sunlight& light = sunlightIn(geometry);
+    ShadowWork& work = light.work;
+    const EmptyVertices screen;
+    glUseProgram(work.program);
+    use(work.program, geometry);
+    glBindFramebuffer(GL_FRAMEBUFFER, work.framebuffer);
+    glViewport(0, 0, shadowSize, shadowSize);
+    glDisable(GL_DEPTH_TEST);
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE);
-    for (int i = 0; i < passes; ++i)
+    const int passes = shadowPasses();
+    const int end = std::min(work.done + count, passes);
+    for (int i = work.done; i < end; ++i)
     {
         // Spread evenly over the sun's disc: the golden angle, and equal areas.
         const float part = (static_cast<float>(i) + 0.5f) / static_cast<float>(passes);
-        setUniform(program, "turn", 2.39996f * static_cast<float>(i));
-        setUniform(program, "radius", std::sqrt(part));
+        setUniform(work.program, "turn", 2.39996f * static_cast<float>(i));
+        setUniform(work.program, "radius", std::sqrt(part));
         screen.draw();
         glFinish();  // many short jobs, so that a slow card does not freeze the desktop
     }
     glDisable(GL_BLEND);
-
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glUseProgram(0);
-    glDeleteProgram(program);
-    glDeleteFramebuffers(1, &framebuffer);
+    work.done = end;
+    if (end < passes)
+    {
+        return;
+    }
+
+    // It is finished and takes the place of the old one.
+    glDeleteTextures(1, &light.shadow);
+    light.shadow = work.shadow;
+    work.shadow = 0;
+    drop(work);
 
     // Everything beyond the edge is in the sun.
     const float white[] = {1.0f, 1.0f, 1.0f, 1.0f};
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, shadow);
+    glBindTexture(GL_TEXTURE_2D, light.shadow);
     glGenerateMipmap(GL_TEXTURE_2D);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
@@ -265,8 +339,9 @@ Nature::~Nature()
     glDeleteVertexArrays(1, &vertexArray);
     glDeleteTextures(3, textures);
     glDeleteBuffers(3, buffers);
-    for (const Sunlight* light : {&flatLight, &hyperbolicLight})
+    for (Sunlight* light : {&flatLight, &hyperbolicLight})
     {
+        drop(light->work);
         glDeleteTextures(1, &light->shadow);
         glDeleteTextures(1, &light->treeLight);
         glDeleteBuffers(1, &light->treeLightBuffer);
