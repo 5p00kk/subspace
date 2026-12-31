@@ -44,4 +44,8 @@ std::string expand(const LSystem& system);
 // is nothing to draw.
 TreeModel growPlant(const LSystem& system);
 
+// The same plant as a pale mold: every branch is a hollow weave of threads. Loose threads hang
+// between the branches, and berries grow instead of leaves. Made for the dark look.
+TreeModel growMold(const LSystem& system);
+
 } // namespace engine

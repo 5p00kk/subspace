@@ -17,6 +17,9 @@ uniform vec2 treeTurn[MAX_TREES];       // cosine and sine of the angle it is tu
 uniform vec3 treeLow[MAX_TREES];        // box around it, in its own frame
 uniform vec3 treeHigh[MAX_TREES];
 uniform int treeRoot[MAX_TREES];        // packed like the nodes
+uniform float treeGlow[MAX_TREES];      // 1 for mold, which gives off light in the dark, or 0
+
+const vec3 moldLight = vec3(0.90, 0.95, 0.93);
 
 // Sunlight on every corner of every tree, made by tree_light.frag. Corner i of
 // treeTriangles is entry treeFirstLight + i.
@@ -40,6 +43,34 @@ vec3 turnFromTree(int tree, vec3 v)
 vec3 toTree(int tree, vec3 position)
 {
     return turnToTree(tree, position - treePlace[tree].xyz) / treePlace[tree].w;
+}
+
+// How much the light of all mold brightens a surface here, in the dark look.
+float glowAt(vec3 position, vec3 normal)
+{
+    float light = 0.0;
+    for (int tree = 0; tree < treeCount; ++tree)
+    {
+        // Light comes from the crown, and a little from the foot.
+        vec3 crown = treePlace[tree].xyz + treePlace[tree].w * turnFromTree(tree, treeCrown[tree].xyz);
+        vec3 way = crown - position;
+        float square = dot(way, way);
+        float size = treePlace[tree].w * treeCrown[tree].w;
+        light += treeGlow[tree] * max(dot(normal, way) / sqrt(square) + 0.15, 0.0) / (0.8 * size * size + square);
+        vec3 low = treePlace[tree].xyz + vec3(0.0, 0.35, 0.0) - position;
+        float near = dot(low, low);
+        light += 0.07 * treeGlow[tree] * max(dot(normal, low) / sqrt(near) + 0.1, 0.0) / (0.08 + near);
+    }
+    return light;
+}
+
+// 1 for the front of a plant, less towards its back. "distance" is from the eye.
+float depthInTree(int tree, float distance, vec3 eyePlace)
+{
+    vec3 crown = treePlace[tree].xyz + treePlace[tree].w * turnFromTree(tree, treeCrown[tree].xyz);
+    float size = treePlace[tree].w * treeCrown[tree].w;
+    float behind = (distance - length(crown - eyePlace)) / size;
+    return mix(1.35, 0.20, smoothstep(-0.9, 1.0, behind));
 }
 
 // Where a line enters a box, as a multiple of "move", or a huge number if it misses.

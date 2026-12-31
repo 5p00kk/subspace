@@ -61,12 +61,18 @@ private:
     void drawLab(const glm::dmat4& view, const std::function<GLuint(LookProgram&)>& prepare,
                  int height);
 
+    // Mold, once everything solid is drawn. "prepare" selects a program and gets it ready to
+    // use. Only in flat space.
+    void drawMold(const Nature& nature, const glm::dmat4& view, const std::function<void(GLuint)>& prepare,
+                  int height);
+
     LookProgram simplePrograms;
     LookProgram sandPrograms;
     LookProgram treePrograms;
     LookProgram skyPrograms;
     LookProgram rockPrograms;
     LookProgram roomPrograms;
+    MoldPainter moldPainter;
     GLuint emptyVertexArray = 0;
     World flatWorld;
     World hyperbolicWorld;

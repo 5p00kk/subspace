@@ -9,7 +9,7 @@ const float highestGround = 0.95;  // no dune is higher, and no dip deeper
 // Height, slope along x and slope along z, at a distance from the middle.
 vec3 groundAt(vec2 position)
 {
-    if (lab)
+    if (lab || dark)
     {
         return vec3(0.0);  // a level floor
     }

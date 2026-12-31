@@ -457,8 +457,126 @@ void Hands::update(const Motion& newMotion, const glm::vec2& look, float seconds
     }
 }
 
+// The hands' weave is made this many times bigger, as thick as branches, and then shrunk.
+static const float moldScale = 6.0f;
+
+// A stem of mold through some points of an arm. The w of a point is its thickness.
+static StemPath stemThrough(const std::vector<glm::vec4>& corners, const glm::vec3& back, int number, int levels)
+{
+    StemPath path;
+    path.levels = levels;
+    path.stem = number;
+    path.parentDirection = glm::vec3(0.0f);
+    glm::vec3 side = back;
+    float along = 0.0f;
+    const int pieces = 4;
+    const int last = static_cast<int>(corners.size()) - 1;
+    const auto cornerAt = [&](int i)
+    {
+        return corners[static_cast<std::size_t>(std::clamp(i, 0, last))];
+    };
+    for (int i = 0; i < last; ++i)
+    {
+        const glm::vec4 a = cornerAt(i - 1);
+        const glm::vec4 b = cornerAt(i);
+        const glm::vec4 c = cornerAt(i + 1);
+        const glm::vec4 d = cornerAt(i + 2);
+        for (int k = i == 0 ? 0 : 1; k <= pieces; ++k)
+        {
+            // A smooth curve through all points, and its direction (Catmull-Rom).
+            const float t = static_cast<float>(k) / static_cast<float>(pieces);
+            const glm::vec4 place = 0.5f * (2.0f * b + t * (c - a) + t * t * (2.0f * a - 5.0f * b + 4.0f * c - d) +
+                                            t * t * t * (3.0f * b - a - 3.0f * c + d));
+            const glm::vec3 slope(0.5f * (c - a + 2.0f * t * (2.0f * a - 5.0f * b + 4.0f * c - d) +
+                                          3.0f * t * t * (3.0f * b - a - 3.0f * c + d)));
+            const glm::vec3 direction = glm::normalize(slope);
+            side = glm::normalize(side - direction * glm::dot(side, direction));
+            StemPoint point;
+            point.center = moldScale * glm::vec3(place);
+            point.side = side;
+            point.other = glm::cross(direction, side);
+            point.radius = 0.50f * moldScale * glm::mix(b.w, c.w, t);
+            along += path.points.empty() ? 0.0f : glm::distance(path.points.back().center, point.center);
+            point.along = along;
+            path.points.push_back(point);
+        }
+    }
+    return path;
+}
+
+static void addMoldArm(const Arm& arm, bool left, Mold& mold)
+{
+    const int first = left ? 100 : 200;
+    const glm::vec3 wrist(arm.wrist);
+    const glm::vec3 toElbow = glm::vec3(arm.elbow) - wrist;
+    std::vector<StemPath> stems;
+    stems.push_back(stemThrough({arm.elbow, glm::mix(arm.elbow, arm.wrist, 0.5f), arm.wrist}, arm.back, first, 5));
+    for (int i = 0; i < fingerCount; ++i)
+    {
+        // Every finger starts inside the forearm.
+        const glm::vec4* joints = arm.joints + i * jointCount;
+        const glm::vec3 beside = 0.45f * (glm::vec3(joints[0]) - wrist);
+        std::vector<glm::vec4> corners = {glm::vec4(wrist + 0.22f * toElbow + 0.5f * beside, 0.7f * joints[0].w)};
+        corners.insert(corners.end(), joints, joints + jointCount);
+        stems.push_back(stemThrough(corners, arm.back, first + 1 + i, 6));
+
+        // A berry on the fingertip, and small ones around it.
+        const glm::vec3 tip(joints[jointCount - 1]);
+        const glm::vec3 ahead = glm::normalize(tip - glm::vec3(joints[jointCount - 2]));
+        const glm::vec3 across = glm::cross(ahead, arm.nails[i]);
+        const float size = 1.25f * joints[jointCount - 1].w;
+        const float shade = 0.13f + 0.17f * static_cast<float>(i);
+        mold.berries.push_back({moldScale * (tip + 1.0f * size * ahead), moldScale * size, shade});
+        mold.berries.push_back({moldScale * (tip - 0.6f * size * ahead + 1.05f * size * across), 0.50f * moldScale * size, shade + 0.31f});
+        mold.berries.push_back({moldScale * (tip - 0.9f * size * ahead - 0.8f * size * across + 0.6f * size * arm.nails[i]),
+                                0.38f * moldScale * size, shade + 0.05f});
+    }
+    weaveMold(stems, 0.32f, mold);
+}
+
+void Hands::drawMold(const Nature& nature, const Light& light, int width, int height)
+{
+    // Woven again in every frame, along the bent fingers.
+    Mold mold;
+    for (const bool left : {true, false})
+    {
+        addMoldArm(makeArm(poses[left ? 0 : 1], time, left), left, mold);
+    }
+    moldMesh.upload(mold, GL_STREAM_DRAW);
+
+    const float tanHalfView = std::tan(verticalFieldOfView * 0.5f);
+    const float aspect = static_cast<float>(width) / static_cast<float>(height);
+    const glm::mat4 projection = glm::perspective(verticalFieldOfView, aspect, 0.02f, 3.0f);
+    const glm::mat4 same(1.0f);
+    moldPainter.draw(moldMesh, Look::Dark, [&](GLuint program)
+    {
+        nature.use(program, Geometry::Flat);
+        const auto location = [program](const char* name)
+        {
+            return glGetUniformLocation(program, name);
+        };
+        glUniformMatrix4fv(location("projection"), 1, GL_FALSE, glm::value_ptr(projection));
+        glUniformMatrix4fv(location("model"), 1, GL_FALSE, glm::value_ptr(light.worldFromCamera));
+        glUniformMatrix4fv(location("modelView"), 1, GL_FALSE, glm::value_ptr(same));
+        glUniform1f(location("moldGlow"), light.moldGlow);
+        glUniform1f(location("scale"), 1.0f / moldScale);
+        glUniform1f(location("yaw"), 0.0f);
+        glUniform1i(location("tree"), -1);  // none: these are hands
+        glUniform1f(location("pixelSize"), 2.0f * tanHalfView / static_cast<float>(height));
+    });
+}
+
 void Hands::draw(const Nature& nature, Look look, const Light& light, int width, int height)
 {
+    if (look == Look::Dark)
+    {
+        glViewport(0, 0, width, height);
+        glDepthMask(GL_TRUE);
+        glClear(GL_DEPTH_BUFFER_BIT);
+        glDepthFunc(GL_LESS);
+        drawMold(nature, light, width, height);
+        return;
+    }
     if (skin.vertexArray == 0)
     {
         skin = uploadMesh(newSkin.get());

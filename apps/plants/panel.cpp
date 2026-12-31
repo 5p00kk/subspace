@@ -147,10 +147,21 @@ bool Panel::draw(Settings& settings, bool mouseCaptured, double drawingTime, con
         widgets::heading("plants", speed);
         widgets::gap(pause);
 
+        widgets::heading("Grow", "G");
+        int growth = static_cast<int>(settings.growth);
+        const char* growths[] = {"Tree", "Mold"};
+        widgets::choice("growth", growths, static_cast<int>(std::size(growths)), growth);
+        settings.growth = static_cast<Growth>(growth);
+        widgets::gap(pause);
+
+        const bool onlyDark = settings.growth == Growth::Mold;
+        ImGui::BeginDisabled(onlyDark);
         widgets::heading("Place", "P");
         const char* places[] = {"Lab", "Beach", "Jungle"};
         static_assert(std::size(places) == placeCount && std::size(placeLooks) == placeCount);
-        widgets::choice("place", places, placeCount, settings.place);
+        int none = -1;  // the choice for trees is kept, but does not count now
+        widgets::choice("place", places, placeCount, onlyDark ? none : settings.place);
+        ImGui::EndDisabled();
         widgets::gap(pause);
 
         changed = drawPlant();

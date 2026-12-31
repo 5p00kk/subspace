@@ -139,14 +139,19 @@ LSystem randomPlant(std::mt19937& random, RandomKind kind)
 std::vector<Tree> plantPlaces(Look look)
 {
     const glm::vec3 green(0.085f, 0.165f, 0.030f);
-    const float ground = look == Look::Lab ? labPlanterTop : groundHeight(0.0f, 0.0f);
+    const float ground = look == Look::Dark ? 0.0f : look == Look::Lab ? labPlanterTop : groundHeight(0.0f, 0.0f);
     return {{{0.0f, ground - 0.08f, 0.0f}, 0.0f, 1.0f, 0, green}};
 }
 
-Scene makePlantScene(const LSystem& system, Look look)
+TreeModel grow(const LSystem& system, Growth growth)
+{
+    return growth == Growth::Mold ? growMold(system) : growPlant(system);
+}
+
+Scene makePlantScene(const LSystem& system, Look look, Growth growth)
 {
     Scene scene;
     scene.trees = plantPlaces(look);
-    scene.treeModels.push_back(growPlant(system));
+    scene.treeModels.push_back(grow(system, growth));
     return scene;
 }

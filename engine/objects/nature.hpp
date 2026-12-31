@@ -4,6 +4,7 @@
 #include "engine/core/gl.hpp"
 #include "engine/core/look.hpp"
 #include "engine/objects/ground.hpp"
+#include "engine/objects/mold_mesh.hpp"
 #include "engine/objects/sand_texture.hpp"
 #include "engine/objects/tree_model.hpp"
 
@@ -55,6 +56,9 @@ public:
     // Draw one tree's triangles with the current program.
     void drawTree(std::size_t index) const;
 
+    // Empty if the tree is not mold.
+    const MoldMesh& mold(std::size_t index) const;
+
     const std::vector<Tree>& trees() const;
 
     // The box around a tree, in its own frame and before it is turned and scaled.
@@ -70,6 +74,7 @@ private:
         float crownRadius;
         glm::vec3 low;  // box around it
         glm::vec3 high;
+        MoldMesh mold = {};
     };
 
     // These trace many rays towards the sun once, so that drawing needs none.

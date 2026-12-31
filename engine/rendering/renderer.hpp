@@ -68,6 +68,7 @@ private:
     std::unique_ptr<Nature> prettyNature;
     std::unique_ptr<Nature> uglyNature;
     std::unique_ptr<Nature> labNature;
+    std::unique_ptr<Nature> darkNature;
     RasterRenderer rasterRenderer;
     RayRenderer rayRenderer;
     Hands hands;

@@ -17,6 +17,8 @@ struct RenderSettings
     bool showGrid = false;  // draw the floor tiles on the ground, not in the simple look
     bool showHands = true;  // not in the simple look
 
+    float moldGlow = 1.0f;  // from 0 to 1, how bright everything is in the dark look
+
     // Wind
     Whirlpool whirlpool{0.6f, 0.0f, 1.5f};
     bool showWind = true;

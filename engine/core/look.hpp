@@ -15,9 +15,10 @@ enum class Look
     Pretty,  // desert, trees and sunlight
     Ugly,    // ash, mist, dead trees and a blood moon
     Jungle,  // moss, rocks and gray rain mist
-    Lab      // a closed white room with a planter in the middle; only in flat space
+    Lab,     // a closed white room with a planter in the middle; only in flat space
+    Dark     // night on a level floor, where only mold gives light; only in flat space
 };
-constexpr int lookCount = 5;
+constexpr int lookCount = 6;
 
 // A shader program that is compiled separately for each look, so that no time is lost
 // on what the look does not need. Each one is made when it is first used.

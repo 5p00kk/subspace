@@ -1,6 +1,7 @@
 #include "engine/objects/lsystem.hpp"
 
 #include "engine/objects/leaf.hpp"
+#include "engine/objects/mold.hpp"
 
 #include <glm/gtc/constants.hpp>
 
@@ -289,9 +290,13 @@ float sizeOf(const std::vector<Joint>& joints)
 class StemBuilder
 {
 public:
-    explicit StemBuilder(const std::vector<Joint>& plant)
+    // With "wantedPaths" there is no bark. Instead, the way along each piece is added to them.
+    explicit StemBuilder(const std::vector<Joint>& plant, std::vector<StemPath>* wantedPaths = nullptr)
         : joints(plant),
-          ends(plant.size())
+          ends(plant.size()),
+          pathEnds(plant.size()),
+          stems(plant.size(), 0),
+          paths(wantedPaths)
     {
     }
 
@@ -400,28 +405,75 @@ private:
                             ends[joint.parent].along, sides);
         }
         const float startRadius = ring.radius;
+
+        // A cubic curve (Hermite) and its direction.
+        const auto centerAt = [&](float t)
+        {
+            return (1.0f + 2.0f * t) * (1.0f - t) * (1.0f - t) * parent.position +
+                   t * t * (3.0f - 2.0f * t) * joint.position +
+                   length * (t * (1.0f - t) * (1.0f - t) * leaving - t * t * (1.0f - t) * arriving);
+        };
+        const auto directionAt = [&](float t)
+        {
+            const glm::vec3 slope = 6.0f * t * (1.0f - t) * (joint.position - parent.position) +
+                                    length * ((1.0f - t) * (1.0f - 3.0f * t) * leaving + t * (3.0f * t - 2.0f) * arriving);
+            return glm::length(slope) > 1e-4f * length ? glm::normalize(slope) : arriving;
+        };
+        const auto radiusAt = [&](float t)
+        {
+            const float away = t * length / std::max(reach, 1e-6f);
+            return goesOn ? glm::mix(startRadius, joint.radius, t)
+                          : glm::mix(joint.radius, footRadius, std::exp(-away * away));
+        };
+        if (paths != nullptr)
+        {
+            addPath(index, goesOn, length, centerAt, directionAt, radiusAt);
+        }
         for (const float part : cuts(joint.radius, length, leaving, arriving, footRadius > joint.radius ? reach : 0.0f))
         {
-            // A cubic curve (Hermite) and its direction.
-            const float t = part;
-            const glm::vec3 a = parent.position;
-            const glm::vec3 b = joint.position;
-            const glm::vec3 center = (1.0f + 2.0f * t) * (1.0f - t) * (1.0f - t) * a +
-                                     t * t * (3.0f - 2.0f * t) * b +
-                                     length * (t * (1.0f - t) * (1.0f - t) * leaving - t * t * (1.0f - t) * arriving);
-            const glm::vec3 slope = 6.0f * t * (1.0f - t) * (b - a) +
-                                    length * ((1.0f - t) * (1.0f - 3.0f * t) * leaving + t * (3.0f * t - 2.0f) * arriving);
-            const glm::vec3 direction = glm::length(slope) > 1e-4f * length ? glm::normalize(slope) : arriving;
-
-            const float away = part * length / std::max(reach, 1e-6f);
-            const float radius = goesOn ? glm::mix(startRadius, joint.radius, part)
-                                        : glm::mix(joint.radius, footRadius, std::exp(-away * away));
+            const glm::vec3 center = centerAt(part);
             const float along = ring.along + glm::distance(ring.center, center);
-            const Ring next = makeRing(center, direction, ring.side, radius, along, ring.sides);
-            joinRings(ring, next);
+            const Ring next = makeRing(center, directionAt(part), ring.side, radiusAt(part), along, ring.sides);
+            if (paths == nullptr)
+            {
+                joinRings(ring, next);
+            }
             ring = next;
         }
         ends[index] = ring;
+    }
+
+    // Remembers the way along a piece, for the threads of a mold.
+    template <typename Center, typename Direction, typename Radius>
+    void addPath(std::size_t index, bool goesOn, float length, const Center& centerAt,
+                 const Direction& directionAt, const Radius& radiusAt)
+    {
+        const std::size_t before = joints[index].parent;
+        StemPath path;
+        path.stem = goesOn ? stems[before] : static_cast<int>(index);
+        path.parentDirection = before == 0 ? glm::vec3(0.0f) : passing(before);
+        path.parentRadius = joints[before].radius;
+        stems[index] = path.stem;
+
+        Ring ring = pathEnds[before];
+        if (!goesOn)
+        {
+            ring = makeRing(centerAt(0.0f), directionAt(0.0f), ring.side, radiusAt(0.0f), ring.along, 0);
+        }
+        const int pieces = std::clamp(static_cast<int>(std::ceil(length / 0.045f)), 2, 9);
+        for (int i = 0; i <= pieces; ++i)
+        {
+            if (i > 0)
+            {
+                const float t = static_cast<float>(i) / static_cast<float>(pieces);
+                const glm::vec3 center = centerAt(t);
+                ring = makeRing(center, directionAt(t), ring.side, radiusAt(t),
+                                ring.along + glm::distance(ring.center, center), 0);
+            }
+            path.points.push_back({ring.center, ring.side, ring.other, ring.radius, ring.along});
+        }
+        pathEnds[index] = ring;
+        paths->push_back(std::move(path));
     }
 
     // Where to cut a stem into straight pieces, as parts of its length: more where it bends
@@ -479,10 +531,14 @@ private:
 
     const std::vector<Joint>& joints;
     std::vector<Ring> ends;
+    std::vector<Ring> pathEnds;  // the same for the paths, which have more points
+    std::vector<int> stems;      // the number of the stem that each piece belongs to
+    std::vector<StemPath>* paths;
     MeshData mesh;
 };
 
-void placeLeaves(const std::vector<Joint>& joints, float length, TreeModel& model)
+// Finds out where the leaves are and how much room they take. Returns how many there are.
+std::size_t measureCrown(const std::vector<Joint>& joints, TreeModel& model)
 {
     glm::vec3 low(std::numeric_limits<float>::max());
     glm::vec3 high(-std::numeric_limits<float>::max());
@@ -503,11 +559,16 @@ void placeLeaves(const std::vector<Joint>& joints, float length, TreeModel& mode
     if (count == 0)
     {
         model.crownRadius = 0.01f;  // bare branches let the sky light in everywhere
-        return;
+        return 0;
     }
     model.crownCenter = 0.5f * (low + high);
     model.crownRadius = 0.5f * glm::length(high - low) / std::sqrt(3.0f) + 0.2f;
+    return count;
+}
 
+void placeLeaves(const std::vector<Joint>& joints, float length, TreeModel& model)
+{
+    measureCrown(joints, model);
     int number = 0;
     for (const Joint& joint : joints)
     {
@@ -551,7 +612,8 @@ std::string expand(const LSystem& system)
     return orders;
 }
 
-TreeModel growPlant(const LSystem& system)
+// The joints of the finished plant, in units.
+static std::vector<Joint> makeJoints(const LSystem& system)
 {
     std::vector<Joint> joints = joinStraight(walk(expand(system), system.angle));
     if (joints.size() > mostPieces)
@@ -564,10 +626,46 @@ TreeModel growPlant(const LSystem& system)
         joint.position *= scale;
     }
     setThickness(joints, system.thickness * plantSize);
+    return joints;
+}
 
+TreeModel growPlant(const LSystem& system)
+{
+    const std::vector<Joint> joints = makeJoints(system);
     TreeModel model;
     model.mesh = StemBuilder(joints).build();
     placeLeaves(joints, system.leafSize * plantSize, model);
+    model.nodes = sortForRays(model.mesh);
+    return model;
+}
+
+TreeModel growMold(const LSystem& system)
+{
+    std::vector<Joint> joints = makeJoints(system);
+    TreeModel model;
+    std::vector<BerryPlace> berries;
+    if (measureCrown(joints, model) == 0)
+    {
+        model.crownCenter = glm::vec3(0.0f, 0.4f * plantSize, 0.0f);
+        model.crownRadius = 0.4f * plantSize;
+    }
+    for (const Joint& joint : joints)
+    {
+        for (const LeafPlace& leaf : joint.leaves)
+        {
+            berries.push_back({joint.position, leaf.direction, system.leafSize * plantSize});
+        }
+    }
+
+    std::vector<StemPath> paths;
+    StemBuilder(joints, &paths).build();
+    model.mold = growMoldOn(paths, berries);
+
+    // Everything that searches trees with rays needs a triangle. This one is under the ground.
+    for (const glm::vec3& corner : {glm::vec3(0.0f, -0.5f, 0.0f), glm::vec3(0.001f, -0.499f, 0.0f), glm::vec3(0.0f, -0.5f, 0.001f)})
+    {
+        model.mesh.vertices.push_back({corner, 0.0f, glm::vec3(0.0f, 1.0f, 0.0f), 10.0f});
+    }
     model.nodes = sortForRays(model.mesh);
     return model;
 }

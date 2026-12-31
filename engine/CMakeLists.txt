@@ -45,6 +45,8 @@ add_engine_part(objects
   objects/hands.cpp
   objects/leaf.cpp
   objects/lsystem.cpp
+  objects/mold.cpp
+  objects/mold_mesh.cpp
   objects/nature.cpp
   objects/phone.cpp
   objects/rocks.cpp

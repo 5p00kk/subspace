@@ -2,20 +2,22 @@
 
 #include "engine/core/look.hpp"
 #include "engine/objects/lsystem.hpp"
+#include "plants.hpp"
 #include "shared/menu.hpp"
 
 #include <random>
 #include <string>
 #include <vector>
 
-// Where the plant can stand. All of these are looks of the engine.
+// Where a tree can stand. All of these are looks of the engine. Mold only grows in the dark.
 constexpr engine::Look placeLooks[] = {engine::Look::Lab, engine::Look::Pretty, engine::Look::Jungle};
 constexpr int placeCount = 3;
 
 // What the menu can change besides the plant.
 struct Settings
 {
-    int place = 0;  // see placeLooks
+    int place = 0;  // of a tree, see placeLooks
+    Growth growth = Growth::Tree;
     bool music = true;
     float musicVolume = 0.6f;
     bool fullscreen = false;
