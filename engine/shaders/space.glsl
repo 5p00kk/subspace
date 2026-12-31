@@ -1,4 +1,3 @@
-
 // What sand and trees have in common in flat and hyperbolic space. Points,
 // directions and the dot product are the ones from geometry.hpp; in hyperbolic space
 // w counts negatively. Joined after trees.glsl.

@@ -1,4 +1,3 @@
-
 // Desert sand. Joined after look.glsl.
 
 uniform sampler2D sandRipples;  // see sand_texture.hpp for what is in these

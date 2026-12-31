@@ -1,0 +1,51 @@
+#pragma once
+
+#include "engine/core/walker.hpp"
+
+#include <glm/glm.hpp>
+
+namespace engine
+{
+
+// Must match hand_shape.glsl and hands.vert.
+constexpr int fingerCount = 5;  // index, middle, ring, little finger, thumb
+constexpr int jointCount = 5;   // from the wrist to the fingertip
+constexpr int boneCount = 17;   // forearm, hand, three in each finger and three in the thumb
+constexpr int firstFingerBone = 2;
+constexpr int bonesPerFinger = 3;
+constexpr float sleeveStart = 0.17f;  // part of the way from the wrist to the elbow
+
+// One arm, in the camera's frame: +x right, +y up, -z forward. The w of each joint is
+// how thick the finger is there.
+struct Arm
+{
+    glm::vec4 joints[fingerCount * jointCount];
+    glm::vec3 nails[fingerCount];  // which way each fingernail faces
+    glm::vec4 wrist;
+    glm::vec4 elbow;
+    glm::vec3 back;  // out of the back of the hand
+    glm::mat4 bones[boneCount];  // where each bone is and how it is turned
+};
+
+// How one arm is held, in the camera's frame. Always the right one; the left one is its
+// mirror image.
+struct ArmPose
+{
+    glm::vec3 wrist{0.0f};
+    glm::vec3 elbow{0.0f};
+    glm::vec3 pointing{0.0f};  // where the fingers go when stretched
+    glm::vec3 back{0.0f};      // out of the back of the hand
+    float curl = 0.0f;         // radians per joint
+    float spread = 0.0f;       // 0 closed to 1 wide open
+};
+
+// What an arm would like to do. "sway" is how far it lags behind when we look around.
+ArmPose makePose(const Motion& motion, const glm::vec2& sway, double time, bool left);
+
+// Where that puts every joint and bone.
+Arm makeArm(const ArmPose& pose, double time, bool left);
+
+// The pose the mesh is made in: fingers stretched and apart, so that none melt together.
+Arm restingArm();
+
+} // namespace engine

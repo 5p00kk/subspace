@@ -1,7 +1,10 @@
 #pragma once
 
+#include "shared/program.hpp"
+
 #include <imgui.h>
 
+#include <span>
 #include <string>
 
 // The quiet building blocks of the menu, drawn on top of Dear ImGui.
@@ -15,6 +18,13 @@ void setStyle();
 bool beginMenu(const char* name, float width);
 void endMenu();
 
+// A key, or keys, and what they do.
+struct Key
+{
+    const char* what;
+    const char* key;
+};
+
 // A small heading, with its key on the right. The key may be null, here and below.
 void heading(const char* text, const char* key = nullptr);
 
@@ -22,10 +32,20 @@ void heading(const char* text, const char* key = nullptr);
 void note(const char* text, bool important = false);
 
 // A row of words to choose from. True if another one was chosen.
-bool choice(const char* id, const char* const* names, int count, int& chosen);
+bool choice(const char* id, std::span<const char* const> names, int& chosen);
+
+// The same for an enum whose values follow the names.
+template <typename Enum>
+bool choice(const char* id, std::span<const char* const> names, Enum& chosen)
+{
+    int number = static_cast<int>(chosen);
+    const bool changed = choice(id, names, number);
+    chosen = static_cast<Enum>(number);
+    return changed;
+}
 
 // The same without a lasting choice: returns the one just clicked, or -1.
-int presets(const char* id, const char* const* names, int count);
+int presets(const char* id, std::span<const char* const> names);
 
 // A row that switches something on and off, and one that does something once.
 void toggle(const char* label, const char* key, bool& on);
@@ -48,7 +68,13 @@ bool field(const char* label, std::string& text);
 // clicked.
 bool rule(const char* id, std::string& symbol, std::string& text, bool& removed);
 
-void gap(float height);
+// Some room between two groups.
+void gap(float height = 13.0f);
+
+// The parts that every program's menu has. "drawingTime" is in milliseconds.
+void title(const char* name, double drawingTime);
+void volume(CommonSettings& settings);  // only while there is music
+void keys(std::span<const Key> list);
 
 // Between these, rows sit side by side in two columns, each starting with nextCell().
 bool beginColumns(const char* id);

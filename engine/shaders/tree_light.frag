@@ -1,6 +1,5 @@
-
 // Works out once how much sunlight reaches every corner of a tree's triangles. Each
-// pixel stands for one corner. Joined after desert.glsl.
+// pixel stands for one corner. Joined after space.glsl.
 
 uniform int tree;
 uniform int firstCorner;  // of the tree's model, in treeTriangles

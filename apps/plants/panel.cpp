@@ -1,9 +1,7 @@
 #include "panel.hpp"
 
-#include "plants.hpp"
 #include "shared/widgets.hpp"
 
-#include <cstdio>
 #include <iterator>
 
 using namespace engine;
@@ -24,7 +22,7 @@ const LSystem& Panel::plant() const
 
 void Panel::makeRandom()
 {
-    LSystem next = randomPlant(random, static_cast<RandomKind>(randomKind));
+    LSystem next = randomPlant(random, randomKind);
     next.thickness = system.thickness;
     next.leafSize = system.leafSize;
     show(next);
@@ -70,31 +68,30 @@ bool Panel::enter()
 
 bool Panel::drawPlant()
 {
-    const float pause = 13.0f;  // between groups
     bool changed = false;
 
     widgets::heading("Start from");
     const char* names[] = {"3D plant", "Flat plant"};
-    const int chosen = widgets::presets("start", names, static_cast<int>(std::size(names)));
+    const int chosen = widgets::presets("start", names);
     if (chosen >= 0)
     {
         show(chosen == 0 ? roundPlant() : flatPlant());
         changed = true;
     }
-    widgets::gap(pause);
+    widgets::gap();
 
     widgets::heading("Random");
     const char* kinds[] = {"Balanced", "Wild"};
-    widgets::choice("random", kinds, static_cast<int>(std::size(kinds)), randomKind);
+    widgets::choice("random", kinds, randomKind);
     if (widgets::action("New random plant", "R"))
     {
         makeRandom();
         changed = true;
     }
-    widgets::gap(pause);
+    widgets::gap();
 
     bool entered = widgets::field("Axiom", axiom);
-    widgets::gap(pause);
+    widgets::gap();
     widgets::heading("Rules");
     for (std::size_t i = 0; i < rules.size(); ++i)
     {
@@ -115,7 +112,7 @@ bool Panel::drawPlant()
     {
         changed = enter() || changed;
     }
-    widgets::gap(pause);
+    widgets::gap();
 
     changed = widgets::slider("Steps", system.steps, 0, 10) || changed;
     changed = widgets::slider("Angle", system.angle, 0.0f, 90.0f) || changed;
@@ -136,44 +133,38 @@ bool Panel::drawPlant()
 
 bool Panel::draw(Settings& settings, bool mouseCaptured, double drawingTime, const std::string& message, bool failed)
 {
-    const float pause = 13.0f;
     bool changed = false;
     menu.begin(mouseCaptured);
     if (widgets::beginMenu("Menu", 420.0f))
     {
-        char speed[48];
-        std::snprintf(speed, sizeof(speed), "%.1f ms   %.0f fps", drawingTime,
-                      static_cast<double>(ImGui::GetIO().Framerate));
-        widgets::heading("plants", speed);
-        widgets::gap(pause);
+        widgets::title("plants", drawingTime);
 
         widgets::heading("Grow", "G");
-        int growth = static_cast<int>(settings.growth);
         const char* growths[] = {"Tree", "Mold"};
-        widgets::choice("growth", growths, static_cast<int>(std::size(growths)), growth);
-        settings.growth = static_cast<Growth>(growth);
-        widgets::gap(pause);
+        widgets::choice("growth", growths, settings.growth);
+        widgets::gap();
 
         const bool onlyDark = settings.growth == Growth::Mold;
         ImGui::BeginDisabled(onlyDark);
         widgets::heading("Place", "P");
         const char* places[] = {"Lab", "Beach", "Jungle"};
-        static_assert(std::size(places) == placeCount && std::size(placeLooks) == placeCount);
+        static_assert(std::size(places) == placeCount);
         int none = -1;  // the choice for trees is kept, but does not count now
-        widgets::choice("place", places, placeCount, onlyDark ? none : settings.place);
+        widgets::choice("place", places, onlyDark ? none : settings.place);
         ImGui::EndDisabled();
-        widgets::gap(pause);
+        widgets::gap();
 
         changed = drawPlant();
         widgets::note(mistake.empty() ? message.c_str() : mistake.c_str(), failed || !mistake.empty());
-        widgets::gap(pause);
+        widgets::gap();
 
         if (widgets::more("Symbols"))
         {
-            widgets::note("F  grow forward\nL  a leaf\n+ -  turn left, right\n& ^  tilt down, up\n\\ /  roll left, right\n"
+            widgets::note("F  grow forward\nL  a leaf\n+ -  turn left, right\n"
+                          "& ^  tilt down, up\n\\ /  roll left, right\n"
                           "|  turn around\n[ ]  start and end a branch\n/(120)  a turn with its own angle");
         }
-        widgets::gap(pause);
+        widgets::gap();
 
         if (widgets::beginColumns("switches"))
         {
@@ -183,23 +174,12 @@ bool Panel::draw(Settings& settings, bool mouseCaptured, double drawingTime, con
             widgets::toggle("Full screen", "F11", settings.fullscreen);
             widgets::endColumns();
         }
-        if (settings.music)
-        {
-            widgets::slider("Volume", settings.musicVolume, 0.0f, 1.0f);
-        }
-        widgets::gap(pause);
+        widgets::volume(settings);
+        widgets::gap();
 
-        if (widgets::beginColumns("keys"))
-        {
-            const char* keys[][2] = {{"Walk", "W A S D"}, {"Jump", "Space"}, {"Run", "Shift"},
+        const widgets::Key keys[] = {{"Walk", "W A S D"}, {"Jump", "Space"}, {"Run", "Shift"},
                                      {"Hide menu", "Tab"}, {"Quit", "Esc"}};
-            for (const auto& key : keys)
-            {
-                widgets::nextCell();
-                widgets::heading(key[0], key[1]);
-            }
-            widgets::endColumns();
-        }
+        widgets::keys(keys);
     }
     widgets::endMenu();
     menu.end();

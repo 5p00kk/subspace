@@ -3,7 +3,6 @@
 // Everything a program needs to use the engine. See apps/minimal/main.cpp.
 
 #include "engine/core/camera.hpp"
-#include "engine/core/free_camera.hpp"
 #include "engine/core/recorder.hpp"
 #include "engine/core/screenshot.hpp"
 #include "engine/core/shader.hpp"

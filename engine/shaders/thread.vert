@@ -2,7 +2,7 @@
 // threads are in one list, and each piece reads four in a row: the two it joins, and one on
 // either side to know which way the thread bends. Points with a radius below 0 separate the
 // threads. Vertices 6 to 17 are the round ends of a piece, where it points at the
-// camera or away from it.
+// camera or away from it. Joined after plant_place.glsl.
 
 layout(location = 0) in vec4 before;  // position and radius
 layout(location = 1) in vec4 from;
@@ -11,11 +11,6 @@ layout(location = 3) in vec4 after;
 layout(location = 4) in vec2 fromMore;  // glow, and the way from the start of the thread
 layout(location = 5) in vec2 toMore;
 
-uniform mat4 model;
-uniform mat4 modelView;
-uniform mat4 projection;
-uniform float scale;
-uniform float yaw;
 uniform float pixelSize;  // at distance 1
 uniform bool solid;       // draw only threads thick enough to hide what is behind them, or the others
 
@@ -29,16 +24,9 @@ out float wide;      // radius
 out vec3 worldPlace;
 out vec3 cameraPlace;
 
-vec3 turned(vec3 v)
-{
-    float c = cos(yaw);
-    float s = sin(yaw);
-    return scale * vec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z);
-}
-
 vec3 toCamera(vec3 v)
 {
-    return (modelView * vec4(turned(v), 1.0)).xyz;
+    return (modelView * vec4(scale * turned(v), 1.0)).xyz;
 }
 
 void main()
@@ -91,6 +79,6 @@ void main()
         beyond = 1.0;
     }
     cameraPlace = place;
-    worldPlace = (model * vec4(turned(here.xyz), 1.0)).xyz;
+    worldPlace = (model * vec4(scale * turned(here.xyz), 1.0)).xyz;
     gl_Position = projection * vec4(place, 1.0);
 }

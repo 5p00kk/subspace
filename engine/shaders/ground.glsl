@@ -1,4 +1,3 @@
-
 // The shape of the dunes. See ground.hpp.
 
 uniform sampler2D groundMap;

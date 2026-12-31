@@ -1,27 +1,13 @@
 #pragma once
 
-#include "engine/core/look.hpp"
 #include "engine/objects/lsystem.hpp"
 #include "plants.hpp"
+#include "settings.hpp"
 #include "shared/menu.hpp"
 
 #include <random>
 #include <string>
 #include <vector>
-
-// Where a tree can stand. All of these are looks of the engine. Mold only grows in the dark.
-constexpr engine::Look placeLooks[] = {engine::Look::Lab, engine::Look::Pretty, engine::Look::Jungle};
-constexpr int placeCount = 3;
-
-// What the menu can change besides the plant.
-struct Settings
-{
-    int place = 0;  // of a tree, see placeLooks
-    Growth growth = Growth::Tree;
-    bool music = true;
-    float musicVolume = 0.6f;
-    bool fullscreen = false;
-};
 
 // The menu, where the rules of the plant are written.
 class Panel
@@ -51,7 +37,7 @@ private:
     bool enter();  // takes over what was typed
 
     Menu menu;
-    int randomKind = 0;  // see RandomKind
+    RandomKind randomKind = RandomKind::Balanced;
     std::mt19937 random{std::random_device{}()};
     engine::LSystem system;
 

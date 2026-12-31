@@ -1,5 +1,4 @@
-
-// Trees in flat and hyperbolic space. Joined after desert.glsl.
+// Trees in flat and hyperbolic space. Joined after space.glsl.
 
 in vec3 local;
 in vec2 uv;

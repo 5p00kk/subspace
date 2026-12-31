@@ -180,8 +180,9 @@ static bool word(const char* text, bool chosen, bool last)
     return clicked;
 }
 
-bool choice(const char* id, const char* const* names, int count, int& chosen)
+bool choice(const char* id, std::span<const char* const> names, int& chosen)
 {
+    const int count = static_cast<int>(names.size());
     const int before = chosen;
     ImGui::PushID(id);
     for (int i = 0; i < count; ++i)
@@ -195,8 +196,9 @@ bool choice(const char* id, const char* const* names, int count, int& chosen)
     return chosen != before;
 }
 
-int presets(const char* id, const char* const* names, int count)
+int presets(const char* id, std::span<const char* const> names)
 {
+    const int count = static_cast<int>(names.size());
     int clicked = -1;
     ImGui::PushID(id);
     for (int i = 0; i < count; ++i)
@@ -355,6 +357,36 @@ bool rule(const char* id, std::string& symbol, std::string& text, bool& removed)
     ImGui::PopID();
     gap(5.0f);
     return entered;
+}
+
+void title(const char* name, double drawingTime)
+{
+    char speed[48];
+    std::snprintf(speed, sizeof(speed), "%.1f ms   %.0f fps", drawingTime,
+                  static_cast<double>(ImGui::GetIO().Framerate));
+    heading(name, speed);
+    gap();
+}
+
+void volume(CommonSettings& settings)
+{
+    if (settings.music)
+    {
+        slider("Volume", settings.musicVolume, 0.0f, 1.0f);
+    }
+}
+
+void keys(std::span<const Key> list)
+{
+    if (beginColumns("keys"))
+    {
+        for (const Key& entry : list)
+        {
+            nextCell();
+            heading(entry.what, entry.key);
+        }
+        endColumns();
+    }
 }
 
 } // namespace widgets

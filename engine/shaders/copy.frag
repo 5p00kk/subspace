@@ -1,3 +1,5 @@
+// Stretches the image that rays were drawn into over the window, see ray_renderer.cpp.
+
 in vec2 screen;
 
 uniform sampler2D image;

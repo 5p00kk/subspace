@@ -1,13 +1,10 @@
+// Trees in flat and hyperbolic space. Joined after plant_place.glsl.
+
 layout(location = 0) in vec4 inPosition;  // see tree_model.hpp
 layout(location = 1) in vec4 inNormal;
 
-uniform mat4 model;       // place of the tree -> world
-uniform mat4 modelView;
-uniform mat4 projection;
 uniform bool hyperbolic;
 uniform float unitsPerRadius;
-uniform float scale;
-uniform float yaw;
 uniform samplerBuffer treeLight;  // see trees.glsl
 uniform int firstLight;
 
@@ -28,11 +25,8 @@ void main()
     uv = vec2(inNormal.w, inPosition.w);
     localNormal = inNormal.xyz;
 
-    float c = cos(yaw);
-    float s = sin(yaw);
-    mat3 turn = mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c);
-    vec3 position = scale * (turn * inPosition.xyz) / unitsPerRadius;
-    vec3 normal = turn * inNormal.xyz;
+    vec3 position = scale * turned(inPosition.xyz) / unitsPerRadius;
+    vec3 normal = turned(inNormal.xyz);
 
     // In hyperbolic space the tree's own coordinates are those in which straight
     // lines look straight, so that shadow rays can use the same triangles.

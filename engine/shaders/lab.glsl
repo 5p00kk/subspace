@@ -1,4 +1,3 @@
-
 // The lab look: a closed white room with a planter in the middle. How it
 // is lit and painted, and what its mirrors show. Joined after trees.glsl and lab_size.glsl.
 
@@ -92,7 +91,7 @@ vec3 labLight(vec3 position, vec3 normal, float shadow)
 
 float fineNoise(vec2 place)
 {
-    return 0.5 * skyNoise(place) + 0.5 * skyNoise(place * 2.7 + 5.0);
+    return 0.5 * softNoise(place) + 0.5 * softNoise(place * 2.7 + 5.0);
 }
 
 // A sliding door that stays shut. "place" is measured from the middle of its foot.
@@ -108,7 +107,7 @@ void addDoor(vec2 place, float pixel, inout vec3 color, inout float gloss)
 
         // Two leaves of brushed gray metal with grooves.
         float leaf = plateAt(middle, size, pixel);
-        float brushed = skyNoise(vec2(place.x * 9.0, place.y * 260.0));
+        float brushed = softNoise(vec2(place.x * 9.0, place.y * 260.0));
         vec3 metal = vec3(0.335, 0.350, 0.365) * (0.93 + 0.14 * mix(brushed, 0.5, smoothstep(0.002, 0.012, pixel)));
         metal *= 1.0 - 0.75 * lineAt(place.x, 0.008, pixel);
         metal *= 1.0 - 0.35 * lineAt(place.y - 0.75, 0.010, pixel) - 0.35 * lineAt(place.y - 2.45, 0.010, pixel);
@@ -127,7 +126,7 @@ void wallAt(vec3 position, vec3 normal, float pixel, inout vec3 color, inout flo
 
     // White panels with thin gaps, worn edges and a screw in every corner.
     vec2 panel = vec2(toGrid(place.x - 0.8, 1.6), toGrid(place.y - 0.25, 1.55));
-    float number = skyHash(round((place - vec2(0.8, 0.25)) / vec2(1.6, 1.55) + 0.5) + 3.0 * normal.xz + 9.0);
+    float number = randomIn(round((place - vec2(0.8, 0.25)) / vec2(1.6, 1.55) + 0.5) + 3.0 * normal.xz + 9.0);
     color = vec3(0.80, 0.81, 0.82) * (0.975 + 0.05 * number) * (0.985 + 0.03 * fineNoise(place * 38.0));
     float gap = max(lineAt(panel.x, 0.006, pixel), lineAt(panel.y, 0.006, pixel));
     float edge = max(lineAt(panel.x - 0.012, 0.005, pixel), lineAt(panel.y + 0.012, 0.005, pixel));
@@ -165,7 +164,7 @@ void floorAt(vec2 place, float pixel, inout vec3 color, inout float gloss)
     // Polished tiles with tiny specks.
     float specks = fineNoise(place * 130.0);
     color = vec3(0.50, 0.515, 0.53) * mix(0.90 + 0.20 * specks, 1.0, smoothstep(0.004, 0.03, pixel));
-    color *= 0.975 + 0.05 * skyHash(round(place / 1.2 - 0.5) + 40.0);
+    color *= 0.975 + 0.05 * randomIn(round(place / 1.2 - 0.5) + 40.0);
     color *= 1.0 - 0.45 * max(lineAt(toGrid(place.x, 1.2), 0.005, pixel), lineAt(toGrid(place.y, 1.2), 0.005, pixel));
     gloss = 1.0;
 
@@ -186,7 +185,7 @@ void planterAt(vec3 position, vec3 normal, float pixel, inout vec3 color, inout 
 
     // Dark soil with moss on it, and a white rim around it.
     vec2 place = position.xz;
-    float grit = 0.45 * skyNoise(place * 24.0) + 0.55 * skyNoise(place * 67.0);
+    float grit = 0.45 * softNoise(place * 24.0) + 0.55 * softNoise(place * 67.0);
     float moss = smoothstep(0.40, 0.62, mossNoise(place * 1.6 + 4.0));
     vec3 soil = mix(vec3(0.060, 0.042, 0.030) * (0.4 + 1.2 * grit), 1.5 * mossColor(place * 2.0, grit), moss);
     vec2 toRim = planterSize - abs(place);

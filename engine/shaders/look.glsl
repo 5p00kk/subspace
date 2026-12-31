@@ -1,4 +1,4 @@
-// The "pretty" look, shared by every space: sky and sunlight.
+// What every look has: sky, light, mist and noise.
 // Colours are linear light in here, and toScreen() converts them for display.
 
 uniform float lookTime;  // seconds
@@ -76,20 +76,41 @@ vec3 addMist(vec3 color, float distance, vec3 direction, vec3 up, vec3 sun)
     return ugly || jungle ? mix(color, skyLight(direction, up, sun), thick) : color;
 }
 
-float skyHash(vec2 cell)
+// A fixed random number from 0 to 1 for each cell, and smooth noise between them.
+float randomIn(vec2 cell)
 {
     cell = fract(cell * vec2(0.1031, 0.1137));
     cell += dot(cell, cell.yx + 33.33);
     return fract((cell.x + cell.y) * cell.x * 7.13);
 }
 
-float skyNoise(vec2 position)
+float softNoise(vec2 position)
 {
     vec2 cell = floor(position);
     vec2 part = fract(position);
     part = part * part * (3.0 - 2.0 * part);
-    return mix(mix(skyHash(cell), skyHash(cell + vec2(1.0, 0.0)), part.x),
-               mix(skyHash(cell + vec2(0.0, 1.0)), skyHash(cell + vec2(1.0, 1.0)), part.x), part.y);
+    return mix(mix(randomIn(cell), randomIn(cell + vec2(1.0, 0.0)), part.x),
+               mix(randomIn(cell + vec2(0.0, 1.0)), randomIn(cell + vec2(1.0, 1.0)), part.x), part.y);
+}
+
+// The same in three dimensions.
+float randomIn(vec3 cell)
+{
+    cell = fract(cell * vec3(0.1031, 0.1137, 0.0973));
+    cell += dot(cell, cell.yzx + 33.33);
+    return fract((cell.x + cell.y) * cell.z);
+}
+
+float softNoise(vec3 position)
+{
+    vec3 cell = floor(position);
+    vec3 part = fract(position);
+    part = part * part * (3.0 - 2.0 * part);
+    vec2 e = vec2(0.0, 1.0);
+    vec4 low = vec4(randomIn(cell), randomIn(cell + e.yxx), randomIn(cell + e.xyx), randomIn(cell + e.yyx));
+    vec4 high = vec4(randomIn(cell + e.xxy), randomIn(cell + e.yxy), randomIn(cell + e.xyy), randomIn(cell + e.yyy));
+    vec4 both = mix(low, high, part.z);
+    return mix(mix(both.x, both.y, part.x), mix(both.z, both.w, part.x), part.y);
 }
 
 // The blood moon. "color" is the sky behind it.
@@ -106,14 +127,14 @@ vec3 addMoon(vec3 color, vec3 direction, vec3 up, vec3 moon)
     }
 
     // Dark seas, and craters with bright rims.
-    float seas = 0.6 * skyNoise(place * 1.7 + 11.0) + 0.3 * skyNoise(place * 4.1 + 3.0) +
-                 0.1 * skyNoise(place * 11.0);
+    float seas = 0.6 * softNoise(place * 1.7 + 11.0) + 0.3 * softNoise(place * 4.1 + 3.0) +
+                 0.1 * softNoise(place * 11.0);
     float light = mix(0.30, 1.0, smoothstep(0.35, 0.62, seas));
     for (int i = 0; i < 9; ++i)
     {
         float number = float(i);
-        vec2 middle = 1.5 * vec2(skyHash(vec2(number, 3.0)), skyHash(vec2(number, 8.0))) - 0.75;
-        float crater = length(place - middle) / (0.05 + 0.13 * skyHash(vec2(number, 21.0)));
+        vec2 middle = 1.5 * vec2(randomIn(vec2(number, 3.0)), randomIn(vec2(number, 8.0))) - 0.75;
+        float crater = length(place - middle) / (0.05 + 0.13 * randomIn(vec2(number, 21.0)));
         light *= 1.0 - 0.35 * (1.0 - smoothstep(0.7, 0.95, crater));
         light += 0.22 * exp(-pow((crater - 1.0) / 0.13, 2.0));
     }
@@ -160,7 +181,7 @@ vec3 skyView(vec3 direction, vec3 up, vec3 sun, bool dunes)
     float weight = 0.5;
     for (int i = 0; i < 5; ++i)
     {
-        cloud += weight * skyNoise(place);
+        cloud += weight * softNoise(place);
         place = mat2(1.6, 1.2, -1.2, 1.6) * place + 7.3;
         weight *= 0.5;
     }
@@ -183,8 +204,8 @@ vec3 skyView(vec3 direction, vec3 up, vec3 sun, bool dunes)
         vec3 haze = skyLight(normalize(direction - height * up), up, sun);
         for (int row = 0; row < 2; ++row)
         {
-            float shape = skyNoise(around * (1.3 - 0.3 * float(row)) + 9.0 * float(row));
-            float ridge = abs(2.0 * skyNoise(around * 2.1 + 5.0 * float(row)) - 1.0);
+            float shape = softNoise(around * (1.3 - 0.3 * float(row)) + 9.0 * float(row));
+            float ridge = abs(2.0 * softNoise(around * 2.1 + 5.0 * float(row)) - 1.0);
             float top = (row == 0 ? 0.030 : 0.006) + 0.050 * shape + 0.012 * (1.0 - ridge);
             float soft = max(fwidth(height), 1e-4);
             vec3 hill = ugly ? vec3(0.004, 0.004, 0.005) : (jungle ? vec3(0.075, 0.105, 0.075) : vec3(0.115, 0.050, 0.050));

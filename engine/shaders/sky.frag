@@ -1,4 +1,3 @@
-
 // The background behind flat and hyperbolic space. Joined after look.glsl.
 
 in vec2 screen;

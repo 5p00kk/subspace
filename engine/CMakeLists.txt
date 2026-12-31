@@ -2,7 +2,7 @@
 #
 #   music     the synthesizer; knows nothing about graphics
 #   core      spaces, cameras, walking, shaders, screenshots and recording
-#   objects   sand, trees, hands and the phone, all made by the program itself
+#   objects   sand, trees, mold and hands, all made by the program itself
 #   rendering puts it all on the screen
 #
 # Most programs just link to engine::engine, which is all of them.
@@ -24,7 +24,6 @@ target_link_libraries(engine_music PUBLIC Threads::Threads PRIVATE ${CMAKE_DL_LI
 add_engine_part(core
   core/camera.cpp
   core/floor.cpp
-  core/free_camera.cpp
   core/geometry.cpp
   core/look.cpp
   core/mesh.cpp
@@ -33,6 +32,8 @@ add_engine_part(core
   core/screenshot.cpp
   core/shader.cpp
   core/shape_mesh.cpp
+  core/uniforms.cpp
+  core/view.cpp
   core/walker.cpp
   core/whirlpool.cpp
 )
@@ -41,14 +42,19 @@ target_compile_definitions(engine_core PRIVATE ENGINE_SHADER_FOLDER="${CMAKE_CUR
 target_link_libraries(engine_core PUBLIC glfw OpenGL::GL glm::glm Threads::Threads)
 
 add_engine_part(objects
+  objects/arm.cpp
   objects/ground.cpp
+  objects/ground_textures.cpp
+  objects/hand_mesh.cpp
   objects/hands.cpp
   objects/leaf.cpp
   objects/lsystem.cpp
   objects/mold.cpp
+  objects/mold_hands.cpp
   objects/mold_mesh.cpp
+  objects/mold_painter.cpp
   objects/nature.cpp
-  objects/phone.cpp
+  objects/packed_nodes.cpp
   objects/rocks.cpp
   objects/sand_texture.cpp
   objects/tree_model.cpp

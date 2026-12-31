@@ -1,4 +1,3 @@
-
 // The shape of one arm: the distance to a skeleton of rods, melted together where they
 // meet. Everything is in the camera's frame.
 

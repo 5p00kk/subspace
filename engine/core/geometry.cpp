@@ -22,6 +22,11 @@ double radiiPerUnit()
     return tileWidth / tileSize;
 }
 
+float unitsPerRadius(Geometry geometry)
+{
+    return geometry == Geometry::Hyperbolic ? static_cast<float>(1.0 / radiiPerUnit()) : 1.0f;
+}
+
 glm::dmat4 translation(Geometry geometry, const glm::dvec3& step)
 {
     if (geometry == Geometry::Flat)
@@ -50,6 +55,12 @@ glm::dmat4 translation(Geometry geometry, const glm::dvec3& step)
     result[2].w = s * direction.z;
     result[3] = glm::dvec4(s * direction, c);
     return result;
+}
+
+glm::dmat4 placeOnFloor(Geometry geometry, const glm::dvec3& position)
+{
+    return translation(geometry, glm::dvec3(position.x, 0.0, position.z)) *
+           translation(geometry, glm::dvec3(0.0, position.y, 0.0));
 }
 
 glm::dvec4 pointAt(Geometry geometry, const glm::dvec3& offset)

@@ -1,6 +1,7 @@
 #include "engine/rendering/ray_renderer.hpp"
 
 #include "engine/core/geometry.hpp"
+#include "engine/core/uniforms.hpp"
 #include "engine/core/view.hpp"
 
 #include <glm/gtc/type_ptr.hpp>
@@ -43,27 +44,19 @@ static void sendBoxes(GLuint program, const std::vector<Box>& boxes)
         faceColors.insert(faceColors.end(), box.faceColors.begin(), box.faceColors.end());
     }
 
-    const GLsizei count = static_cast<GLsizei>(boxes.size());
-    glUniform1i(glGetUniformLocation(program, "boxCount"), count);
-    glUniform1f(glGetUniformLocation(program, "boxTop"), top);
-    glUniform3fv(glGetUniformLocation(program, "boxCenter"), count,
-                 reinterpret_cast<const float*>(centers.data()));
-    glUniform3fv(glGetUniformLocation(program, "boxHalfSize"), count,
-                 reinterpret_cast<const float*>(halfSizes.data()));
-    glUniform3fv(glGetUniformLocation(program, "boxFaceColor"), count * 6,
-                 reinterpret_cast<const float*>(faceColors.data()));
-}
-
-static std::vector<std::string> floorSpace(const std::string& lightFile)
-{
-    return {"look.glsl", "ground.glsl", "sand.glsl", "ash.glsl", "moss.glsl", "trees.glsl", "floor_rays.glsl", lightFile};
+    setUniform(program, "boxCount", static_cast<int>(boxes.size()));
+    setUniform(program, "boxTop", top);
+    setUniforms(program, "boxCenter", centers);
+    setUniforms(program, "boxHalfSize", halfSizes);
+    setUniforms(program, "boxFaceColor", faceColors);
 }
 
 RayRenderer::RayRenderer(const std::vector<Box>& sceneBoxes)
     : boxes(sceneBoxes),
-      windPrograms({"fullscreen.vert"}, floorSpace("wind.glsl")),
-      morphPrograms({"fullscreen.vert"}, floorSpace("morph.glsl")),
-      tumblePrograms({"fullscreen.vert"}, {"look.glsl", "tumble.frag"}),
+      windPrograms({"fullscreen.vert"},
+                   natureShader({"ash.glsl", "moss.glsl", "ground_color.glsl", "floor_rays.glsl", "wind.glsl"})),
+      morphPrograms({"fullscreen.vert"},
+                    natureShader({"ash.glsl", "moss.glsl", "ground_color.glsl", "floor_rays.glsl", "morph.glsl"})),
       copyPrograms({"fullscreen.vert"}, {"copy.frag"})
 {
     if (boxes.size() > maxBoxes)
@@ -71,7 +64,6 @@ RayRenderer::RayRenderer(const std::vector<Box>& sceneBoxes)
         throw std::runtime_error("floor_rays.glsl takes at most 16 boxes");
     }
 
-    glGenVertexArrays(1, &emptyVertexArray);
     glGenFramebuffers(1, &framebuffer);
     glGenTextures(1, &image);
     glGenQueries(1, &timer);
@@ -82,7 +74,6 @@ RayRenderer::~RayRenderer()
     glDeleteQueries(1, &timer);
     glDeleteTextures(1, &image);
     glDeleteFramebuffers(1, &framebuffer);
-    glDeleteVertexArrays(1, &emptyVertexArray);
 }
 
 void RayRenderer::resizeImage(int width, int height)
@@ -159,15 +150,14 @@ GLuint RayRenderer::begin(LookProgram& programs, const RenderSettings& settings,
 
     // Start over as soon as anything that affects the picture is different.
     std::vector<float> current = viewpoint;
-    current.insert(current.end(), {static_cast<float>(program), settings.stepSize,
-                                   static_cast<float>(settings.look), settings.resolution,
+    current.insert(current.end(), {static_cast<float>(program), settings.stepSize, settings.resolution,
                                    settings.autoResolution ? 1.0f : 0.0f,
                                    static_cast<float>(width), static_cast<float>(height)});
     const bool moved = current != lastViewpoint;
-    if (!lastViewpoint.empty() && lastViewpoint.size() > viewpoint.size() &&
-        lastViewpoint[viewpoint.size()] != static_cast<float>(program))
+    if (program != lastProgram)
     {
-        secondsPerPixel = 0.0;  // another space, with other costs
+        lastProgram = program;
+        secondsPerPixel = 0.0;  // another space or look, with other costs
     }
     if (moved)
     {
@@ -184,7 +174,6 @@ GLuint RayRenderer::begin(LookProgram& programs, const RenderSettings& settings,
 
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
-    glBindVertexArray(emptyVertexArray);
     glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
     glViewport(0, 0, imageWidth, imageHeight);
 
@@ -193,20 +182,20 @@ GLuint RayRenderer::begin(LookProgram& programs, const RenderSettings& settings,
     {
         jitter = glm::vec2(spread(framesInImage, 2), spread(framesInImage, 3)) - 0.5f;
     }
-    glUniform2fv(glGetUniformLocation(program, "jitter"), 1, glm::value_ptr(jitter));
-    glUniform2f(glGetUniformLocation(program, "imageSize"), static_cast<float>(imageWidth),
-                static_cast<float>(imageHeight));
-    glUniform1f(glGetUniformLocation(program, "tanHalfFov"), std::tan(verticalFieldOfView * 0.5f));
-    glUniform1f(glGetUniformLocation(program, "stepSize"), settings.stepSize);
-    glUniform3fv(glGetUniformLocation(program, "skyColor"), 1, glm::value_ptr(skyColor));
-    glUniform3fv(glGetUniformLocation(program, "sunDirection"), 1, glm::value_ptr(sunDirection));
+    setUniform(program, "jitter", jitter);
+    setUniform(program, "imageSize", glm::vec2(static_cast<float>(imageWidth), static_cast<float>(imageHeight)));
+    setUniform(program, "tanHalfFov", tanHalfView);
+    setUniform(program, "stepSize", settings.stepSize);
+    setUniform(program, "skyColor", skyColor);
+    setUniform(program, "sunDirection", lightDirection(settings.look));
     return program;
 }
 
-void RayRenderer::finish(Look look, bool moving, int width, int height)
+void RayRenderer::finish(Look look, int width, int height)
 {
-    // The simple look keeps its crisp single frame. If the scene itself moves, we never
+    // The simple look keeps its crisp single frame. Film grain never rests, so then we never
     // stop, and keep only the last few frames.
+    const bool moving = hasFilm(look);
     const int wanted = look == Look::Simple ? 1 : framesToAverage;
     const int kept = moving ? 10 : wanted;
     if (framesInImage < wanted || moving)
@@ -225,7 +214,7 @@ void RayRenderer::finish(Look look, bool moving, int width, int height)
         {
             glBeginQuery(GL_TIME_ELAPSED, timer);
         }
-        glDrawArrays(GL_TRIANGLES, 0, 3);
+        screen.draw();
         if (measure)
         {
             glEndQuery(GL_TIME_ELAPSED);
@@ -240,28 +229,21 @@ void RayRenderer::finish(Look look, bool moving, int width, int height)
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, width, height);
     const GLuint copyProgram = copyPrograms.use(look);
-    glUniform1i(glGetUniformLocation(copyProgram, "smoothEdges"),
-                look != Look::Simple && framesInImage < 4 ? 1 : 0);
+    setUniform(copyProgram, "smoothEdges", look != Look::Simple && framesInImage < 4);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, image);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
+    screen.draw();
 }
 
-static void append(std::vector<float>& list, const float* values, int count)
-{
-    list.insert(list.end(), values, values + count);
-}
-
-void RayRenderer::drawFloorSpace(const Camera& camera, const Nature* nature,
-                                 const RenderSettings& settings, int width, int height)
+void RayRenderer::draw(const Camera& camera, const Nature* nature, const RenderSettings& settings,
+                       int width, int height)
 {
     const bool wind = settings.space == Space::Wind;
     const Whirlpool& whirlpool = settings.whirlpool;
     const Morph& morph = settings.morph;
     const glm::mat4 eye(inverseMovement(camera.geometry(), camera.view()));  // camera -> world
 
-    std::vector<float> viewpoint;
-    append(viewpoint, glm::value_ptr(eye), 16);
+    std::vector<float> viewpoint(glm::value_ptr(eye), glm::value_ptr(eye) + 16);
     if (wind)
     {
         viewpoint.insert(viewpoint.end(), {whirlpool.swirl, whirlpool.pull, whirlpool.core,
@@ -281,55 +263,26 @@ void RayRenderer::drawFloorSpace(const Camera& camera, const Nature* nature,
     {
         nature->use(program, Geometry::Flat);
     }
-    glUniform1i(glGetUniformLocation(program, "showGrid"), settings.showGrid ? 1 : 0);
+    setUniform(program, "showGrid", settings.showGrid);
 
-    const glm::mat3 eyeRotation(eye);
-    const glm::vec3 eyePosition(eye[3]);
-    glUniform3fv(glGetUniformLocation(program, "eyePosition"), 1, glm::value_ptr(eyePosition));
-    glUniformMatrix3fv(glGetUniformLocation(program, "eyeRotation"), 1, GL_FALSE,
-                       glm::value_ptr(eyeRotation));
+    setUniform(program, "eyePosition", glm::vec3(eye[3]));
+    setUniform(program, "eyeRotation", glm::mat3(eye));
 
     if (wind)
     {
-        glUniform1f(glGetUniformLocation(program, "swirl"), whirlpool.swirl);
-        glUniform1f(glGetUniformLocation(program, "pull"), whirlpool.pull);
-        glUniform1f(glGetUniformLocation(program, "core"), whirlpool.core);
-        glUniform1i(glGetUniformLocation(program, "showWind"), settings.showWind ? 1 : 0);
+        setUniform(program, "swirl", whirlpool.swirl);
+        setUniform(program, "pull", whirlpool.pull);
+        setUniform(program, "core", whirlpool.core);
+        setUniform(program, "showWind", settings.showWind);
     }
     else
     {
         // Negative, so that distances shrink with height and the floor curls up
         // around us. Positive would curl it away, out of sight.
-        glUniform1f(glGetUniformLocation(program, "stretchX"), -morph.strength);
-        glUniform1f(glGetUniformLocation(program, "stretchZ"), -morph.strength * morph.shape);
+        setUniform(program, "stretchX", -morph.strength);
+        setUniform(program, "stretchZ", -morph.strength * morph.shape);
     }
-    finish(settings.look, settings.look == Look::Ugly || settings.look == Look::Jungle, width, height);
-}
-
-void RayRenderer::drawTumbleSpace(const FreeCamera& camera, const RenderSettings& settings, int width,
-                                  int height)
-{
-    const glm::dquat turned = camera.place();
-    const glm::vec4 place(turned.x, turned.y, turned.z, turned.w);
-    const glm::vec3 offset(camera.flatOffset());
-    const glm::mat3 axes(camera.axes());
-
-    std::vector<float> viewpoint;
-    append(viewpoint, glm::value_ptr(place), 4);
-    append(viewpoint, glm::value_ptr(offset), 3);
-    append(viewpoint, glm::value_ptr(axes), 9);
-    append(viewpoint, glm::value_ptr(settings.moments), 3);
-    viewpoint.push_back(settings.flatCopy ? 1.0f : 0.0f);
-    const GLuint tumbleProgram = begin(tumblePrograms, settings, viewpoint, width, height);
-
-    glUniform4fv(glGetUniformLocation(tumbleProgram, "eyePlace"), 1, glm::value_ptr(place));
-    glUniform1i(glGetUniformLocation(tumbleProgram, "flatCopy"), settings.flatCopy ? 1 : 0);
-    glUniform3fv(glGetUniformLocation(tumbleProgram, "eyeOffset"), 1, glm::value_ptr(offset));
-    glUniformMatrix3fv(glGetUniformLocation(tumbleProgram, "eyeRotation"), 1, GL_FALSE,
-                       glm::value_ptr(axes));
-    glUniform3fv(glGetUniformLocation(tumbleProgram, "moments"), 1,
-                 glm::value_ptr(settings.moments));
-    finish(settings.look, false, width, height);
+    finish(settings.look, width, height);
 }
 
 } // namespace engine

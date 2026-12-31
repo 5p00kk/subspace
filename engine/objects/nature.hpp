@@ -3,39 +3,27 @@
 #include "engine/core/geometry.hpp"
 #include "engine/core/gl.hpp"
 #include "engine/core/look.hpp"
-#include "engine/objects/ground.hpp"
+#include "engine/objects/ground_textures.hpp"
 #include "engine/objects/mold_mesh.hpp"
-#include "engine/objects/sand_texture.hpp"
 #include "engine/objects/tree_model.hpp"
 
+#include <string>
 #include <vector>
 
 namespace engine
 {
 
-// The pictures of sand and the shape of the dunes, on the GPU.
-class GroundTextures
-{
-public:
-    GroundTextures(const SandTexture& ripples, const SandTexture& grains, const GroundMap& map);
-    ~GroundTextures();
-    GroundTextures(const GroundTextures&) = delete;
-    GroundTextures& operator=(const GroundTextures&) = delete;
+// Files for a fragment shader that knows the ground and the trees, followed by its own.
+std::vector<std::string> natureShader(const std::vector<std::string>& files);
 
-private:
-    friend class Nature;
-    GLuint textures[3] = {};  // ripples, grains, map
-    float reach = 0.0f;
-};
-
-// Sand and trees for the pretty and ugly looks, on the GPU. Shared by both renderers.
+// The ground and the trees for all but the simple look, on the GPU. Shared by both renderers.
 class Nature
 {
 public:
     // "treeModels" are the trees to choose from. Keeps a reference to "ground", which must
     // live longer. The look decides where the light comes from.
     Nature(const std::vector<Tree>& trees, const std::vector<TreeModel>& treeModels,
-           const GroundTextures& ground, Look look = Look::Pretty);
+           const GroundTextures& ground, Look look);
     ~Nature();
     Nature(const Nature&) = delete;
     Nature& operator=(const Nature&) = delete;
@@ -43,7 +31,7 @@ public:
     // Works out the sunlight in one geometry, unless that is done. Needed before drawing in it.
     void prepare(Geometry geometry);
 
-    // Give a program that contains sand.glsl or trees.glsl what it needs. Sunlight falls
+    // Select a program made with natureShader(), and give it what it needs. Sunlight falls
     // differently in each geometry; bent light uses the flat one.
     void use(GLuint program, Geometry geometry) const;
 
@@ -82,14 +70,16 @@ private:
     void makeShadow(Geometry geometry);
     void makeTreeLight(Geometry geometry);
 
-    // The sunlight in one geometry.
+    // Where the trees stand and what the sun reaches, in one geometry.
     struct Sunlight
     {
-        std::vector<glm::dmat4> treeModels;
+        std::vector<glm::dmat4> treeModels;    // each tree's own place -> world
+        std::vector<glm::mat4> treeFromWorld;  // and back
         GLuint shadow = 0;  // on the floor
         GLuint treeLight = 0;
         GLuint treeLightBuffer = 0;
     };
+    Sunlight& sunlightIn(Geometry geometry);
     const Sunlight& sunlightIn(Geometry geometry) const;
 
     const GroundTextures& ground;

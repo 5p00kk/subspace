@@ -2,40 +2,36 @@
 #include "panel.hpp"
 #include "scene.hpp"
 #include "settings.hpp"
-#include "shared/controls.hpp"
 #include "shared/draw_timer.hpp"
+#include "shared/program.hpp"
 
 #include <glm/glm.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <exception>
 #include <string>
 
 using namespace engine;
 
-// What the key callback can reach.
+// What the callbacks can reach.
 struct App
 {
     Settings settings;
-    bool showPanel = true;
-    bool steering = false;  // the mouse turns the camera, and its cursor is hidden
+    Controls controls;
     bool takeScreenshot = false;
     bool toggleRecording = false;
-    bool jump = false;  // the jump key went down since the last frame
 };
 
-// Single key presses. Held movement keys are read in readMoveKeys() instead.
+// Single key presses. Held movement keys are read in controls.hpp instead.
 static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int /*mods*/)
 {
-    App* app = static_cast<App*>(glfwGetWindowUserPointer(window));
-    if (app == nullptr || action != GLFW_PRESS || Menu::wantsKeyboard())
+    if (action != GLFW_PRESS || Menu::wantsKeyboard())
     {
         return;
     }
-
-    Settings& settings = app->settings;
+    App& app = *static_cast<App*>(glfwGetWindowUserPointer(window));
+    Settings& settings = app.settings;
     switch (key)
     {
     case GLFW_KEY_G:
@@ -44,66 +40,27 @@ static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int
     case GLFW_KEY_P:
         settings.look = static_cast<Look>((static_cast<int>(settings.look) + 1) % looksShown);
         break;
-    case GLFW_KEY_F:
-        settings.flyAhead = !settings.flyAhead;
-        break;
     case GLFW_KEY_H:
         settings.showHands = !settings.showHands;
-        break;
-    case GLFW_KEY_M:
-        settings.music = !settings.music;
         break;
     case GLFW_KEY_V:
         settings.fly = !settings.fly;
         break;
-    case GLFW_KEY_SPACE:
-        app->jump = true;
-        break;
-    case GLFW_KEY_TAB:
-        // The menu needs the mouse, and playing needs it captured.
-        app->showPanel = !app->showPanel;
-        app->steering = !app->showPanel;
-        break;
     case GLFW_KEY_F9:
-        app->toggleRecording = true;
-        break;
-    case GLFW_KEY_F11:
-        settings.fullscreen = !settings.fullscreen;
+        app.toggleRecording = true;
         break;
     case GLFW_KEY_F12:
-        app->takeScreenshot = true;
-        break;
-    case GLFW_KEY_ESCAPE:
-        // The first press frees the mouse and shows the menu, the second one quits.
-        if (app->steering)
-        {
-            app->showPanel = true;
-            app->steering = false;
-        }
-        else
-        {
-            glfwSetWindowShouldClose(window, GLFW_TRUE);
-        }
+        app.takeScreenshot = true;
         break;
     default:
+        app.controls.onKey(window, key, settings);
         break;
     }
 }
 
-// Clicking the scene, but not the panel, captures the mouse.
 static void onMouseButton(GLFWwindow* window, int /*button*/, int action, int /*mods*/)
 {
-    // The panel's last answer still stands while it is hidden, so check that too.
-    App* app = static_cast<App*>(glfwGetWindowUserPointer(window));
-    if (app == nullptr)
-    {
-        return;
-    }
-    const bool onPanel = app->showPanel && Menu::wantsMouse();
-    if (action == GLFW_PRESS && !onPanel)
-    {
-        app->steering = true;
-    }
+    static_cast<App*>(glfwGetWindowUserPointer(window))->controls.onMouseButton(action);
 }
 
 // Moves the shape smoothly between its two ends, starting from where it is now.
@@ -117,17 +74,6 @@ static void sweepShape(Settings& settings, double& phase, double seconds)
     }
     phase += 0.35 * seconds;
     shape = static_cast<float>(std::cos(phase));
-}
-
-static Camera makeStartCamera(Geometry geometry)
-{
-    return Camera(geometry, glm::dvec3(0.0, 2.2, 12.0), glm::radians(-8.0));
-}
-
-// Except in the simple look, we walk on the dunes.
-static GroundShape groundIn(const Settings& settings)
-{
-    return settings.look == Look::Simple ? GroundShape() : GroundShape(groundHeight);
 }
 
 // A red square in the corner of the window. It is not in the video.
@@ -146,15 +92,13 @@ static void run(GLFWwindow* window)
     App app;
     Settings& settings = app.settings;
     glfwSetWindowUserPointer(window, &app);
+    glfwSetKeyCallback(window, onKey);
+    glfwSetMouseButtonCallback(window, onMouseButton);
 
     Renderer renderer(makeScene());
     Panel panel(window);
     DrawTimer drawTimer;
-    Camera camera = makeStartCamera(geometryOf(settings.space));
-    FreeCamera freeCamera{glm::dvec3(settings.moments)};
-    MouseCapture mouseCapture;
-    MouseLook mouseLook;
-    FullscreenSwitch fullscreenSwitch;
+    Camera camera(geometryOf(settings.space), glm::dvec3(0.0, 2.2, 12.0), glm::radians(-8.0));
     Music music;
     Recorder recorder(PROJECT_FOLDER "/recordings",
                       {[&music](const std::string& path)
@@ -166,21 +110,15 @@ static void run(GLFWwindow* window)
                            music.stopCapture();
                        }});
     Walker walker;
-    walker.stand(camera, groundIn(settings));
+    walker.stand(camera, groundIn(settings.look));
     double sweepPhase = 0.0;
 
-    double lastTime = glfwGetTime();
+    FrameStart frameStart(window);
     while (!glfwWindowShouldClose(window))
     {
         glfwPollEvents();
-        fullscreenSwitch.update(window, settings.fullscreen);
-        mouseCapture.update(window, app.steering, glfwGetTime());
-
-        // Scale movement by elapsed time so speed does not depend on frame rate.
-        // The cap prevents a big jump after the program stalls.
-        const double now = glfwGetTime();
-        const double seconds = std::min(now - lastTime, 0.1);
-        lastTime = now;
+        const FrameStart::Input input = frameStart.update(settings, app.controls);
+        const double seconds = input.seconds;
 
         if (camera.geometry() != geometryOf(settings.space))
         {
@@ -188,47 +126,21 @@ static void run(GLFWwindow* window)
         }
         sweepShape(settings, sweepPhase, seconds);
 
-        const glm::dvec2 look = mouseLook.update(window);
-        const bool typing = Menu::wantsKeyboard();
-        const glm::dvec3 direction = typing ? glm::dvec3(0.0) : readMoveKeys(window);
-        if (settings.space == Space::Tumble)
+        camera.turn(input.look.x, input.look.y);
+        if (settings.fly)
         {
-            const double speed = 2.0;  // this space is small: about 12 units around
-            const double roll = typing ? 0.0 : keyAxis(window, GLFW_KEY_Q, GLFW_KEY_E);
-            freeCamera.turn(look.x, look.y, roll * seconds);
-
-            const glm::dvec3 ahead(0.0, 0.0, settings.flyAhead ? -1.0 : 0.0);
-            freeCamera.setFlat(settings.flatCopy);
-            freeCamera.move((direction + ahead) * speed * seconds, glm::dvec3(settings.moments));
+            const double speed = 7.0;  // units per second
+            walker.fly(camera, readMoveKeys(window) * speed * seconds);
         }
         else
         {
-            camera.turn(look.x, look.y);
-            if (settings.fly)
-            {
-                const double speed = 7.0;  // units per second
-                walker.fly(camera, direction * speed * seconds);
-            }
-            else
-            {
-                Walker::Input input;
-                input.direction = typing ? glm::dvec3(0.0) : readWalkKeys(window);
-                input.run = glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS;
-                input.jump = app.jump;
-                walker.update(camera, input, groundIn(settings), seconds);
-            }
+            walker.update(camera, readWalkKeys(window, app.controls.jump), groundIn(settings.look), seconds);
         }
-        app.jump = false;
+        app.controls.jump = false;
 
-        Motion motion = walker.motion();
-        if (settings.space == Space::Tumble)
-        {
-            motion = Motion();
-            motion.airborne = 0.6f;  // floating
-        }
         music.setMood(settings.look == Look::Ugly ? Mood::Gloomy : Mood::Calm);
         music.setVolume(settings.music ? settings.musicVolume : 0.0f);
-        renderer.moveHands(motion, glm::vec2(look), static_cast<float>(seconds));
+        renderer.moveHands(walker.motion(), glm::vec2(input.look), static_cast<float>(seconds));
 
         // The framebuffer can be larger than the window on HiDPI screens, and
         // has no size at all while the window is minimised.
@@ -238,14 +150,7 @@ static void run(GLFWwindow* window)
         height = std::max(height, 1);
 
         drawTimer.start();
-        if (settings.space == Space::Tumble)
-        {
-            renderer.draw(freeCamera, settings, width, height);
-        }
-        else
-        {
-            renderer.draw(camera, settings, width, height);
-        }
+        renderer.draw(camera, settings, width, height);
         drawTimer.stop();
 
         // Before drawing the panel, so it is not in the picture.
@@ -274,68 +179,20 @@ static void run(GLFWwindow* window)
             drawRecordingLight(width, height);
         }
 
-        if (app.showPanel)
+        if (app.controls.showMenu)
         {
             const Panel::Actions actions =
-                panel.draw(settings, app.steering, drawTimer.milliseconds(), describePlace(freeCamera.place()),
-                           recorder.recording(), recorder.status(glfwGetTime()));
+                panel.draw(settings, app.controls.steering, drawTimer.milliseconds(), recorder.recording(),
+                           recorder.status(glfwGetTime()));
             app.takeScreenshot = app.takeScreenshot || actions.screenshot;
             app.toggleRecording = app.toggleRecording || actions.record;
         }
 
         glfwSwapBuffers(window);
     }
-
-    glfwSetWindowUserPointer(window, nullptr);
 }
 
 int main()
 {
-    glfwSetErrorCallback(
-        [](int code, const char* message)
-        {
-            std::fprintf(stderr, "GLFW error %d: %s\n", code, message);
-        });
-    if (!glfwInit())
-    {
-        return 1;
-    }
-
-    // Ask for modern OpenGL: 3.3 core, no legacy fixed-function pipeline.
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
-    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-    glfwWindowHint(GLFW_SAMPLES, 4);  // smooth edges in flat and hyperbolic space
-
-    GLFWwindow* window = glfwCreateWindow(1280, 720, "hyperspace", nullptr, nullptr);
-    if (!window)
-    {
-        glfwTerminate();
-        return 1;
-    }
-    glfwMakeContextCurrent(window);
-    glfwSwapInterval(1);  // vsync
-
-    glfwSetKeyCallback(window, onKey);
-    glfwSetMouseButtonCallback(window, onMouseButton);
-
-    std::printf("OpenGL %s\nGPU    %s\n",
-                reinterpret_cast<const char*>(glGetString(GL_VERSION)),
-                reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
-    std::fflush(stdout);
-
-    int exitCode = 0;
-    try
-    {
-        run(window);
-    }
-    catch (const std::exception& error)
-    {
-        std::fprintf(stderr, "error: %s\n", error.what());
-        exitCode = 1;
-    }
-
-    glfwDestroyWindow(window);
-    glfwTerminate();
-    return exitCode;
+    return runInWindow("hyperspace", run);
 }

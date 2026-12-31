@@ -4,8 +4,6 @@
 #include "engine/core/space.hpp"
 #include "engine/core/whirlpool.hpp"
 
-#include <glm/glm.hpp>
-
 namespace engine
 {
 
@@ -25,10 +23,6 @@ struct RenderSettings
 
     // Morphing space
     Morph morph;
-
-    // Tumbling space. The moments are the proportions of a phone.
-    glm::vec3 moments{0.25f, 1.0f, 1.2f};
-    bool flatCopy = false;  // show the scene without the bending
 
     // Quality, where light bends
     float stepSize = 0.25f;      // smaller follows bent light more exactly, but is slower

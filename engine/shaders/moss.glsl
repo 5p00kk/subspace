@@ -1,16 +1,15 @@
-
 // The ground of the jungle look: wet moss with flat stones in it. Joined after sand.glsl.
 
 float mossNoise(vec2 position)
 {
-    return 0.55 * skyNoise(position) + 0.30 * skyNoise(position * 2.3 + 7.0) + 0.15 * skyNoise(position * 5.1 + 3.0);
+    return 0.55 * softNoise(position) + 0.30 * softNoise(position * 2.3 + 7.0) + 0.15 * softNoise(position * 5.1 + 3.0);
 }
 
 // Soft cushions with fine tufts on them.
 float mossLumps(vec2 position)
 {
-    return 0.22 * skyNoise(position * 1.3) + 0.085 * skyNoise(position * 3.7 + 5.0) +
-           0.022 * skyNoise(position * 11.0) + 0.008 * skyNoise(position * 34.0);
+    return 0.22 * softNoise(position * 1.3) + 0.085 * softNoise(position * 3.7 + 5.0) +
+           0.022 * softNoise(position * 11.0) + 0.008 * softNoise(position * 34.0);
 }
 
 // From dark green to a light, grayish green. "grit" is fine noise from 0 to 1.
@@ -37,11 +36,11 @@ vec3 mossAt(vec2 position, vec2 pixel, vec3 ground, vec3 sun, float lit, float o
     slope *= detail / e;
 
     // Stones lie where this is high. Moss grows over their edges.
-    float stone = smoothstep(0.63, 0.68, mossNoise(position * 0.55 + 50.0) + 0.05 * (skyNoise(position * 6.0) - 0.5));
+    float stone = smoothstep(0.63, 0.68, mossNoise(position * 0.55 + 50.0) + 0.05 * (softNoise(position * 6.0) - 0.5));
     slope *= mix(1.0, 0.25, stone);
     vec3 normal = normalize(vec3(-ground.y - slope.x, 1.0, -ground.z - slope.y));
 
-    float grit = mix(0.5, 0.45 * skyNoise(position * 24.0) + 0.55 * skyNoise(position * 67.0), detail);
+    float grit = mix(0.5, 0.45 * softNoise(position * 24.0) + 0.55 * softNoise(position * 67.0), detail);
     vec3 color = mix(mossColor(position, grit), stoneColor(position, grit), stone);
     color *= 0.60 + 0.40 * smoothstep(0.07, 0.25, here);  // dark and wet in the dips
     return lightSurface(color, dot(normal, sun), normal.y, lit, open, 0.0);

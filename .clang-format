@@ -1,7 +1,7 @@
 BasedOnStyle: LLVM
 BreakBeforeBraces: Allman
 IndentWidth: 4
-ColumnLimit: 100
+ColumnLimit: 0
 PointerAlignment: Left
 AllowShortFunctionsOnASingleLine: None
 AllowShortLambdasOnASingleLine: None
