@@ -17,15 +17,15 @@ public:
 
     struct Actions
     {
-        bool backToStart = false;
         bool screenshot = false;
         bool record = false;  // start or stop
     };
 
     // Call once per frame. Edits the settings directly and draws over the scene.
+    // "drawingTime" is how long the scene takes, in milliseconds.
     // "place" describes where we are in tumbling space.
-    Actions draw(Settings& settings, bool mouseCaptured, const std::string& place, bool recording,
-                 const std::string& recordingStatus);
+    Actions draw(Settings& settings, bool mouseCaptured, double drawingTime, const std::string& place,
+                 bool recording, const std::string& recordingStatus);
 
     // True while a click or key press is meant for the panel and not the scene.
     static bool wantsMouse();

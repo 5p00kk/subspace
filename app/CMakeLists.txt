@@ -15,7 +15,7 @@ target_compile_features(imgui PUBLIC cxx_std_20)
 target_include_directories(imgui SYSTEM PUBLIC ${IMGUI} ${IMGUI}/backends)
 target_link_libraries(imgui PUBLIC glfw ${CMAKE_DL_LIBS})
 
-add_executable(app main.cpp panel.cpp scene.cpp widgets.cpp)
+add_executable(app draw_timer.cpp main.cpp panel.cpp scene.cpp widgets.cpp)
 target_compile_options(app PRIVATE -Wall -Wextra)
 target_compile_definitions(app PRIVATE
   PROJECT_FOLDER="${PROJECT_SOURCE_DIR}"

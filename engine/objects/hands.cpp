@@ -4,10 +4,14 @@
 #include "engine/core/view.hpp"
 
 #include <glm/gtc/constants.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <utility>
+#include <vector>
 
 namespace engine
 {
@@ -15,9 +19,13 @@ namespace engine
 namespace
 {
 
-// Must match hands.frag.
+// Must match hand_shape.glsl and hands.vert.
 const int fingerCount = 5;  // index, middle, ring, little finger, thumb
 const int jointCount = 5;   // from the wrist to the fingertip
+const int boneCount = 17;   // forearm, hand, three in each finger and three in the thumb
+const int firstFingerBone = 2;
+const int bonesPerFinger = 3;
+const float sleeveStart = 0.17f;  // part of the way from the wrist to the elbow
 
 // One arm, in the camera's frame: +x right, +y up, -z forward. The w of each joint is
 // how thick the finger is there.
@@ -28,6 +36,7 @@ struct Arm
     glm::vec4 wrist;
     glm::vec4 elbow;
     glm::vec3 back;  // out of the back of the hand
+    glm::mat4 bones[boneCount];  // where each bone is and how it is turned
 };
 
 using Pose = Hands::Pose;
@@ -81,6 +90,15 @@ Pose makePose(const Motion& motion, const glm::vec2& sway, double time, bool lef
     return pose;
 }
 
+// A bone that starts at "origin" and points along z.
+glm::mat4 makeBone(const glm::vec3& origin, const glm::vec3& along, const glm::vec3& up)
+{
+    const glm::vec3 z = glm::normalize(along);
+    const glm::vec3 x = glm::normalize(glm::cross(up, z));
+    return glm::mat4(glm::vec4(x, 0.0f), glm::vec4(glm::cross(z, x), 0.0f), glm::vec4(z, 0.0f),
+                     glm::vec4(origin, 1.0f));
+}
+
 Arm makeArm(const Pose& pose, double time, bool left)
 {
     // The hand's own axes. "across" points from the thumb to the little finger.
@@ -108,6 +126,8 @@ Arm makeArm(const Pose& pose, double time, bool left)
 
     Arm arm;
     arm.back = back;
+    arm.bones[0] = makeBone(pose.wrist, pose.elbow - pose.wrist, back);
+    arm.bones[1] = makeBone(pose.wrist, ahead, back);
     for (int i = 0; i < 4; ++i)
     {
         const Finger& finger = fingers[i];
@@ -125,10 +145,12 @@ Arm makeArm(const Pose& pose, double time, bool left)
         for (int part = 0; part < 3; ++part)
         {
             const glm::vec3 direction = straight * std::cos(bend) - back * std::sin(bend);
+            const glm::vec3 up = back * std::cos(bend) + straight * std::sin(bend);
+            arm.bones[firstFingerBone + i * bonesPerFinger + part] = makeBone(position, direction, up);
             position += finger.lengths[part] * direction;
             const float thickness[] = {0.0087f, 0.0077f, 0.0063f};
             joints[part + 2] = glm::vec4(position, thickness[part] * finger.thickness);
-            arm.nails[i] = back * std::cos(bend) + straight * std::sin(bend);
+            arm.nails[i] = up;
             bend += pose.curl * (0.85f + 0.16f * static_cast<float>(i)) + own;
         }
     }
@@ -147,6 +169,10 @@ Arm makeArm(const Pose& pose, double time, bool left)
     thumb[3] = glm::vec4(position += 0.032f * middle, 0.0105f);
     thumb[4] = glm::vec4(position += 0.025f * last, 0.0084f);
     arm.nails[4] = glm::normalize(back * 0.8f - across * 0.6f);
+    glm::mat4* thumbBones = arm.bones + firstFingerBone + 4 * bonesPerFinger;
+    thumbBones[0] = makeBone(glm::vec3(thumb[0]), out, arm.nails[4]);
+    thumbBones[1] = makeBone(glm::vec3(thumb[2]), middle, arm.nails[4]);
+    thumbBones[2] = makeBone(glm::vec3(thumb[3]), last, arm.nails[4]);
     arm.nails[4] = glm::normalize(arm.nails[4] - last * glm::dot(arm.nails[4], last));
 
     arm.wrist = glm::vec4(pose.wrist, 0.0190f);
@@ -165,8 +191,204 @@ Arm makeArm(const Pose& pose, double time, bool left)
         arm.wrist.x = -arm.wrist.x;
         arm.elbow.x = -arm.elbow.x;
         arm.back.x = -arm.back.x;
+        for (glm::mat4& bone : arm.bones)
+        {
+            bone = glm::scale(glm::mat4(1.0f), glm::vec3(-1.0f, 1.0f, 1.0f)) * bone;
+        }
     }
     return arm;
+}
+
+// The pose the mesh is made in: fingers stretched and apart, so that none melt together.
+Arm restingArm()
+{
+    Pose pose = makePose(Motion(), glm::vec2(0.0f), 0.0, false);
+    pose.curl = 0.12f;
+    pose.spread = 1.0f;
+    return makeArm(pose, 0.0, false);
+}
+
+// Distance to a rod that is a.w thick at one end and b.w at the other.
+float rod(const glm::vec3& p, const glm::vec4& a, const glm::vec4& b)
+{
+    const glm::vec3 along(b - a);
+    const float part = glm::clamp(glm::dot(p - glm::vec3(a), along) / glm::dot(along, along), 0.0f, 1.0f);
+    return glm::length(p - glm::vec3(a) - part * along) - glm::mix(a.w, b.w, part);
+}
+
+// The smaller of two distances, with a rounded seam about "size" wide.
+float melt(float a, float b, float size)
+{
+    const float h = std::max(size - std::abs(a - b), 0.0f) / size;
+    return std::min(a, b) - 0.25f * h * h * size;
+}
+
+// Hand and wrist, up to a little way into the sleeve. The formula is the one in
+// hand_shape.glsl, which pulls every vertex back onto it when the hand has moved.
+// u is the finger a vertex belongs to.
+MeshData makeSkin(const Arm& arm)
+{
+    const glm::vec4 inSleeve = glm::mix(arm.wrist, arm.elbow, sleeveStart + 0.09f);
+    const auto fingerPart = [&arm](const glm::vec3& p, int finger, int part)
+    {
+        const glm::vec4* joints = arm.joints + finger * jointCount;
+        return rod(p, joints[part], joints[part + 1]);
+    };
+    const Shape shape = [&](const glm::vec3& p)
+    {
+        float palm = 1e9f;
+        float fingers = 1e9f;
+        for (int i = 0; i < fingerCount; ++i)
+        {
+            palm = melt(palm, fingerPart(p, i, 0), 0.012f);
+            const float finger = melt(melt(fingerPart(p, i, 1), fingerPart(p, i, 2), 0.004f),
+                                      fingerPart(p, i, 3), 0.004f);
+            fingers = std::min(fingers, finger);
+        }
+        return melt(melt(palm, fingers, 0.009f), rod(p, arm.wrist, inSleeve), 0.018f);
+    };
+
+    glm::vec3 low = glm::min(glm::vec3(arm.wrist), glm::vec3(inSleeve)) - 0.035f;
+    glm::vec3 high = glm::max(glm::vec3(arm.wrist), glm::vec3(inSleeve)) + 0.035f;
+    for (const glm::vec4& joint : arm.joints)
+    {
+        low = glm::min(low, glm::vec3(joint) - 0.02f);
+        high = glm::max(high, glm::vec3(joint) + 0.02f);
+    }
+    MeshData mesh = meshFromShape(shape, low, high, 0.003f);
+
+    for (MeshVertex& vertex : mesh.vertices)
+    {
+        const glm::vec3& p = vertex.position;
+        int owner = 0;
+        float closest = 1e9f;
+        for (int i = 0; i < fingerCount; ++i)
+        {
+            const float d = std::min({fingerPart(p, i, 1), fingerPart(p, i, 2), fingerPart(p, i, 3)});
+            if (d < closest)
+            {
+                closest = d;
+                owner = i;
+            }
+        }
+        vertex.u = static_cast<float>(owner);
+
+        // How far each bone it could follow is. The thumb starts moving at the wrist, but
+        // its first two parts are one bone.
+        const bool thumb = owner == fingerCount - 1;
+        float palm = 1e9f;
+        for (int i = 0; i < fingerCount - 1; ++i)
+        {
+            palm = std::min(palm, fingerPart(p, i, 0));
+        }
+        const int own = firstFingerBone + owner * bonesPerFinger;
+        const std::pair<int, float> all[] = {
+            {0, rod(p, arm.wrist, inSleeve)},
+            {1, palm},
+            {own, thumb ? std::min(fingerPart(p, owner, 0), fingerPart(p, owner, 1)) : fingerPart(p, owner, 1)},
+            {own + 1, fingerPart(p, owner, 2)},
+            {own + 2, fingerPart(p, owner, 3)},
+        };
+        float nearest = 1e9f;
+        for (const auto& [bone, distance] : all)
+        {
+            nearest = std::min(nearest, distance);
+        }
+
+        // Near a joint two bones are about equally close, and share the vertex.
+        std::vector<std::pair<float, int>> shares;
+        for (const auto& [bone, distance] : all)
+        {
+            shares.emplace_back(std::exp(-(distance - nearest) / (bone < 2 ? 0.005f : 0.003f)), bone);
+        }
+        std::sort(shares.rbegin(), shares.rend());
+        float sum = 0.0f;
+        for (std::size_t i = 0; i < 4; ++i)
+        {
+            sum += shares[i].first;
+        }
+        BoneWeights weights;
+        for (std::size_t i = 0; i < 4; ++i)
+        {
+            weights.bones[i] = static_cast<std::uint8_t>(shares[i].second);
+            weights.weights[i] = shares[i].first / sum;
+        }
+        mesh.bones.push_back(weights);
+    }
+    return mesh;
+}
+
+// The sleeve is a tube of cloth with folds, so it is laid out in rings.
+// u is the angle around the arm, and v how far it is from the cuff.
+MeshData makeSleeve(const Arm& arm)
+{
+    const glm::vec3 wrist(arm.wrist);
+    const float size = glm::length(glm::vec3(arm.elbow) - wrist);
+    const glm::vec3 along = (glm::vec3(arm.elbow) - wrist) / size;
+    const glm::vec3 side = glm::normalize(glm::cross(along, arm.back));
+    const glm::vec3 top = glm::cross(side, along);
+    const auto radiusAt = [size](float place, float angle)
+    {
+        const float way = place / size;
+        const float folds = std::sin(place * 190.0f + 1.6f * std::sin(angle + 1.0f) + 0.8f * std::sin(3.0f * angle));
+        return glm::mix(0.034f, 0.055f, glm::clamp((way - sleeveStart) / (1.0f - sleeveStart), 0.0f, 1.0f)) +
+               0.0016f * folds + 0.0012f * std::sin(2.0f * angle + way * 14.0f);
+    };
+
+    // The rings go from inside the cuff, around its edge, and up to behind the elbow.
+    struct Ring
+    {
+        float place;     // from the wrist
+        float outwards;  // from the middle of the cloth
+        float turned;    // where the cloth faces: 1 out, -1 in, 0 towards the hand
+    };
+    const float thickness = 0.0027f;
+    const float cuff = sleeveStart * size;
+    std::vector<Ring> rings;
+    for (int i = 3; i > 0; --i)
+    {
+        rings.push_back({cuff + 0.010f * static_cast<float>(i), -thickness, -1.0f});
+    }
+    for (int i = 0; i <= 6; ++i)
+    {
+        const float turned = std::sin(glm::half_pi<float>() * (static_cast<float>(i) / 3.0f - 1.0f));
+        rings.push_back({cuff - thickness * std::sqrt(std::max(1.0f - turned * turned, 0.0f)), thickness * turned, turned});
+    }
+    for (float place = cuff + 0.004f; place < 1.2f * size; place += 0.004f)
+    {
+        rings.push_back({place, thickness, 1.0f});
+    }
+
+    MeshData mesh;
+    const int around = 48;
+    for (const Ring& ring : rings)
+    {
+        for (int i = 0; i <= around; ++i)
+        {
+            const float angle = glm::two_pi<float>() * (static_cast<float>(i) / static_cast<float>(around) - 0.5f);
+            const glm::vec3 out = std::sin(angle) * side + std::cos(angle) * top;
+            const glm::vec3 onwards = std::cos(angle) * side - std::sin(angle) * top;
+            const float radius = radiusAt(ring.place, angle);
+            const float e = 0.001f;
+            const float slopeAlong = (radiusAt(ring.place + e, angle) - radiusAt(ring.place - e, angle)) / (2.0f * e);
+            const float slopeAround = (radiusAt(ring.place, angle + e) - radiusAt(ring.place, angle - e)) / (2.0f * e);
+            const glm::vec3 cloth = glm::normalize(out - slopeAlong * along - slopeAround / radius * onwards);
+            const float edge = std::sqrt(std::max(1.0f - ring.turned * ring.turned, 0.0f));
+            mesh.vertices.push_back({wrist + ring.place * along + (radius + ring.outwards) * out, ring.place - cuff,
+                                     glm::normalize(ring.turned * cloth - edge * along), angle});
+            mesh.bones.push_back({{0, 0, 0, 0}, {1.0f, 0.0f, 0.0f, 0.0f}});
+        }
+    }
+    const std::uint32_t row = around + 1;
+    for (std::uint32_t ring = 0; ring + 1 < rings.size(); ++ring)
+    {
+        for (std::uint32_t i = 0; i < around; ++i)
+        {
+            const std::uint32_t a = ring * row + i;
+            mesh.triangles.insert(mesh.triangles.end(), {a, a + row + 1, a + row, a, a + 1, a + row + 1});
+        }
+    }
+    return mesh;
 }
 
 // Pulls a value towards its goal like a spring with some friction. A soft spring lags
@@ -186,10 +408,13 @@ void spring(Value& value, Value& speed, const Value& goal, float stiffness, floa
 } // namespace
 
 Hands::Hands()
-    : programs({"fullscreen.vert"}, {"look.glsl", "ground.glsl", "sand.glsl", "trees.glsl", "hands.frag"})
+    : programs({"hand_shape.glsl", "hands.vert"},
+               {"look.glsl", "ground.glsl", "sand.glsl", "trees.glsl", "hand_shape.glsl", "hands.frag"}),
+      newSkin(std::async(std::launch::async, []
+      {
+          return makeSkin(restingArm());
+      }))
 {
-    glGenVertexArrays(1, &emptyVertexArray);
-
     // At rest until the first update().
     for (int i = 0; i < 2; ++i)
     {
@@ -199,7 +424,8 @@ Hands::Hands()
 
 Hands::~Hands()
 {
-    glDeleteVertexArrays(1, &emptyVertexArray);
+    destroyMesh(skin);
+    destroyMesh(sleeve);
 }
 
 void Hands::update(const Motion& newMotion, const glm::vec2& look, float seconds)
@@ -233,11 +459,19 @@ void Hands::update(const Motion& newMotion, const glm::vec2& look, float seconds
 
 void Hands::draw(const Nature& nature, Look look, const Light& light, int width, int height)
 {
+    if (skin.vertexArray == 0)
+    {
+        skin = uploadMesh(newSkin.get());
+        sleeve = uploadMesh(makeSleeve(restingArm()));
+    }
+
+    // Always in front of the world, even when we stand in a tree.
     glViewport(0, 0, width, height);
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_CULL_FACE);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_TRUE);
+    glClear(GL_DEPTH_BUFFER_BIT);
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LESS);
+    glEnable(GL_CULL_FACE);
 
     const GLuint program = programs.use(look);
     nature.use(program, Geometry::Flat);
@@ -247,15 +481,21 @@ void Hands::draw(const Nature& nature, Look look, const Light& light, int width,
     };
     const float tanHalfView = std::tan(verticalFieldOfView * 0.5f);
     const float aspect = static_cast<float>(width) / static_cast<float>(height);
-    glUniform2f(location("halfView"), tanHalfView * aspect, tanHalfView);
+    glUniformMatrix4fv(location("projection"), 1, GL_FALSE,
+                       glm::value_ptr(glm::perspective(verticalFieldOfView, aspect, 0.02f, 3.0f)));
     glUniform1f(location("pixelSize"), 2.0f * tanHalfView / static_cast<float>(height));
     glUniformMatrix4fv(location("worldFromCamera"), 1, GL_FALSE, glm::value_ptr(light.worldFromCamera));
     glUniform3fv(location("sunDirection"), 1, glm::value_ptr(sunDirection));
     glUniform3fv(location("cameraSun"), 1, glm::value_ptr(light.cameraSun));
     glUniform3fv(location("cameraUp"), 1, glm::value_ptr(light.cameraUp));
     glUniform1i(location("treeShadows"), light.treeShadows ? 1 : 0);
-    glBindVertexArray(emptyVertexArray);
 
+    glm::mat4 toBones[boneCount];  // from the pose the mesh was made in
+    const Arm resting = restingArm();
+    for (int i = 0; i < boneCount; ++i)
+    {
+        toBones[i] = glm::inverse(resting.bones[i]);
+    }
     for (const bool left : {true, false})
     {
         const Arm arm = makeArm(poses[left ? 0 : 1], time, left);
@@ -265,37 +505,22 @@ void Hands::draw(const Nature& nature, Look look, const Light& light, int width,
         glUniform4fv(location("elbow"), 1, glm::value_ptr(arm.elbow));
         glUniform3fv(location("handBack"), 1, glm::value_ptr(arm.back));
 
-        // The box around the arm, and the part of the screen it covers. The elbow can
-        // be level with the eye, so points too close to it are moved ahead a little.
-        glm::vec3 low = glm::min(glm::vec3(arm.wrist), glm::vec3(arm.elbow)) - 0.06f;
-        glm::vec3 high = glm::max(glm::vec3(arm.wrist), glm::vec3(arm.elbow)) + 0.06f;
-        for (const glm::vec4& joint : arm.joints)
+        glm::mat4 bones[boneCount];
+        for (int i = 0; i < boneCount; ++i)
         {
-            low = glm::min(low, glm::vec3(joint) - 0.02f);
-            high = glm::max(high, glm::vec3(joint) + 0.02f);
+            bones[i] = arm.bones[i] * toBones[i];
         }
-        glUniform3fv(location("boxLow"), 1, glm::value_ptr(low));
-        glUniform3fv(location("boxHigh"), 1, glm::value_ptr(high));
-        glm::vec2 first(1.0f);
-        glm::vec2 last(0.0f);
-        for (int corner = 0; corner < 8; ++corner)
-        {
-            const float ahead = std::max(-(corner & 4 ? high.z : low.z), 0.03f);
-            const glm::vec2 onScreen(0.5f + 0.5f * (corner & 1 ? high.x : low.x) / (ahead * tanHalfView * aspect),
-                                     0.5f + 0.5f * (corner & 2 ? high.y : low.y) / (ahead * tanHalfView));
-            first = glm::min(first, onScreen);
-            last = glm::max(last, onScreen);
-        }
-        first = glm::clamp(first, 0.0f, 1.0f) * glm::vec2(width, height);
-        last = glm::clamp(last, 0.0f, 1.0f) * glm::vec2(width, height);
-        glEnable(GL_SCISSOR_TEST);
-        glScissor(static_cast<GLint>(first.x), static_cast<GLint>(first.y),
-                  static_cast<GLsizei>(std::max(last.x - first.x, 0.0f)) + 1,
-                  static_cast<GLsizei>(std::max(last.y - first.y, 0.0f)) + 1);
-        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glUniformMatrix4fv(location("bones"), boneCount, GL_FALSE, glm::value_ptr(bones[0]));
+
+        glFrontFace(left ? GL_CW : GL_CCW);  // a mirror image turns its triangles around
+        glUniform1i(location("cloth"), 0);
+        skin.draw();
+        glUniform1i(location("cloth"), 1);
+        sleeve.draw();
     }
-    glDisable(GL_SCISSOR_TEST);
-    glDisable(GL_BLEND);
+    glFrontFace(GL_CCW);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_DEPTH_TEST);
 }
 
 } // namespace engine

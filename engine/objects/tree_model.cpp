@@ -79,7 +79,7 @@ private:
         const float start = between(0.0f, glm::two_pi<float>());
 
         glm::vec3 side = sideways(direction);
-        std::vector<TreeVertex> ring = makeRing(position, direction, side, trunkFlare(radius, depth, 0.0f),
+        std::vector<MeshVertex> ring = makeRing(position, direction, side, trunkFlare(radius, depth, 0.0f),
                                                 sides, 0.0f, start);
         float along = 0.0f;
         for (int i = 1; i <= pieces; ++i)
@@ -96,7 +96,7 @@ private:
 
             const float part = static_cast<float>(i) / static_cast<float>(pieces);
             const float thickness = trunkFlare(glm::mix(radius, endRadius, part), depth, part);
-            std::vector<TreeVertex> next =
+            std::vector<MeshVertex> next =
                 makeRing(position, direction, side, thickness, sides, along, start);
             joinRings(ring, next);
             ring = std::move(next);
@@ -136,12 +136,12 @@ private:
         return depth == 0 ? radius * (1.0f + 0.7f * std::exp(-9.0f * part)) : radius;
     }
 
-    static std::vector<TreeVertex> makeRing(const glm::vec3& center, const glm::vec3& direction,
+    static std::vector<MeshVertex> makeRing(const glm::vec3& center, const glm::vec3& direction,
                                             const glm::vec3& side, float radius, int sides,
                                             float along, float start)
     {
         const glm::vec3 other = glm::cross(direction, side);
-        std::vector<TreeVertex> ring;
+        std::vector<MeshVertex> ring;
         for (int i = 0; i <= sides; ++i)
         {
             const float around = static_cast<float>(i) / static_cast<float>(sides);
@@ -152,11 +152,11 @@ private:
         return ring;
     }
 
-    void joinRings(const std::vector<TreeVertex>& low, const std::vector<TreeVertex>& high)
+    void joinRings(const std::vector<MeshVertex>& low, const std::vector<MeshVertex>& high)
     {
         for (std::size_t i = 0; i + 1 < low.size(); ++i)
         {
-            model.vertices.insert(model.vertices.end(),
+            model.mesh.vertices.insert(model.mesh.vertices.end(),
                                   {low[i], low[i + 1], high[i + 1], low[i], high[i + 1], high[i]});
         }
     }
@@ -209,13 +209,13 @@ private:
                 const float droop = -0.10f * u * u * length;
                 const glm::vec3 position = stem + direction * (u * length) + open * (v * width) +
                                            glm::vec3(0.0f, droop, 0.0f);
-                return TreeVertex{position, half * v + shade, normal, u};
+                return MeshVertex{position, half * v + shade, normal, u};
             };
-            const TreeVertex base = corner(0.0f, 0.0f);
-            const TreeVertex wide = corner(0.32f, 1.0f);
-            const TreeVertex narrow = corner(0.72f, 0.72f);
-            const TreeVertex tip = corner(1.0f, 0.0f);
-            model.vertices.insert(model.vertices.end(), {base, wide, narrow, base, narrow, tip});
+            const MeshVertex base = corner(0.0f, 0.0f);
+            const MeshVertex wide = corner(0.32f, 1.0f);
+            const MeshVertex narrow = corner(0.72f, 0.72f);
+            const MeshVertex tip = corner(1.0f, 0.0f);
+            model.mesh.vertices.insert(model.mesh.vertices.end(), {base, wide, narrow, base, narrow, tip});
         }
     }
 
@@ -225,139 +225,12 @@ private:
     std::vector<LeafSpot> leafSpots;
 };
 
-struct Bounds
-{
-    glm::vec3 low{std::numeric_limits<float>::max()};
-    glm::vec3 high{-std::numeric_limits<float>::max()};
-
-    void add(const Bounds& other)
-    {
-        low = glm::min(low, other.low);
-        high = glm::max(high, other.high);
-    }
-
-    float area() const
-    {
-        const glm::vec3 size = high - low;
-        return size.x * size.y + size.y * size.z + size.z * size.x;
-    }
-};
-
-// Sorts the triangles into boxes within boxes. Each box is split where a ray is
-// expected to have the least work left (the surface area heuristic).
-class NodeBuilder
-{
-public:
-    explicit NodeBuilder(TreeModel& target)
-        : model(target)
-    {
-        const std::size_t count = model.vertices.size() / 3;
-        for (std::size_t i = 0; i < count; ++i)
-        {
-            Bounds bounds;
-            for (std::size_t corner = 0; corner < 3; ++corner)
-            {
-                const glm::vec3& position = model.vertices[3 * i + corner].position;
-                bounds.add({position, position});
-            }
-            triangleBounds.push_back(bounds);
-        }
-        order.resize(count);
-        std::iota(order.begin(), order.end(), std::size_t{0});
-
-        model.nodes.emplace_back();
-        split(0, 0, count);
-
-        // Put the triangles in the order the nodes refer to.
-        std::vector<TreeVertex> sorted;
-        sorted.reserve(model.vertices.size());
-        for (const std::size_t triangle : order)
-        {
-            const auto first = model.vertices.begin() + static_cast<std::ptrdiff_t>(3 * triangle);
-            sorted.insert(sorted.end(), first, first + 3);
-        }
-        model.vertices = std::move(sorted);
-    }
-
-private:
-    void sortAlong(int axis, std::size_t begin, std::size_t end)
-    {
-        std::sort(order.begin() + static_cast<std::ptrdiff_t>(begin),
-                  order.begin() + static_cast<std::ptrdiff_t>(end),
-                  [this, axis](std::size_t a, std::size_t b)
-                  {
-                      const Bounds& first = triangleBounds[a];
-                      const Bounds& second = triangleBounds[b];
-                      return first.low[axis] + first.high[axis] < second.low[axis] + second.high[axis];
-                  });
-    }
-
-    void split(std::size_t node, std::size_t begin, std::size_t end)
-    {
-        Bounds whole;
-        for (std::size_t i = begin; i < end; ++i)
-        {
-            whole.add(triangleBounds[order[i]]);
-        }
-        model.nodes[node].low = whole.low;
-        model.nodes[node].high = whole.high;
-
-        const std::size_t count = end - begin;
-        if (count <= 3)
-        {
-            model.nodes[node].first = static_cast<float>(begin);
-            model.nodes[node].count = static_cast<float>(count);
-            return;
-        }
-
-        float bestCost = std::numeric_limits<float>::max();
-        int bestAxis = 0;
-        std::size_t bestSplit = begin + count / 2;
-        std::vector<float> areaAfter(count);
-        for (int axis = 0; axis < 3; ++axis)
-        {
-            sortAlong(axis, begin, end);
-            Bounds right;
-            for (std::size_t i = count; i-- > 1;)
-            {
-                right.add(triangleBounds[order[begin + i]]);
-                areaAfter[i] = right.area();
-            }
-            Bounds left;
-            for (std::size_t i = 1; i < count; ++i)
-            {
-                left.add(triangleBounds[order[begin + i - 1]]);
-                const float cost = left.area() * static_cast<float>(i) +
-                                   areaAfter[i] * static_cast<float>(count - i);
-                if (cost < bestCost)
-                {
-                    bestCost = cost;
-                    bestAxis = axis;
-                    bestSplit = begin + i;
-                }
-            }
-        }
-        sortAlong(bestAxis, begin, end);
-
-        const std::size_t children = model.nodes.size();
-        model.nodes.resize(children + 2);
-        model.nodes[node].first = static_cast<float>(children);
-        model.nodes[node].count = 0.0f;
-        split(children, begin, bestSplit);
-        split(children + 1, bestSplit, end);
-    }
-
-    TreeModel& model;
-    std::vector<Bounds> triangleBounds;
-    std::vector<std::size_t> order;
-};
-
 } // namespace
 
 TreeModel growTree(unsigned seed, TreeStyle style)
 {
     TreeModel model = Grower(seed, style).grow();
-    NodeBuilder builder(model);
+    model.nodes = sortForRays(model.mesh);
     return model;
 }
 

@@ -8,7 +8,14 @@ namespace engine
 void Mesh::draw() const
 {
     glBindVertexArray(vertexArray);
-    glDrawArrays(primitive, 0, vertexCount);
+    if (indexBuffer != 0)
+    {
+        glDrawElements(primitive, vertexCount, GL_UNSIGNED_INT, nullptr);
+    }
+    else
+    {
+        glDrawArrays(primitive, 0, vertexCount);
+    }
 }
 
 Mesh uploadMesh(const std::vector<Vertex>& vertices, GLenum primitive)
@@ -37,8 +44,50 @@ Mesh uploadMesh(const std::vector<Vertex>& vertices, GLenum primitive)
     return mesh;
 }
 
+// Makes a buffer from a list and fills it.
+template <typename Entry>
+static GLuint uploadList(GLenum target, const std::vector<Entry>& list)
+{
+    GLuint buffer = 0;
+    glGenBuffers(1, &buffer);
+    glBindBuffer(target, buffer);
+    glBufferData(target, static_cast<GLsizeiptr>(list.size() * sizeof(Entry)), list.data(), GL_STATIC_DRAW);
+    return buffer;
+}
+
+Mesh uploadMesh(const MeshData& data)
+{
+    Mesh mesh;
+    mesh.vertexCount = static_cast<GLsizei>(data.triangles.empty() ? data.vertices.size() : data.triangles.size());
+    glGenVertexArrays(1, &mesh.vertexArray);
+    glBindVertexArray(mesh.vertexArray);
+    mesh.vertexBuffer = uploadList(GL_ARRAY_BUFFER, data.vertices);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(MeshVertex), nullptr);
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(MeshVertex),
+                          reinterpret_cast<const void*>(offsetof(MeshVertex, normal)));
+    if (!data.bones.empty())
+    {
+        mesh.boneBuffer = uploadList(GL_ARRAY_BUFFER, data.bones);
+        glEnableVertexAttribArray(2);
+        glVertexAttribIPointer(2, 4, GL_UNSIGNED_BYTE, sizeof(BoneWeights), nullptr);
+        glEnableVertexAttribArray(3);
+        glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(BoneWeights),
+                              reinterpret_cast<const void*>(offsetof(BoneWeights, weights)));
+    }
+    if (!data.triangles.empty())
+    {
+        mesh.indexBuffer = uploadList(GL_ELEMENT_ARRAY_BUFFER, data.triangles);
+    }
+    glBindVertexArray(0);
+    return mesh;
+}
+
 void destroyMesh(Mesh& mesh)
 {
+    glDeleteBuffers(1, &mesh.boneBuffer);
+    glDeleteBuffers(1, &mesh.indexBuffer);
     glDeleteBuffers(1, &mesh.vertexBuffer);
     glDeleteVertexArrays(1, &mesh.vertexArray);
     mesh = {};
