@@ -38,7 +38,7 @@ public:
     void draw(const Camera& camera, const RenderSettings& settings, int width, int height);
     void draw(const FreeCamera& camera, const RenderSettings& settings, int width, int height);
 
-    // Call every frame if hands are shown. "look" is how far we turned, in radians.
+    // Call every frame to make the hands move. "look" is how far we turned, in radians.
     void moveHands(const Motion& motion, const glm::vec2& look, float seconds);
 
 private:

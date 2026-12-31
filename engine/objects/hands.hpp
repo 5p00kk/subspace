@@ -50,7 +50,6 @@ private:
     double time = 0.0;
     Pose poses[2];       // left, right
     Pose poseSpeeds[2];  // how fast each part of them changes
-    bool posed = false;
 };
 
 } // namespace engine
