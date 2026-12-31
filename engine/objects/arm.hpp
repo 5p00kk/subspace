@@ -47,6 +47,11 @@ ArmPose makePose(const Motion& motion, const glm::vec2& sway, double time, bool 
 // The same arm while it snaps its fingers, some seconds after it began to.
 ArmPose raiseToSnap(const ArmPose& pose, float seconds, float timeToClick);
 
+// The same arm while it taps the ash off a cigarette, some seconds after it began to.
+constexpr float ashTaps[] = {0.55f, 0.85f};  // seconds until each tap
+constexpr float ashTime = 1.45f;             // seconds for all of it
+ArmPose tapAsh(const ArmPose& pose, float seconds);
+
 // Where that puts every joint and bone.
 Arm makeArm(const ArmPose& pose, double time, bool left);
 

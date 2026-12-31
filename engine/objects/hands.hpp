@@ -6,6 +6,7 @@
 #include "engine/core/view.hpp"
 #include "engine/core/walker.hpp"
 #include "engine/objects/arm.hpp"
+#include "engine/objects/hand_things.hpp"
 #include "engine/objects/mold_painter.hpp"
 #include "engine/objects/nature.hpp"
 
@@ -48,6 +49,7 @@ private:
     void drawSkin(const Nature& nature, Look look, const Light& light, const glm::mat4& projection, int height);
 
     LookProgram programs;
+    HandThings things;
     MoldPainter& moldPainter;
     MoldMesh moldMesh;
     std::future<MeshData> newSkin;  // being made on another thread
@@ -56,7 +58,11 @@ private:
     Motion motion;
     glm::vec2 sway{0.0f};  // the hands lag behind when we look around
     double time = 0.0;
+    float sinceUse = 0.0f;  // seconds since we walked or snapped
+    bool smoking = false;   // there is a cigarette in the right hand
+    float resting = 0.0f;   // 1 when the hands hang down because of that
     float sinceSnap[2] = {100.0f, 100.0f};  // seconds since that movement began: left, right
+    float sinceAsh = -1.0f;  // seconds since we began to tap the ash off, or below 0
     ArmPose poses[2];       // left, right
     ArmPose poseSpeeds[2];  // how fast each part of them changes
 };

@@ -390,7 +390,7 @@ vec3 prettyColor(Hit hit, vec3 atEye, vec2 pixel, vec2 across, vec2 down)
     float open = 1.0;
     for (int tree = 0; tree < treeCount; ++tree)
     {
-        open *= openBeside(length(position - treePlace[tree].xz) / treePlace[tree].w);
+        open *= mix(1.0, openBeside(length(position - treePlace[tree].xz) / treePlace[tree].w), treeShown[tree]);
     }
     float lit = sunlightOnFloor(position, across, down);
     vec3 color = groundColor(sand, position, pixel, position, pixel, sun, lit, open);

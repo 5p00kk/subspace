@@ -380,6 +380,7 @@ void Nature::use(GLuint program, Geometry geometry) const
     std::vector<glm::vec3> low;
     std::vector<glm::vec3> high;
     std::vector<float> glow;
+    std::vector<float> shown;
     for (const Tree& tree : placed)
     {
         const Model& model = models[static_cast<std::size_t>(tree.model)];
@@ -390,6 +391,7 @@ void Nature::use(GLuint program, Geometry geometry) const
         low.push_back(model.low);
         high.push_back(model.high);
         glow.push_back(model.mold.isEmpty() ? 0.0f : model.moldLight);
+        shown.push_back(model.kind == TreeKind::Terminal && !terminalsShown ? 0.0f : 1.0f);
     }
     setUniform(program, "treeCount", static_cast<int>(placed.size()));
     setUniforms(program, "treePlace", place);
@@ -400,6 +402,7 @@ void Nature::use(GLuint program, Geometry geometry) const
     setUniforms(program, "treeHigh", high);
     setUniforms(program, "treeRoot", rootNodes);
     setUniforms(program, "treeGlow", glow);
+    setUniforms(program, "treeShown", shown);
     setUniforms(program, "treeFirstLight", firstLights);
     setUniforms(program, "treeFromWorld", light.treeFromWorld);
 }

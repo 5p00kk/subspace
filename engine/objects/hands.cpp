@@ -62,6 +62,16 @@ void Hands::update(const Motion& newMotion, const glm::vec2& look, float seconds
 {
     motion = newMotion;
     time += static_cast<double>(seconds);
+
+    // Whoever stands still for a while lets the arms hang, and lifts them faster than that.
+    const bool used = motion.walking > 0.05f || motion.airborne > 0.05f || std::min(sinceSnap[0], sinceSnap[1]) < timeToClick;
+    sinceUse = used ? 0.0f : sinceUse + seconds;
+    // The one with a cigarette taps the ash off first, unless the hands are down already.
+    const float patience = 4.0f;
+    const bool taps = smoking && motion.lowered <= 0.0f && resting <= 0.0f;
+    sinceAsh = taps && sinceUse > patience && sinceUse < patience + ashTime ? sinceUse - patience : -1.0f;
+    resting = glm::clamp(resting + (sinceUse > patience && sinceAsh < 0.0f ? seconds / 1.4f : -seconds / 0.35f), 0.0f, 1.0f);
+    motion.lowered = std::max(motion.lowered, 1.5f * glm::smoothstep(0.0f, 1.0f, resting));
     for (float& since : sinceSnap)
     {
         since = std::min(since + seconds, 100.0f);
@@ -76,7 +86,11 @@ void Hands::update(const Motion& newMotion, const glm::vec2& look, float seconds
     for (int i = 0; i < 2; ++i)
     {
         const bool left = i == 0;
-        const ArmPose wanted = raiseToSnap(makePose(motion, sway, time, left), sinceSnap[i], timeToClick);
+        ArmPose wanted = raiseToSnap(makePose(motion, sway, time, left), sinceSnap[i], timeToClick);
+        if (!left && sinceAsh >= 0.0f)
+        {
+            wanted = tapAsh(wanted, sinceAsh);
+        }
         ArmPose& pose = poses[i];
         ArmPose& speeds = poseSpeeds[i];
         spring(pose.elbow, speeds.elbow, wanted.elbow, 420.0f, 36.0f, seconds);
@@ -96,6 +110,7 @@ void Hands::update(const Motion& newMotion, const glm::vec2& look, float seconds
 
 void Hands::draw(const Nature& nature, Look look, const Light& light, int width, int height)
 {
+    smoking = HandThings::hasCigarette(look);
     // Always in front of the world, even when we stand in a tree.
     glViewport(0, 0, width, height);
     glDepthMask(GL_TRUE);
@@ -143,15 +158,19 @@ void Hands::drawSkin(const Nature& nature, Look look, const Light& light, const 
     }
 
     glEnable(GL_CULL_FACE);
+    const auto prepare = [&](GLuint program)
+    {
+        nature.use(program, Geometry::Flat);
+        setUniform(program, "projection", projection);
+        setUniform(program, "pixelSize", pixelSize(height));
+        setUniform(program, "worldFromCamera", light.world.worldFromCamera);
+        setUniform(program, "sunDirection", lightDirection(look));
+        setUniform(program, "cameraSun", light.world.cameraSun);
+        setUniform(program, "cameraUp", light.world.cameraUp);
+        setUniform(program, "treeShadows", light.treeShadows);
+    };
     const GLuint program = programs.use(look);
-    nature.use(program, Geometry::Flat);
-    setUniform(program, "projection", projection);
-    setUniform(program, "pixelSize", pixelSize(height));
-    setUniform(program, "worldFromCamera", light.world.worldFromCamera);
-    setUniform(program, "sunDirection", lightDirection(look));
-    setUniform(program, "cameraSun", light.world.cameraSun);
-    setUniform(program, "cameraUp", light.world.cameraUp);
-    setUniform(program, "treeShadows", light.treeShadows);
+    prepare(program);
 
     glm::mat4 toBones[boneCount];  // from the pose the mesh was made in
     const Arm resting = restingArm();
@@ -183,6 +202,7 @@ void Hands::drawSkin(const Nature& nature, Look look, const Light& light, const 
     }
     glFrontFace(GL_CCW);
     glDisable(GL_CULL_FACE);
+    things.draw(look, makeArm(poses[0], time, true), makeArm(poses[1], time, false), time, sinceAsh, prepare);
 }
 
 } // namespace engine

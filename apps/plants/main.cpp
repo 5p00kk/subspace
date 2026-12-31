@@ -4,8 +4,9 @@
 //
 // The terminal beside the plant shows its rules. Look at its screen to change them with the
 // mouse and the keyboard, and click anywhere else to grow the result, or with the right button
-// for another one like it. G and T do the same. C makes the terminal vanish. Tab opens a menu
-// with everything there is, for debugging.
+// for another one like it. Both buttons together change between flat and hyperbolic space. W, A,
+// S and D walk, and C makes the terminal vanish. Tab opens a menu with everything there is, for
+// debugging.
 //
 // A violet key on the terminal leads to the next place. The switch beside the lab's door turns
 // the light off, and a cord in the dark turns it on again.
@@ -35,8 +36,7 @@ enum class Magic
     None,
     Grow,        // what the terminal says, exactly
     Vary,        // the same rules, but with some chance
-    ChangeSpace,
-    ChangeGrowth  // tree or mold
+    ChangeSpace  // flat or hyperbolic
 };
 
 // What the callbacks can reach.
@@ -51,7 +51,8 @@ struct App
     bool onSwitch = false;       // or at the light switch in the lab, or the cord in the dark
     bool flip = false;           // which was pressed since the last frame
     bool travel = false;         // we want to go to the next place
-    Magic magic = Magic::None;  // its key went down since the last frame
+    bool leftSnap = false;       // a mouse button went down for the plant since the last frame
+    bool rightSnap = false;
 };
 
 static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int mods)
@@ -66,37 +67,20 @@ static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int
     {
         return;
     }
-    Settings& settings = app.settings;
     switch (key)
     {
-    case GLFW_KEY_G:
-        app.magic = Magic::Grow;
-        break;
-    case GLFW_KEY_T:
-        app.magic = Magic::Vary;
-        break;
-    case GLFW_KEY_H:
-        app.magic = Magic::ChangeSpace;
-        break;
-    case GLFW_KEY_N:
-        app.magic = Magic::ChangeGrowth;
-        break;
     case GLFW_KEY_C:
-        settings.showTerminal = !settings.showTerminal;
+        app.settings.showTerminal = !app.settings.showTerminal;
         break;
-    case GLFW_KEY_P:
-        if (settings.growth == Growth::Tree)
-        {
-            app.travel = true;
-        }
+    case GLFW_KEY_TAB:
+        app.controls.onKey(window, key, app.settings);
         break;
     case GLFW_KEY_ESCAPE:
         // The menu is only for debugging here, so do not show it first.
         glfwSetWindowShouldClose(window, GLFW_TRUE);
         break;
     default:
-        app.controls.onKey(window, key, settings);
-        break;
+        break;  // the mouse does everything else
     }
 }
 
@@ -135,37 +119,70 @@ static void onMouseButton(GLFWwindow* window, int button, int action, int /*mods
         else if (!app.nearKeys && !app.onSwitch && !app.onButton && (left || button == GLFW_MOUSE_BUTTON_RIGHT))
         {
             // Not at anything, so it is for the plant.
-            app.magic = left ? Magic::Grow : Magic::Vary;
+            (left ? app.leftSnap : app.rightSnap) = true;
         }
     }
     app.controls.onMouseButton(action);
 }
 
-// Snaps the fingers, and says when that is heard and when it takes effect. The right hand varies
-// the plant, like the right mouse button, and the left one does everything else.
+// Snaps the fingers of the hand on the side of the mouse button, and says when that is heard and
+// when it takes effect. Both buttons at almost the same time snap both hands, which is another
+// thing to do.
 class Gesture
 {
 public:
-    void start(Magic magic, Renderer& renderer)
-    {
-        if (left > 0.0)
-        {
-            return;
-        }
-        varying = magic == Magic::Vary;
-        silent = true;
-        renderer.snapFingers(!varying);
-        left = static_cast<double>(Hands::timeToClick);
-    }
-
-    void update(double seconds, Music& music, float volume)
+    // Returns what to do, once that is certain.
+    Magic update(double seconds, bool leftDown, bool rightDown, Renderer& renderer, Music& music, float volume)
     {
         left -= seconds;
-        if (silent && left < Music::delay)
+        undecided -= seconds;
+        if (left <= 0.0 && (leftDown || rightDown))
         {
-            varying ? music.playDeepSnap(volume) : music.playSnap(volume);
-            silent = false;
+            left = static_cast<double>(Hands::timeToClick);
+            undecided = timeForBoth;
+            leftHand = rightHand = false;
         }
+        if (undecided > 0.0)
+        {
+            if (leftDown && !leftHand)
+            {
+                leftHand = true;
+                renderer.snapFingers(true);
+            }
+            if (rightDown && !rightHand)
+            {
+                rightHand = true;
+                renderer.snapFingers(false);
+            }
+            if (leftHand && rightHand)
+            {
+                undecided = 0.0;
+            }
+        }
+        if (undecided > 0.0 || (!leftHand && !rightHand))
+        {
+            return Magic::None;
+        }
+
+        // The sound comes a little later than the decision.
+        if (!decided)
+        {
+            decided = true;
+            return leftHand && rightHand ? Magic::ChangeSpace : leftHand ? Magic::Grow : Magic::Vary;
+        }
+        if (left < Music::delay)
+        {
+            if (leftHand)
+            {
+                music.playSnap(volume);
+            }
+            if (rightHand)
+            {
+                music.playDeepSnap(volume);
+            }
+            leftHand = rightHand = decided = false;
+        }
+        return Magic::None;
     }
 
     bool isWaiting() const
@@ -174,9 +191,13 @@ public:
     }
 
 private:
+    static constexpr double timeForBoth = 0.17;  // seconds in which the other button can follow
+
     double left = 0.0;  // seconds until it takes effect
-    bool silent = false;
-    bool varying = false;
+    double undecided = 0.0;
+    bool leftHand = false;  // these snap, and are not heard yet
+    bool rightHand = false;
+    bool decided = false;
 };
 
 // The way to the next place: a click, and the terminal and the music are dead. Then white light
@@ -362,10 +383,6 @@ static bool apply(Magic magic, Design& design, Screen& screen, Settings& setting
     {
         settings.space = settings.space == Space::Flat ? Space::Hyperbolic : Space::Flat;
     }
-    else if (magic == Magic::ChangeGrowth)
-    {
-        settings.growth = tree ? Growth::Mold : Growth::Tree;
-    }
     return true;
 }
 
@@ -419,15 +436,12 @@ static void run(GLFWwindow* window, const LSystem& start)
         glfwPollEvents();
         const FrameStart::Input input = frameStart.update(app.settings, app.controls);
 
-        if (app.magic != Magic::None)
+        const Magic magic = gesture.update(input.seconds, app.leftSnap, app.rightSnap, renderer, music, app.settings.musicVolume);
+        app.leftSnap = app.rightSnap = false;
+        if (apply(magic, design, app.screen, app.settings))
         {
-            gesture.start(app.magic, renderer);
-            if (apply(app.magic, design, app.screen, app.settings))
-            {
-                gardener.plant(design.plant());
-                app.screen.changed = false;
-            }
-            app.magic = Magic::None;
+            gardener.plant(design.plant());
+            app.screen.changed = false;
         }
         if (app.travel)
         {
@@ -450,7 +464,6 @@ static void run(GLFWwindow* window, const LSystem& start)
             camera = Camera(camera.geometry(), entrance, 0.0);
             walker.stand(camera, groundIn(Look::Dark));
         }
-        gesture.update(input.seconds, music, app.settings.musicVolume);
         vanishing.update(input.seconds, app.settings.showTerminal, music, app.settings.musicVolume, picture.showTerminals);
         gardener.update(app.settings, gesture.isWaiting(), input.seconds, renderer, picture);
         if (camera.geometry() != geometryOf(picture.space))
@@ -461,7 +474,8 @@ static void run(GLFWwindow* window, const LSystem& start)
         music.setVolume(app.settings.music ? app.settings.musicVolume : 0.0f);
 
         camera.turn(input.look.x, input.look.y);
-        const Walker::Input steps = app.screen.isTyping() ? Walker::Input() : readWalkKeys(window, app.controls.jump);
+        Walker::Input steps = app.screen.isTyping() ? Walker::Input() : readWalkKeys(window, app.controls.jump);
+        steps.run = false;  // only walking here
         walker.update(camera, steps, groundIn(picture.look), input.seconds);
         app.controls.jump = false;
         Motion motion = walker.motion();
