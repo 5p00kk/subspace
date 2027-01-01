@@ -169,7 +169,7 @@ bool Panel::drawWorld(Settings& settings, const std::string& message, bool faile
     widgets::volume(settings);
     widgets::gap();
 
-    const widgets::Key keys[] = {{"Grow", "LMB"}, {"Vary", "RMB"}, {"Change space", "LMB + RMB"}, {"Photo", "Wheel"}, {"Walk", "W A S D"},
+    const widgets::Key keys[] = {{"Grow", "LMB"}, {"Vary", "RMB"}, {"Change space", "LMB + RMB"}, {"Photo", "Wheel button"}, {"Lock view", "L"}, {"Walk", "W A S D"},
                                  {"Hide computer", "C"}, {"Hide menu", "Tab"}, {"Quit", "Esc"}};
     widgets::keys(keys);
     return changed;

@@ -8,6 +8,7 @@
 using namespace engine;
 
 static const GroundShape levelFloor;
+static const FlatScreen bigScreen{PhysarumLab::screenMiddle, PhysarumLab::screenHalf};
 
 PhysarumVisit::PhysarumVisit()
     : camera(PhysarumLab::entering())
@@ -38,6 +39,11 @@ void PhysarumVisit::onMouseButton(bool down)
     computer.onMouseButton(down);
 }
 
+void PhysarumVisit::startOrStopFilm()
+{
+    computer.startOrStopFilm();
+}
+
 void PhysarumVisit::update(const Input& input, double aspect, double seconds, Renderer& renderer, Music& music, float volume)
 {
     if (input.leftSnap)
@@ -49,13 +55,14 @@ void PhysarumVisit::update(const Input& input, double aspect, double seconds, Re
         computer.restart();
     }
 
-    if (input.zoom == -1 || (input.zoom == 2 && fullView.isInside()) || input.steps.direction != glm::dvec3(0.0))
+    held = input.held;
+    if ((input.lock && fullView.isInside()) || input.steps.direction != glm::dvec3(0.0))
     {
         fullView.leave();
     }
-    else if (input.zoom != 0)
+    else if (input.lock)
     {
-        fullView.enter(camera, {PhysarumLab::screenMiddle, PhysarumLab::screenHalf});
+        fullView.enter(camera, bigScreen);
     }
 
     const bool free = fullView.isFree();
@@ -89,11 +96,36 @@ void PhysarumVisit::update(const Input& input, double aspect, double seconds, Re
     darkness += (wanted - darkness) * (1.0f - std::exp(-3.0f * static_cast<float>(seconds)));
 }
 
-void PhysarumVisit::draw(Renderer& renderer, int width, int height)
+void PhysarumVisit::draw(Renderer& renderer, int width, int height, bool hands)
 {
     room.draw(camera, mold.picture(), computer.color(), computer.picture(), width, height, fullView.share(), door.open());
-    if (fullView.share() < 0.5f)
+    if (hands && (fullView.share() < 0.5f || held))
     {
         renderer.drawHands(camera, darkness, width, height);
     }
+}
+
+bool PhysarumVisit::aimsAtMold() const
+{
+    return !computer.waits() && (fullView.isInside() || FullView::looksAt(camera, bigScreen));
+}
+
+Picture PhysarumVisit::photoOfMold()
+{
+    return computer.photo();
+}
+
+PhotoNotes PhysarumVisit::notes() const
+{
+    return computer.notes();
+}
+
+const Camera& PhysarumVisit::view() const
+{
+    return camera;
+}
+
+bool PhysarumVisit::watches() const
+{
+    return !fullView.isFree();
 }

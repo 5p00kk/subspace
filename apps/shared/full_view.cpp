@@ -18,6 +18,19 @@ FullView::Pose FullView::poseOf(const Camera& camera)
     return {glm::dvec3(fromCamera[3]), std::atan2(-ahead.x, -ahead.z), std::asin(std::clamp(ahead.y, -1.0, 1.0))};
 }
 
+bool FullView::looksAt(const Camera& camera, const FlatScreen& goal)
+{
+    const glm::dmat4 fromCamera = glm::inverse(camera.view());
+    const glm::dvec3 eye(fromCamera[3]);
+    const glm::dvec3 ahead = -glm::dvec3(fromCamera[2]);
+    if (ahead.z > -1e-3)
+    {
+        return false;
+    }
+    const glm::dvec2 hit(eye + ahead * ((goal.middle.z - eye.z) / ahead.z) - goal.middle);
+    return std::abs(hit.x) < goal.half.x && std::abs(hit.y) < goal.half.y;
+}
+
 void FullView::enter(const Camera& camera, const FlatScreen& goal)
 {
     if (!isFree())
@@ -25,15 +38,7 @@ void FullView::enter(const Camera& camera, const FlatScreen& goal)
         inside = true;  // even if we were on the way back
         return;
     }
-    const glm::dmat4 fromCamera = glm::inverse(camera.view());
-    const glm::dvec3 eye(fromCamera[3]);
-    const glm::dvec3 ahead = -glm::dvec3(fromCamera[2]);
-    if (ahead.z > -1e-3)
-    {
-        return;
-    }
-    const glm::dvec2 hit(eye + ahead * ((goal.middle.z - eye.z) / ahead.z) - goal.middle);
-    if (std::abs(hit.x) < goal.half.x && std::abs(hit.y) < goal.half.y)
+    if (looksAt(camera, goal))
     {
         screen = goal;
         before = poseOf(camera);

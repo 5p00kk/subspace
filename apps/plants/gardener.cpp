@@ -64,11 +64,11 @@ void Gardener::update(Settings& settings, bool hold, double seconds, Renderer& r
         // At first there is nothing at all. Then the terminal comes on, which is also the sign for
         // the cord, and at last the mold slowly comes out of the dark.
         const double timeToTerminal = 1.0;  // seconds
-        const double timeToMold = 3.6;      // it takes a little longer until it can be seen
+        const double timeToMold = 2.4;      // it takes a little longer until it can be seen
         sinceDark += seconds;
         sinceGlow += moldIsThere && sinceDark > timeToMold ? seconds : 0.0;
         picture.terminalGlow = static_cast<float>(glm::smoothstep(timeToTerminal, timeToTerminal + 0.4, sinceDark));
-        picture.moldGlow = static_cast<float>(glm::smoothstep(0.0, 13.0, sinceGlow));
+        picture.moldGlow = static_cast<float>(glm::smoothstep(0.0, 8.7, sinceGlow));
     }
     else if (picture.look != place && picture.space == kind.space)
     {

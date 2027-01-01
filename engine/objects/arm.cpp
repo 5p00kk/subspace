@@ -137,6 +137,36 @@ ArmPose tapAsh(const ArmPose& pose, float seconds)
     return blend(pose, tipped, up);
 }
 
+ArmPose pullPlug(const ArmPose& pose, float seconds)
+{
+    const float up = glm::smoothstep(0.0f, 0.34f, seconds) * (1.0f - glm::smoothstep(1.25f, plugTime, seconds));
+    if (up <= 0.0f)
+    {
+        return pose;
+    }
+
+    // From the right, with the back of the hand up, and the fingers close around it.
+    ArmPose grip = pose;
+    grip.wrist = {0.108f, 0.012f, -0.47f};
+    grip.elbow = {0.36f, -0.25f, -0.15f};
+    grip.pointing = {-0.75f, 0.10f, -0.70f};
+    grip.back = {0.10f, 1.0f, 0.25f};
+    grip.curl = glm::mix(0.10f, 0.92f, glm::smoothstep(0.36f, 0.54f, seconds));
+    grip.spread = 0.25f * (1.0f - glm::smoothstep(0.30f, 0.50f, seconds));
+
+    // It does not want to come out at first. All of this starts early because the arm lags behind.
+    const float part = (seconds - plugTug + 0.03f) / 0.06f;
+    grip.wrist += 0.045f * std::exp(-part * part) * glm::vec3(0.3f, -0.1f, 1.0f);
+
+    ArmPose away = grip;
+    away.wrist = {0.235f, -0.010f, -0.260f};
+    away.elbow = {0.44f, -0.29f, 0.04f};
+    away.pointing = {-0.45f, 0.45f, -0.80f};
+    away.curl = glm::mix(0.92f, 0.20f, glm::smoothstep(plugOut + 0.14f, plugOut + 0.26f, seconds));  // and lets go of it
+    away.spread = glm::smoothstep(plugOut + 0.14f, plugOut + 0.30f, seconds);
+    return blend(pose, blend(grip, away, glm::smoothstep(plugOut - 0.07f, plugOut + 0.03f, seconds)), up);
+}
+
 Arm makeArm(const ArmPose& pose, double time, bool left)
 {
     // The hand's own axes. "across" points from the thumb to the little finger.

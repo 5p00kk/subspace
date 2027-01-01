@@ -2,7 +2,9 @@
 
 #include "engine/core/gl.hpp"
 #include "engine/objects/physarum.hpp"
+#include "engine/rendering/mold_film.hpp"
 #include "engine/rendering/physarum_lab.hpp"
+#include "photos.hpp"
 #include "shared/tube_screen.hpp"
 
 #include <glm/glm.hpp>
@@ -27,6 +29,9 @@ public:
     // Lets it grow from nothing at once. What was chosen on the computer waits for startOrPause() instead.
     void restart();
     void startOrPause();
+    void startOrStopFilm();  // a video of the mold, in the folder of the photos
+    engine::Picture photo();  // of the mold alone
+    PhotoNotes notes() const;
     bool waits() const;  // for us to let it grow
     engine::MoldColor color() const;  // without any mold while it waits
 
@@ -45,8 +50,10 @@ private:
     void drawMold(float high) const;
     void choose(std::size_t number);
     void drawGrowthButtons();
+    void drawFilmButton();
 
     engine::Physarum& mold;
+    engine::MoldFilm film{PROJECT_FOLDER "/recordings"};
     engine::PhysarumRules rules;
     std::optional<std::size_t> preset;  // unless a rule was changed since
     std::size_t colorNumber = 0;

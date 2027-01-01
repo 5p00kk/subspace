@@ -255,6 +255,89 @@ private:
     int sample = 0;
 };
 
+// Plays what it hears at another speed, so it falls behind.
+class Tape
+{
+public:
+    explicit Tape(double seconds)
+        : samples(static_cast<std::size_t>(seconds * MusicSynth::sampleRate) + 2)
+    {
+    }
+
+    void rewind()
+    {
+        length = 0;
+        place = 0.0;
+        speed = 1.0;
+    }
+
+    // It takes a moment to reach the speed: 1 is as it should be, and below 0 it goes backwards.
+    void play(double wantedSpeed, float& one, float& other)
+    {
+        samples[std::min(length, samples.size() - 1)] = {one, other};
+        ++length;
+        const std::size_t last = std::min(length, samples.size()) - 1;
+        speed += (wantedSpeed - speed) / (0.018 * static_cast<double>(MusicSynth::sampleRate));
+        place = std::clamp(place + speed, 0.0, static_cast<double>(last));
+        const std::size_t before = static_cast<std::size_t>(place);
+        const std::size_t after = std::min(before + 1, last);
+        const float part = static_cast<float>(place - static_cast<double>(before));
+        one = samples[before][0] + part * (samples[after][0] - samples[before][0]);
+        other = samples[before][1] + part * (samples[after][1] - samples[before][1]);
+    }
+
+private:
+    std::vector<std::array<float, 2>> samples;
+    std::size_t length = 0;
+    double place = 0.0;  // in samples
+    double speed = 1.0;
+};
+
+// The power of the lab runs out: everything gets slower and deeper, and then a relay lets go.
+class WindDown
+{
+public:
+    void start(float volume)
+    {
+        loudness = volume;
+        sample = 0;
+        tape.rewind();
+    }
+
+    void addTo(float& one, float& other)
+    {
+        const double seconds = static_cast<double>(sample) / static_cast<double>(MusicSynth::sampleRate);
+        if (loudness <= 0.0f || seconds > Music::timeToStop + 0.6)
+        {
+            loudness = 0.0f;
+            return;
+        }
+        ++sample;
+        float crackle = 0.0f;
+        for (const double spark : {0.0, 0.021, 0.055, 0.34, 0.352, 0.391, 0.47, 1.13})
+        {
+            crackle += seconds < spark + 0.05 ? 0.42f * knock(random, static_cast<float>(seconds - spark), 420.0f) : 0.0f;
+        }
+        if (seconds >= Music::timeToStop)
+        {
+            one = other = 0.5f * loudness * knock(random, static_cast<float>(seconds - Music::timeToStop), 75.0f);
+            return;
+        }
+        const double left = 1.0 - seconds / Music::timeToStop;
+        const double speed = std::pow(left, 1.2) * (1.0 + 0.06 * std::sin(6.283185307 * 2.1 * seconds));
+        tape.play(speed, one, other);
+        const float fading = static_cast<float>(std::min(left / 0.12, 1.0));  // so that it does not stop with a click
+        one = fading * one + loudness * crackle;
+        other = fading * other + 0.8f * loudness * crackle;
+    }
+
+private:
+    std::minstd_rand random;
+    Tape tape{Music::timeToStop};
+    float loudness = 0.0f;
+    int sample = 0;
+};
+
 // Bzzzt, and again bzzzt, and then the tube goes out. The music goes wrong with it, like a tape
 // that loses its power: it drags and wobbles, comes back out of tune, is pulled backwards for a
 // moment, and then winds down until it stands still.
@@ -267,8 +350,7 @@ public:
         sample = 0;
         turn = 0.0;
         buzz = 0.0f;
-        speed = 1.0;
-        place = 0.0;
+        tape.rewind();
     }
 
     void addTo(float& one, float& other)
@@ -288,16 +370,7 @@ public:
         float own = 0.4f * knock(random, static_cast<float>(seconds), 260.0f);  // the key
         if (seconds < Music::timeToCut)
         {
-            // We hear the tape at its own place, which falls behind when it is slow.
-            tape[static_cast<std::size_t>(sample - 1)] = {one, other};
-            speed += (speedAt(seconds) - speed) / (0.018 * static_cast<double>(MusicSynth::sampleRate));
-            place = std::clamp(place + speed, 0.0, static_cast<double>(sample - 1));
-            const std::size_t before = static_cast<std::size_t>(place);
-            const std::size_t after = std::min(before + 1, static_cast<std::size_t>(sample - 1));
-            const float part = static_cast<float>(place - static_cast<double>(before));
-            one = tape[before][0] + part * (tape[after][0] - tape[before][0]);
-            other = tape[before][1] + part * (tape[after][1] - tape[before][1]);
-
+            tape.play(speedAt(seconds), one, other);
             const bool buzzes = (seconds > Music::firstBuzz && seconds < Music::firstBuzzEnd) || seconds > Music::secondBuzz;
             buzz = std::clamp(buzz + (buzzes ? 1.0f : -1.0f) / (0.008f * rate), 0.0f, 1.0f);
             own += buzz > 0.0f ? buzz * hum(rate) : 0.0f;
@@ -349,9 +422,7 @@ private:
     }
 
     std::minstd_rand random;
-    std::vector<std::array<float, 2>> tape = std::vector<std::array<float, 2>>(static_cast<std::size_t>(Music::timeToCut * MusicSynth::sampleRate) + 2);
-    double place = 0.0;  // on it, in samples
-    double speed = 1.0;
+    Tape tape{Music::timeToCut};
     float buzz = 0.0f;  // from 0 to 1
     float loudness = 0.0f;
     double turn = 0.0;
@@ -519,6 +590,11 @@ void Music::playBreakdown(float volume)
     wantedBreakdown = volume;
 }
 
+void Music::playWindDown(float volume)
+{
+    wantedWindDown = volume;
+}
+
 void Music::playShutter(float volume)
 {
     wantedShutter = volume;
@@ -643,6 +719,7 @@ void Music::play()
     Snap snap;
     DeepSnap deepSnap;
     Breakdown breakdown;
+    WindDown windDown;
     Switch lightSwitch;
     Shutter shutter;
     PowerCut powerCut;
@@ -682,6 +759,11 @@ void Music::play()
         if (breaking > 0.0f)
         {
             breakdown.start(breaking);
+        }
+        const float slowing = wantedWindDown.exchange(0.0f);
+        if (slowing > 0.0f)
+        {
+            windDown.start(slowing);
         }
         const float beeping = wantedBeep.exchange(0.0f);
         if (beeping > 0.0f)
@@ -757,6 +839,7 @@ void Music::play()
             samples[i] *= music;
             samples[i + 1] *= music;
             breakdown.addTo(samples[i], samples[i + 1]);
+            windDown.addTo(samples[i], samples[i + 1]);
             const float click = snap.next();          // the left hand
             const float deepClick = deepSnap.next();  // the right one
             samples[i] += loud + click + 0.8f * deepClick;

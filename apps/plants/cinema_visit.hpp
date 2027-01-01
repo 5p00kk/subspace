@@ -6,13 +6,13 @@
 #include "engine/music/music.hpp"
 #include "engine/objects/curtain.hpp"
 #include "engine/rendering/cinema.hpp"
-#include "engine/rendering/render_settings.hpp"
 #include "caption.hpp"
 #include "photos.hpp"
 #include "steps.hpp"
 
 #include <future>
 #include <memory>
+#include <optional>
 #include <string>
 
 // Throws one photo after the other onto a screen, in all of their colours. The light goes out
@@ -46,8 +46,8 @@ private:
     float light = 0.0f;
 };
 
-// Behind the cable of the computer: a cinema that shows our photos. When the cable is pulled, the
-// lamps fail, and a curtain hangs where the door of the lab was. Behind it is nothing but the dark,
+// Behind the light switch of the corridor: a cinema that shows our photos. When the switch is pressed, the
+// lamps fail, and a curtain hangs at the far end. Behind it is nothing but the dark,
 // until a lamp goes on above a seat. Once we sit there the screen comes on, and we control it. The
 // gap in the curtain at the back leads out again, and then the power comes back.
 class CinemaVisit
@@ -56,37 +56,39 @@ public:
     explicit CinemaVisit(Photos& photos);
 
     // Turns everything off, or on again as long as we have not gone through the curtain.
-    void pullCable(engine::Music& music, float volume);
+    void flipSwitch(engine::Music& music, float volume);
 
     // From then until the power is back.
     bool isUnderWay() const;
 
-    // Whether we see the cinema, and not the world.
+    // Whether we see the cinema, and not the corridor.
     bool isAway() const;
 
     // How we see it then, and whether we sit, or are about to.
     const engine::Camera& view() const;
     bool isSeated() const;
 
-    // Whether the computer is on.
+    // Whether the lamps are on.
     bool hasPower() const;
 
     // True once after we went back through the curtain. We should stand before it then.
     bool hasComeBack();
 
-    // Where the curtain hangs: before the door of the lab.
-    static engine::Curtain curtainIn(engine::Geometry geometry);
-
-    // While the power fails we cannot move, and look at the cable that we pulled. That way we do not
-    // see where the curtain comes from.
+    // While we slip through the curtain we cannot turn or walk.
     bool holdsUs() const;
-    void turnUs(engine::Camera& camera, const engine::Tree& terminal, double seconds) const;
 
-    // Call once per frame while we are in the world. Takes the light away, hangs the curtain up, and
-    // notices when we go through it.
-    void showIn(engine::RenderSettings& picture, const engine::Camera& camera, double seconds);
+    // What becomes of the corridor.
+    struct Shown
+    {
+        float outage = 0.0f;  // from 0 to 1, how much of all light is gone
+        float black = 0.0f;   // the same, but really all of it
+        std::optional<engine::Curtain> curtain;
+    };
 
-    // Of the cinema's music, from 0 to 1, as it is heard in the world.
+    // Call once per frame while we are in the corridor. "curtain" is where it would hang. Notices when we go through it.
+    Shown show(engine::Curtain curtain, const engine::Camera& camera, double seconds);
+
+    // Of the cinema's music, from 0 to 1.
     float loudness() const;
 
     struct Input
@@ -95,7 +97,7 @@ public:
         engine::Walker::Input steps;
         bool leftClick = false;
         bool rightClick = false;
-        bool middleClick = false;
+        bool lock = false;
         int wheel = 0;  // how many clicks it was turned
     };
     void update(const Input& input, double seconds, engine::Music& music, float volume);
@@ -105,13 +107,13 @@ private:
     enum class Stage
     {
         Outside,
-        Pulling,  // but not heard yet
-        Dark,     // we are still in the world
+        Pressing,  // but not heard yet
+        Dark,     // we are still in the corridor
         Entering,
         Void,     // all black: we walk, but get nowhere, until the cinema is ready
         Inside,
         Leaving,
-        PowerOn   // in the world again, or still
+        PowerOn   // in the corridor again, or still
     };
     enum class Body
     {
@@ -145,7 +147,7 @@ private:
     float spot = 0.0f;         // from 0 to 1, the lamp above the seat
     Steps footsteps;
     bool seated = false;  // whether we were heard to
-    bool switched = false;  // whether the lamps of the lab were switched on again as we leave
+    bool switched = false;  // whether the lamps of the corridor were switched on again as we leave
     bool cameBack = false;
     bool touched = false;  // whether the curtain was heard on the way in
 };

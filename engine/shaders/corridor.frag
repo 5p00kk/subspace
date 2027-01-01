@@ -1,10 +1,12 @@
-// The corridor between the labs: a long box that is looked at from inside, one ray for each pixel. Joined after look.glsl
-// and sliding_door.glsl.
+// The corridor between the labs: a long box that is looked at from inside, one ray for each pixel. Joined after look.glsl,
+// curtain_light.glsl and sliding_door.glsl.
 
 uniform mat4 worldFromCamera;
 uniform vec2 tanHalf;      // of the view, across and up
 uniform float pixelAngle;  // radians that one pixel covers
 uniform vec2 doorsOpen;    // from 0 to 1, in the order of the doors
+uniform vec2 switchPlace;  // the wall, as -1 or 1 along x, and where along z
+uniform float switchGlow;  // from 0 to 1
 
 in vec2 screen;
 out vec4 outColor;
@@ -22,6 +24,7 @@ const float lampsApart = 6.0;
 const vec3 signColor[2] = vec3[2](vec3(0.10, 1.0, 0.28), vec3(1.0, 0.43, 0.06));
 const vec2 signHalf = vec2(0.66, 0.145);
 const float signHeight = 3.28;  // of its middle
+const float switchHeight = 1.35;
 
 // L - S Y T E M P H A R U, seven rows of five dots each, from the top.
 const int letters[84] = int[84](
@@ -106,11 +109,36 @@ vec3 lightAt(vec3 place, vec3 normal)
     return 1.05 * sum + vec3(0.016, 0.019, 0.022);
 }
 
+// The light switch. "place" is from its middle.
+void addSwitch(vec2 place, float pixel, inout vec3 color, inout vec3 glow)
+{
+    if (max(abs(place.x), abs(place.y)) > 0.3)
+    {
+        return;
+    }
+    const vec2 size = vec2(0.070, 0.105);  // half its width and height
+    color *= 1.0 - 0.40 * exp(-32.0 * length(max(abs(place + vec2(0.0, 0.012)) - size, 0.0)));
+    color = mix(color, vec3(0.70, 0.70, 0.67), doorPlate(place, size, pixel));
+
+    // The rocker leans out at the top, and catches the light there.
+    const vec2 rocker = vec2(0.032, 0.056);
+    color = mix(color, vec3(0.80, 0.80, 0.77) * mix(0.62, 1.08, smoothstep(-0.006, 0.006, place.y)), doorPlate(place, rocker, pixel));
+    vec2 toSide = abs(place) - rocker;
+    color *= 1.0 - 0.65 * doorLine(max(toSide.x, toSide.y), 0.004, pixel);
+
+    // A tiny lamp that hardly shines: the switch is a secret. It is on even without power.
+    float away = length(place - vec2(0.0, -0.082));
+    float lamp = 1.0 - smoothstep(0.007 - pixel, 0.007 + pixel, away);
+    color = mix(color, vec3(0.45, 0.16, 0.03), lamp);
+    glow += vec3(1.1, 0.45, 0.06) * (0.035 + 0.45 * switchGlow) * (2.0 * lamp + exp(-34.0 * away));
+}
+
 // The ray from "from" hits the closest sign that hangs across the corridor, or the walls. "travelled" is how far it has come
-// already. Returns what is there, and for the floor also how much it mirrors.
-vec3 look(vec3 from, vec3 direction, float travelled, out vec3 hit, out vec3 normal, out float gloss)
+// already. Returns what is there, and for the floor also how much it mirrors. "still" is what shines without power.
+vec3 look(vec3 from, vec3 direction, float travelled, out vec3 hit, out vec3 normal, out float gloss, out vec3 still)
 {
     gloss = 0.0;
+    still = vec3(0.0);
     vec3 middle = vec3(0.0, corridorHalf.y, 0.0);
     vec3 way = mix(direction, vec3(1e-6), lessThan(abs(direction), vec3(1e-6)));
     vec3 far3 = (sign(way) * corridorHalf - (from - middle)) / way;
@@ -161,7 +189,7 @@ vec3 look(vec3 from, vec3 direction, float travelled, out vec3 hit, out vec3 nor
         float gap = max(doorLine(hit.z - 1.5 * round(hit.z / 1.5), 0.006, pixel), doorLine(abs(hit.x) - 0.6, 0.006, pixel));
         paint = vec3(0.34, 0.35, 0.35) * (1.0 - 0.6 * gap);
         paint = mix(paint, vec3(0.05), doorPlate(at, lampHalf + 0.05, pixel));
-        glow = 4.5 * lampColor * lampPower(nearest) * doorPlate(at, lampHalf, pixel);
+        glow = 4.5 * (1.0 - 0.93 * outage) * lampColor * lampPower(nearest) * doorPlate(at, lampHalf, pixel);
     }
     else
     {
@@ -177,6 +205,10 @@ vec3 look(vec3 from, vec3 direction, float travelled, out vec3 hit, out vec3 nor
         paint = mix(paint, vec3(0.040), smoothstep(-pixel, pixel, 0.16 - hit.y));
         if (alongIt)
         {
+            if (normal.x * switchPlace.x < 0.0)
+            {
+                addSwitch(vec2(hit.z - switchPlace.y, hit.y - switchHeight), pixel, paint, still);
+            }
             for (int i = 0; i < 2; ++i)
             {
                 if (normal.x * doorSide[i] < 0.0 && abs(hit.z - doorAlong[i]) < 1.6)
@@ -191,7 +223,10 @@ vec3 look(vec3 from, vec3 direction, float travelled, out vec3 hit, out vec3 nor
     // Corners are darker.
     vec3 room = corridorHalf - abs(hit - middle);
     vec3 near = (1.0 - abs(normal)) * 0.5 * exp(-3.5 * max(room, 0.0));
-    return paint * lightAt(hit, normal) * (1.0 - near.x) * (1.0 - near.y) * (1.0 - near.z) + glow;
+    float open = (1.0 - near.x) * (1.0 - near.y) * (1.0 - near.z);
+    vec3 color = paint * lightAt(hit, normal) * open + glow + still * (1.0 - outage);
+    still = still * outage + min(paint, 1.0) * curtainGlow(hit, normal) * open;
+    return color;
 }
 
 void main()
@@ -200,7 +235,7 @@ void main()
     vec3 hit;
     vec3 normal;
     float gloss;
-    vec3 color = look(worldFromCamera[3].xyz, direction, 0.0, hit, normal, gloss);
+    vec3 color = look(worldFromCamera[3].xyz, direction, 0.0, hit, normal, gloss, stillShines);
     if (gloss > 0.0)
     {
         // The floor is not quite even, so what it shows wavers a little.
@@ -211,8 +246,14 @@ void main()
         vec3 nextHit;
         vec3 nextNormal;
         float nextGloss;
-        vec3 mirrored = look(hit + vec3(0.0, 1e-3, 0.0), reflect(direction, up), 2.5 * far + 1.0, nextHit, nextNormal, nextGloss);
+        vec3 nextStill;
+        vec3 mirrored = look(hit + vec3(0.0, 1e-3, 0.0), reflect(direction, up), 2.5 * far + 1.0, nextHit, nextNormal, nextGloss, nextStill);
         color = mix(color, mirrored, share);
+        if (curtainLight > 0.0 && nextHit.z < 0.05 - corridorHalf.z)
+        {
+            nextStill += curtainInFloor(nextHit - curtainPlace);
+        }
+        stillShines += share * nextStill;
     }
     outColor = vec4(toScreen(color), 1.0);
 }

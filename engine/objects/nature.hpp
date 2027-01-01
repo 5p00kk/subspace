@@ -3,14 +3,12 @@
 #include "engine/core/geometry.hpp"
 #include "engine/core/gl.hpp"
 #include "engine/core/look.hpp"
-#include "engine/objects/curtain.hpp"
 #include "engine/objects/ground_textures.hpp"
 #include "engine/objects/mold_mesh.hpp"
 #include "engine/objects/moon_land.hpp"
 #include "engine/objects/terminal.hpp"
 #include "engine/objects/tree_model.hpp"
 
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -44,9 +42,10 @@ public:
     void showTerminals(bool show);
 
     void setTerminals(const TerminalState& state);
+    const TerminalState& terminalState() const;
 
     // See RenderSettings.
-    void setOutage(float amount, const std::optional<Curtain>& behind);
+    void setOutage(float amount);
 
     // Select a program made with natureShader(), and give it what it needs. Sunlight falls
     // differently in each geometry; bent light uses the flat one.
@@ -144,7 +143,6 @@ private:
     GLuint breakMap = 0;
     glm::vec3 eyePlace{0.0f};
     float outage = 0.0f;
-    std::optional<Curtain> curtain;
 };
 
 } // namespace engine

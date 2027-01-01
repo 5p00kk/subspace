@@ -1,8 +1,6 @@
 #include "cinema_visit.hpp"
 
 #include "engine/core/geometry.hpp"
-#include "engine/objects/lab.hpp"
-#include "engine/objects/terminal.hpp"
 
 #include <glm/gtc/constants.hpp>
 
@@ -17,7 +15,7 @@ using namespace engine;
 
 // Seconds.
 static const double timeToFail = 0.9;    // the lamps flicker
-static const double timeToLook = 0.7;    // at the cable, once it is dark
+static const double timeToHang = 1.4;    // until the curtain can be entered, once it is dark
 static const double timeToEnter = 0.45;
 static const double timeToLeave = 0.3;
 static const double timeToWake = 0.45;   // the lamps blink, and then stay on
@@ -113,12 +111,13 @@ CinemaVisit::CinemaVisit(Photos& ownPhotos)
 {
 }
 
-void CinemaVisit::pullCable(Music& music, float volume)
+void CinemaVisit::flipSwitch(Music& music, float volume)
 {
     if (stage == Stage::Outside)
     {
+        music.playSwitch(volume);
         music.playPowerCut(volume);
-        stage = Stage::Pulling;
+        stage = Stage::Pressing;
         time = 0.0;
         index = photos.all().empty() ? 0 : photos.all().size() - 1;  // the newest photo is the first
     }
@@ -152,7 +151,7 @@ bool CinemaVisit::isSeated() const
 
 bool CinemaVisit::hasPower() const
 {
-    return stage == Stage::Outside || stage == Stage::Pulling || (stage == Stage::PowerOn && time > 0.0);
+    return stage == Stage::Outside || stage == Stage::Pressing || (stage == Stage::PowerOn && time > 0.0);
 }
 
 bool CinemaVisit::hasComeBack()
@@ -160,33 +159,9 @@ bool CinemaVisit::hasComeBack()
     return std::exchange(cameBack, false);
 }
 
-Curtain CinemaVisit::curtainIn(Geometry geometry)
-{
-    Curtain curtain;
-    curtain.position = glm::vec3(0.0f, 0.0f, -labDoorDistance(geometry) + 0.02f);
-    return curtain;
-}
-
 bool CinemaVisit::holdsUs() const
 {
-    return stage == Stage::Pulling || (stage == Stage::Dark && time < timeToFail + timeToLook) || stage == Stage::Entering;
-}
-
-void CinemaVisit::turnUs(Camera& worldCamera, const Tree& terminal, double seconds) const
-{
-    if (stage != Stage::Pulling && (stage != Stage::Dark || !holdsUs()))
-    {
-        return;
-    }
-
-    // Slowly at first, and it comes to rest without a jerk.
-    const double since = stage == Stage::Pulling ? time : Music::delay + time;
-    const double part = 1.0 - std::exp(-7.0 * glm::smoothstep(0.0, 0.5, since) * seconds);
-    const glm::dvec3 from = worldCamera.floorOffset();
-    const glm::dvec3 to = glm::mix(from, beforeCable(worldCamera, terminal).place, part);
-    worldCamera.setFloorPlace(to.x, to.z);
-    const glm::dvec3 way = beforeCable(worldCamera, terminal).way;
-    worldCamera.turn(std::atan2(-way.x, -way.z) * part, std::atan2(way.y, std::hypot(way.x, way.z)) * part);
+    return stage == Stage::Entering;
 }
 
 float CinemaVisit::loudness() const
@@ -223,22 +198,20 @@ static float wakingAt(double part)
     return 0.0f;
 }
 
-void CinemaVisit::showIn(RenderSettings& picture, const Camera& worldCamera, double seconds)
+CinemaVisit::Shown CinemaVisit::show(Curtain curtain, const Camera& worldCamera, double seconds)
 {
-    picture.outage = 0.0f;
-    picture.black = 0.0f;
-    picture.curtain.reset();
-    if (stage == Stage::Outside || stage == Stage::Pulling || isAway())
+    Shown shown;
+    if (stage == Stage::Outside || stage == Stage::Pressing || isAway())
     {
-        return;
+        return shown;
     }
     if (stage == Stage::PowerOn)
     {
-        picture.outage = time < 0.0 ? 1.0f : wakingAt(time / timeToWake);
+        shown.outage = time < 0.0 ? 1.0f : wakingAt(time / timeToWake);
     }
     else
     {
-        picture.outage = stage == Stage::Dark ? flickerAt(time / timeToFail) : 1.0f;
+        shown.outage = stage == Stage::Dark ? flickerAt(time / timeToFail) : 1.0f;
     }
 
     // It hangs there as soon as it is dark for the first time, and is gone with the first light. When
@@ -246,9 +219,8 @@ void CinemaVisit::showIn(RenderSettings& picture, const Camera& worldCamera, dou
     const bool hangs = stage == Stage::PowerOn ? time < 0.0 : stage != Stage::Dark || time > timeToFail;
     if (!hangs)
     {
-        return;
+        return shown;
     }
-    Curtain curtain = curtainIn(worldCamera.geometry());
     const glm::vec3 eye = eyeBefore(curtain, worldCamera);
     const float distance = glm::length(glm::vec2(eye.x, eye.z));
     const float wanted = 0.72f * (1.0f - glm::smoothstep(0.7f, 2.4f, distance));
@@ -256,9 +228,9 @@ void CinemaVisit::showIn(RenderSettings& picture, const Camera& worldCamera, dou
     curtain.open = curtainOpen;
     curtain.light = stage == Stage::Dark ? static_cast<float>(glm::smoothstep(timeToFail + 0.4, timeToFail + 3.0, time)) : 1.0f;
     curtain.light *= 0.88f + 0.12f * static_cast<float>(std::sin(1.4 * time));  // as if it was breathing
-    picture.curtain = curtain;
+    shown.curtain = curtain;
 
-    if (stage == Stage::Dark && !holdsUs() && std::abs(eye.x) < 1.3f && eye.z < 0.75f)
+    if (stage == Stage::Dark && time > timeToFail + timeToHang && std::abs(eye.x) < 1.3f && eye.z < 0.75f)
     {
         stage = Stage::Entering;
         touched = false;
@@ -266,8 +238,9 @@ void CinemaVisit::showIn(RenderSettings& picture, const Camera& worldCamera, dou
     }
     if (stage == Stage::Entering)
     {
-        picture.black = static_cast<float>(glm::smoothstep(0.0, timeToEnter, time));
+        shown.black = static_cast<float>(glm::smoothstep(0.0, timeToEnter, time));
     }
+    return shown;
 }
 
 void CinemaVisit::getReady()
@@ -294,7 +267,7 @@ void CinemaVisit::update(const Input& input, double seconds, Music& music, float
         stage = next;
         time = 0.0;
     };
-    if (stage == Stage::Pulling && time > Music::delay)
+    if (stage == Stage::Pressing && time > Music::delay)
     {
         enter(Stage::Dark);
         curtainOpen = 0.0f;
@@ -448,7 +421,7 @@ void CinemaVisit::sit(const Input& input, double seconds, Music& music, float vo
         return;
     }
 
-    if (input.middleClick)
+    if (input.lock)
     {
         locked = !locked;
         music.playSwitch(0.4f * volume);

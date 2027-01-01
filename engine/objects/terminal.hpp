@@ -19,6 +19,8 @@ struct TerminalState
     GLuint screen = 0;      // a picture with mipmaps, or 0 while it is off
     std::array<float, 5> keys{};  // from 0 to 1, see aimsAtKey()
     float cable = 0.0f;     // the same for the cable
+    glm::vec3 unplugged{0.0f};  // how far its plug is from the socket, in the terminal's own frame. The cable follows
+    float sinceSparks = -1.0f;  // seconds since they flew out of the socket, or below 0
     float glitch = 0.0f;    // from 0 to 1, how badly the picture is torn apart
     float power = 1.0f;     // below 1 the picture shrinks to a line and then to a dot, until it is gone at 0
     float alone = 0.0f;     // from 0 to 1, how little the glass shows of the light around it
@@ -64,12 +66,13 @@ std::array<glm::vec2, 4> screenCorners(const Camera& camera, const Tree& termina
 // Whether that is the cable at its back, which only works from behind.
 bool aimsAtCable(const Camera& camera, const Tree& terminal);
 
-// How to have a good look at the cable and its plug.
+// How to stand before the plug, so far away from it, and look at it or at something beside it. See TerminalState::unplugged.
 struct CableView
 {
     glm::dvec3 place;  // on the floor, where to stand, in units
     glm::dvec3 way;    // from our eye to the plug, in the camera's own frame
 };
-CableView beforeCable(const Camera& camera, const Tree& terminal);
+CableView beforeCable(const Camera& camera, const Tree& terminal, float distance, const glm::vec3& beside);
+constexpr float plugHeight = 1.235f;  // above the floor, in units
 
 } // namespace engine

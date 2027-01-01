@@ -29,14 +29,25 @@ public:
         engine::Walker::Input steps;
         bool leftSnap = false;   // the fingers snapped: it starts to grow, or pauses
         bool rightSnap = false;  // it grows again from nothing
-        int zoom = 0;            // 1 to go to the big screen, -1 to go back, and 2 for whatever we did not do last
+        bool lock = false;       // go to the big screen, or back
+        bool held = false;       // we cannot move now, as a photo is taken
     };
     void update(const Input& input, double aspect, double seconds, engine::Renderer& renderer, engine::Music& music, float volume);
-    void draw(engine::Renderer& renderer, int width, int height);
+    void draw(engine::Renderer& renderer, int width, int height, bool hands = true);
+
+    // Whether a photo should show the mold alone, because we look at it and it grows. And that photo.
+    bool aimsAtMold() const;
+    engine::Picture photoOfMold();
+    PhotoNotes notes() const;
+
+    const engine::Camera& view() const;
+    bool watches() const;  // in the full view
 
     // Whether we look at the computer's screen, which is who gets the mouse button then.
     bool aims() const;
     void onMouseButton(bool down);
+
+    void startOrStopFilm();
 
 private:
     engine::Physarum mold{{64, 40}};
@@ -48,5 +59,6 @@ private:
     Steps footsteps;
     AutoDoor door;
     bool aiming = false;
+    bool held = false;
     float darkness = 1.0f;  // on our hands, from 0 to 1
 };

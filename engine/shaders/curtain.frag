@@ -1,4 +1,4 @@
-// Joined after look.glsl and cloth.glsl. Places are measured from the foot of the gap.
+// Joined after look.glsl, curtain_light.glsl and cloth.glsl. Places are measured from the foot of the gap.
 
 uniform int part;
 uniform vec3 eye;

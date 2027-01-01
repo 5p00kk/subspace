@@ -4,6 +4,7 @@
 #include "shared/own_imgui.hpp"
 
 #include <cmath>
+#include <cstdio>
 #include <string>
 
 using namespace engine;
@@ -69,6 +70,46 @@ void PhysarumComputer::startOrPause()
     paused = !paused;
 }
 
+void PhysarumComputer::startOrStopFilm()
+{
+    if (film.isRunning())
+    {
+        film.stop();
+    }
+    else
+    {
+        film.start(mold);
+    }
+}
+
+Picture PhysarumComputer::photo()
+{
+    return film.photo(mold, moldColors()[colorNumber].color);
+}
+
+PhotoNotes PhysarumComputer::notes() const
+{
+    const auto number = [](const char* format, float value)
+    {
+        char text[32];
+        std::snprintf(text, sizeof(text), format, static_cast<double>(value));
+        return std::string(text);
+    };
+    PhotoNotes notes;
+    notes.facts = {{"Biome", "Slime mold"},
+                   {"Kind", preset ? presets()[*preset].name : "OWN RULES"},
+                   {"Colour", moldColors()[colorNumber].name},
+                   {"Cells", std::to_string(mold.size().x) + " x " + std::to_string(mold.size().y)},
+                   {"Steps", std::to_string(mold.age())},
+                   {"Sensor angle", number("%.4g\u00b0", rules.sensorAngle)},
+                   {"Sensor reach", number("%.3g", rules.sensorReach)},
+                   {"Turn", number("%.4g\u00b0", rules.turn)},
+                   {"Variety", number("%.3g", rules.variety)},
+                   {"Fade", number("%.3g%%", 100.0f * rules.fade)},
+                   {"Agents", number("%.3g%%", 100.0f * rules.agents)}};
+    return notes;
+}
+
 bool PhysarumComputer::waits() const
 {
     return paused && mold.age() <= 1;  // the first step is taken at once, so that there is something to see
@@ -92,6 +133,7 @@ void PhysarumComputer::update(const std::optional<glm::vec2>& pointer, double se
         const double most = 1e5;  // more than there is time for
         mold.grow(seconds, hurry ? most : static_cast<double>(speed), hurry ? 0.030 : 0.007);
     }
+    film.update(mold, moldColors()[colorNumber].color, seconds);
 }
 
 void PhysarumComputer::draw(const std::optional<glm::vec2>& pointer, double seconds)
@@ -131,7 +173,17 @@ void PhysarumComputer::draw(const std::optional<glm::vec2>& pointer, double seco
 
     ImGui::SetCursorScreenPos(ImVec2(margin, height - 2.5f * row - 12.0f));
     line();
-    writeStatus(waits() ? "READY. LOOK UP AND CLICK TO GROW" : (paused ? "PAUSED AT STEP " : "GROWING. STEP ") + std::to_string(mold.age()), page == Page::Presets ? "CLICK A WORD" : "CLICK A WORD, DRAG A BAR");
+    const std::string news = film.news();
+    std::string status = waits() ? "READY. LOOK UP AND CLICK TO GROW" : (paused ? "PAUSED AT STEP " : "GROWING. STEP ") + std::to_string(mold.age());
+    if (film.isRunning())
+    {
+        status = waits() ? "WILL RECORD. LOOK UP AND CLICK TO GROW" : news + (paused ? ". PAUSED" : ". STEP " + std::to_string(mold.age()));
+    }
+    else if (!news.empty())
+    {
+        status = news;
+    }
+    writeStatus(status, page == Page::Presets ? "CLICK A WORD" : "CLICK A WORD, DRAG A BAR");
     tube.end();
 }
 
@@ -164,6 +216,14 @@ void PhysarumComputer::drawGrowthButtons()
     }
 }
 
+void PhysarumComputer::drawFilmButton()
+{
+    if (word(film.isRunning() ? "STOP FILM" : "RECORD", film.isRunning(), true))
+    {
+        startOrStopFilm();
+    }
+}
+
 void PhysarumComputer::drawPresets()
 {
     const ImVec2 corner = ImGui::GetCursorScreenPos();
@@ -192,6 +252,8 @@ void PhysarumComputer::drawPresets()
     }
     ImGui::SetCursorScreenPos(ImVec2(corner.x, corner.y + high + 12.0f + 2.0f * row));
     drawGrowthButtons();
+    ImGui::SetCursorScreenPos(ImVec2(width - margin - 11.0f * letter, corner.y + high + 12.0f + 2.0f * row));
+    drawFilmButton();
 }
 
 void PhysarumComputer::changeRules()
@@ -234,11 +296,12 @@ void PhysarumComputer::drawRules()
     drawGrowthButtons();
     bool changed = false;
     goTo(2);
-    if (word("SHARE CELLS", rules.crowded, true))  // many agents in the same one
+    if (word("SHARE CELLS", rules.crowded))  // many agents in the same one
     {
         rules.crowded = !rules.crowded;
         changed = true;
     }
+    drawFilmButton();
     ImGui::SetCursorScreenPos(ImVec2(margin, corner.y + high));
     line();
 
@@ -274,6 +337,8 @@ void PhysarumComputer::drawMore()
     write(left + letter, corner.y + 1.0f, dim, preset ? presets()[*preset].name : "OWN RULES");
     ImGui::SetCursorScreenPos(ImVec2(left, corner.y + row));
     drawGrowthButtons();
+    ImGui::SetCursorScreenPos(ImVec2(left, corner.y + 2.0f * row));
+    drawFilmButton();
     ImGui::SetCursorScreenPos(ImVec2(margin, corner.y + high));
     line();
 

@@ -376,10 +376,9 @@ void Nature::setTerminals(const TerminalState& state)
     terminals = state;
 }
 
-void Nature::setOutage(float amount, const std::optional<Curtain>& behind)
+void Nature::setOutage(float amount)
 {
     outage = amount;
-    curtain = behind;
 }
 
 void Nature::setSunMap(const SunMap& map)
@@ -432,13 +431,9 @@ void Nature::use(GLuint program, Geometry geometry) const
     setUniform(program, "screenIsPlain", terminals.plain);
     setUniforms(program, "keyLights", terminals.keys);
     setUniform(program, "cableLight", terminals.cable);
+    setUniform(program, "unplugged", terminals.unplugged);
+    setUniform(program, "sinceSparks", terminals.sinceSparks);
     setUniform(program, "outage", outage);
-    setUniform(program, "curtainLight", curtain ? curtain->light : 0.0f);
-    if (curtain)
-    {
-        setUniform(program, "curtainPlace", curtain->position);
-        setUniform(program, "curtainFacing", glm::vec2(std::sin(curtain->yaw), std::cos(curtain->yaw)));
-    }
     setUniform(program, "shadowReach", shadowReach);
     setUniform(program, "hyperbolic", geometry == Geometry::Hyperbolic);
     setUniform(program, "unitsPerRadius", unitsPerRadius(geometry));
@@ -492,6 +487,11 @@ const MoldMesh& Nature::mold(std::size_t index) const
 const std::vector<Tree>& Nature::trees() const
 {
     return placed;
+}
+
+const TerminalState& Nature::terminalState() const
+{
+    return terminals;
 }
 
 TreeKind Nature::kind(std::size_t index) const

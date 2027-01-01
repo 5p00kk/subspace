@@ -119,7 +119,7 @@ const Nature& Renderer::natureFor(const RenderSettings& settings, Geometry geome
     nature->showTerminals(settings.showTerminals);
     nature->prepare(geometry);
     nature->setTerminals(terminals);
-    nature->setOutage(settings.outage, settings.curtain);
+    nature->setOutage(settings.outage);
     if (look == Look::Moon)
     {
         nature->setSunMap(rasterRenderer.moonLand().sunMap(geometry));
@@ -151,6 +151,11 @@ void Renderer::setTerminals(const TerminalState& state)
 void Renderer::snapFingers(bool left)
 {
     hands.snapFingers(left);
+}
+
+void Renderer::reachForPlug()
+{
+    hands.reachForPlug();
 }
 
 void Renderer::raiseCamera(bool up)
@@ -186,7 +191,7 @@ void Renderer::drawHands(const Camera& camera, float dark, int width, int height
         emptyRoom = std::make_unique<Nature>(std::vector<Tree>(), std::vector<TreeModel>(), *ground, Look::Lab);
     }
     emptyRoom->prepare(camera.geometry());
-    emptyRoom->setOutage(dark, std::nullopt);
+    emptyRoom->setOutage(dark);
     Hands::Light light;
     light.world = viewInWorld(camera.geometry(), camera.view(), Look::Lab);
     hands.draw(*emptyRoom, Look::Lab, light, width, height);

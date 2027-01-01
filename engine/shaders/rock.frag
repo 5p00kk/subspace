@@ -28,6 +28,5 @@ void main()
     color = addMist(color, length(cameraPosition.xyz / cameraPosition.w) * unitsPerRadius,
                     normalize(cameraPosition.xyz), cameraUp, cameraSun);
     color += shafts(normalize(cameraPosition.xyz), length(cameraPosition.xyz / cameraPosition.w) * unitsPerRadius, cameraUp, cameraSun);
-    curtainShine = curtainLight > 0.0 ? 1.5 * color * curtainGlow(intoFlat(point), normalize(turnIntoFlat(point, normal))) : vec3(0.0);
     outColor = vec4(toScreen(color), 1.0);
 }

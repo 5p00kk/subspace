@@ -7,6 +7,7 @@ layout(location = 1) in vec4 inNormal;
 uniform samplerBuffer treeLight;  // see trees.glsl
 uniform int firstLight;
 uniform bool rigid;           // it keeps its shape while space bends, unlike a plant
+uniform vec3 unplugged;       // see TerminalState
 uniform mat4 bentModelView;   // its place -> camera in bent space
 
 out vec3 local;
@@ -26,7 +27,14 @@ void main()
     uv = vec2(inNormal.w, inPosition.w);
     localNormal = inNormal.xyz;
 
-    vec3 position = scale * turned(inPosition.xyz);
+    vec3 own = inPosition.xyz;
+    if (abs(inNormal.w - 24.0) < 0.5 && dot(unplugged, unplugged) > 0.0)
+    {
+        // The plug of a terminal is somewhere else, and its cable hangs from there.
+        own += pow(1.0 - inPosition.w, 1.4) * unplugged;
+        own.y = max(own.y, min(inPosition.y, 0.02));
+    }
+    vec3 position = scale * turned(own);
     vec3 normal = turned(inNormal.xyz);
 
     // In hyperbolic space the tree's own coordinates are those in which straight

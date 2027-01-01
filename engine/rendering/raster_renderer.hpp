@@ -92,13 +92,13 @@ private:
     static bool isVisible(const Frame& frame, std::size_t index);
     static float glowOf(const Frame& frame, std::size_t index);  // in the dark look
     void drawWorld(const Frame& frame, World& world);
-    void drawCurtain(const Frame& frame, const Camera& camera);
     void drawTrees(const Frame& frame);
     void drawSand(const Frame& frame, const World& world);
     void drawRocks(const Frame& frame, World& world);
     void drawSky(const Frame& frame);
     void drawLab(const Frame& frame);
     void drawCurvedLab(const Frame& frame);
+    void drawSparks(const Frame& frame, int width);  // out of the socket of a terminal
     void drawMold(const Frame& frame);
     void drawMoonSky(const Frame& frame);
     void drawMoonLand(const Frame& frame);
@@ -120,7 +120,7 @@ private:
     LookProgram roomPrograms;
     LookProgram curvedRoomPrograms;  // the same in hyperbolic space
     Mesh curvedRoom;                // made once it is needed
-    LookProgram curtainPrograms;
+    LookProgram sparkPrograms;
     LookProgram moonSkyPrograms;
     LookProgram moonGroundPrograms;
     LookProgram moonStonePrograms;

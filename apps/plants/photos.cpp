@@ -101,6 +101,49 @@ static std::optional<PlantRecord> readRecord(const std::string& path)
     return usable ? std::optional(plant) : std::nullopt;
 }
 
+static const std::string factsTitle = "facts";  // the first line of a file that is not about a plant
+
+static void writeNotes(const std::string& path, const PhotoNotes& notes)
+{
+    if (notes.plant)
+    {
+        writeRecord(path, *notes.plant);
+        return;
+    }
+    std::ofstream file(path);
+    file << factsTitle << "\n";
+    for (const auto& [name, value] : notes.facts)
+    {
+        file << name << " = " << value << "\n";
+    }
+    file.close();
+    if (!file)
+    {
+        throw std::runtime_error("cannot write " + path);
+    }
+}
+
+// Empty if it is not a photo of ours.
+static std::optional<PhotoNotes> readNotes(const std::string& path)
+{
+    std::ifstream file(path);
+    std::string line;
+    PhotoNotes notes;
+    if (!std::getline(file, line) || line != factsTitle)
+    {
+        notes.plant = readRecord(path);
+        return notes.plant ? std::optional(notes) : std::nullopt;
+    }
+    while (std::getline(file, line))
+    {
+        if (const std::size_t middle = line.find(" = "); middle != std::string::npos)
+        {
+            notes.facts.emplace_back(line.substr(0, middle), line.substr(middle + 3));
+        }
+    }
+    return notes;
+}
+
 // Smaller, gray, and with all of the brightness that the screen has.
 static Picture makeSmall(const Picture& large)
 {
@@ -156,9 +199,9 @@ Photos::Photos(std::string newFolder)
         const std::string path = entry.path().string();
         if (entry.path().extension() == ".png")
         {
-            if (const std::optional<PlantRecord> plant = readRecord(textPath(path)))
+            if (const std::optional<PhotoNotes> notes = readNotes(textPath(path)))
             {
-                photos.push_back({path, dateOf(path), *plant});
+                photos.push_back({path, dateOf(path), *notes});
             }
         }
     }
@@ -170,15 +213,15 @@ Photos::~Photos()
     glDeleteTextures(1, &texture);
 }
 
-void Photos::take(const PlantRecord& plant, Picture taken)
+void Photos::take(const PhotoNotes& notes, Picture picture)
 {
     finishSaving();  // names are given one after the other
     problem.clear();
-    saving = std::async(std::launch::async, [folder = folder, plant, picture = std::move(taken)]
+    saving = std::async(std::launch::async, [folder = folder, notes, picture = std::move(picture)]
     {
         const std::string path = savePicture(folder, picture);
-        writeRecord(textPath(path), plant);
-        return Photo{path, dateOf(path), plant};
+        writeNotes(textPath(path), notes);
+        return Photo{path, dateOf(path), notes};
     });
 }
 

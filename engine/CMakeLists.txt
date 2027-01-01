@@ -86,6 +86,7 @@ add_engine_part(rendering
   rendering/corridor.cpp
   rendering/film.cpp
   rendering/physarum_lab.cpp
+  rendering/mold_film.cpp
   rendering/raster_renderer.cpp
   rendering/ray_renderer.cpp
   rendering/renderer.cpp

@@ -1,7 +1,7 @@
-// The curtain before the door of the lab, made without any vertex data. Joined after project.glsl,
+// The curtain, made without any vertex data. Joined after project.glsl,
 // plant_place.glsl and cloth.glsl.
 
-uniform int part;        // must match raster_renderer.cpp: what is behind, the cloth, and its rail
+uniform int part;        // must match corridor.cpp: what is behind, the cloth, and its rail
 uniform float halfOpen;  // the gap, in units
 
 out vec3 onCurtain;    // from the foot of the gap

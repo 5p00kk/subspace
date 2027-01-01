@@ -294,7 +294,7 @@ vec3 shadeCurvedRoom(CurvedHit hit, vec4 direction, float far, out float gloss)
         float width = halfWall * unitsPerRadius / 3.0;
         vec2 panel = vec2(toGrid(along, width) * stretch, toGrid(onWall.y - 0.25, 1.55));
         float number = randomIn(floor(vec2(along / width, (onWall.y - 0.25) / 1.55)) + 7.0 * float(hit.number) + 9.0);
-        paintWall(onWall, panel, number, hit.number == 0, pixel, color, gloss);
+        paintWall(onWall, panel, number, hit.number == 5, pixel, color, gloss);
     }
     return color * curvedLight(hit, shadow) + glow;
 }

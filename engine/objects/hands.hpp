@@ -34,6 +34,9 @@ public:
     void snapFingers(bool left = false);
     static constexpr float timeToClick = 0.34f;
 
+    // Our right hand grabs a plug in the middle of the view and pulls it out, see pullPlug() in arm.hpp.
+    void reachForPlug();
+
     // Our left hand is the camera: it covers the eyes, and then two fingers can open a small slit to look
     // through, which is the shutter.
     void raiseCamera(bool up);
@@ -84,6 +87,7 @@ private:
     float resting = 0.0f;   // 1 when the hands hang down because of that
     float sinceSnap[2] = {100.0f, 100.0f};  // seconds since that movement began: left, right
     float sinceAsh = -1.0f;  // seconds since we began to tap the ash off, or below 0
+    float sincePlug = 100.0f;  // the same for the plug that we pull out
     bool wantsCamera = false;
     float cameraRaised = 0.0f;  // from 0, hanging down, to 1 at the eyes
     bool wantsSlit = false;

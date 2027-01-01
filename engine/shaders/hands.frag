@@ -67,11 +67,13 @@ vec3 skinAt(vec3 p, inout vec3 normal, out float gloss)
     return color;
 }
 
-// Yellow rubber: smooth and shiny, with wrinkles where the fingers bend.
-vec3 gloveAt(vec3 p, out float gloss)
+// Thick blue rubber: shiny, with soft folds where the fingers bend, and small ribs on the inside to hold things with.
+vec3 gloveAt(vec3 p, inout vec3 normal, out float gloss)
 {
-    vec3 color = vec3(0.60, 0.37, 0.018);
-    gloss = 0.9;
+    vec3 color = vec3(0.014, 0.078, 0.290);
+    gloss = 0.75;
+    float uneven = softNoise(p.xy * 260.0 + p.z * 190.0);
+    vec3 smoothNormal = normal;
     for (int i = 0; i < FINGERS; ++i)
     {
         int j = i * JOINTS;
@@ -81,11 +83,17 @@ vec3 gloveAt(vec3 p, out float gloss)
             vec3 along = normalize(joints[j + k + 1].xyz - joints[j + k - 1].xyz);
             float way = dot(p - joint.xyz, along);
             float near = length(p - joint.xyz) / joint.w;
-            float wrinkle = 0.5 + 0.5 * sin(way * 2600.0 + 5.0 * softNoise(p.xy * 260.0 + p.z * 190.0));
-            color *= 1.0 - 0.20 * wrinkle * exp(-0.7 * near * near);
+            float turn = way * 1500.0 + 3.0 * uneven;
+            float fold = (k == 1 ? 0.35 : 1.0) * exp(-0.8 * near * near);
+            color *= 1.0 - 0.30 * fold * (0.5 + 0.5 * sin(turn));
+            normal = normalize(normal - 0.50 * fold * cos(turn) * along);
         }
     }
-    return color * (0.94 + 0.12 * softNoise(p.xy * 90.0 + p.z * 70.0));
+    float inside = smoothstep(0.35, 0.65, -dot(smoothNormal, handBack));
+    float seen = exp(-0.5 * pow(pixelSize * length(p) * 3000.0, 2.0));
+    color *= 1.0 - 0.35 * inside * seen * (0.5 + 0.5 * sin(3000.0 * dot(p, normalize(wrist.xyz - elbow.xyz))));
+    gloss *= 1.0 - 0.6 * inside;
+    return color * (0.92 + 0.16 * softNoise(p.xy * 90.0 + p.z * 70.0));
 }
 
 // Fluffy red wool. Where hair is missing, wool_depth.frag has taken care of it: without a "discard" here
@@ -271,7 +279,7 @@ void main()
     }
     else if (lab)
     {
-        color = gloveAt(p, gloss);
+        color = gloveAt(p, normal, gloss);
     }
     else if (onMountain)
     {

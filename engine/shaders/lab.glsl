@@ -4,7 +4,6 @@
 uniform vec3 eyePosition;
 uniform vec3 sunDirection;  // towards the lamps
 uniform float pixelAngle;   // radians that one pixel covers
-uniform float switchGlow;   // from 0 to 1, for the light switch
 uniform float doorOpen;     // the same for the door
 
 struct LabHit
@@ -96,33 +95,6 @@ float fineNoise(vec2 place)
     return 0.5 * softNoise(place) + 0.5 * softNoise(place * 2.7 + 5.0);
 }
 
-// A small light switch beside the door. "place" is measured from the middle of the door's foot, and its own must match lab.cpp.
-void addSwitch(vec2 place, float pixel, inout vec3 color, inout float gloss)
-{
-    vec2 middle = place - vec2(-2.0, 1.35);
-    if (max(abs(middle.x), abs(middle.y)) > 0.3)
-    {
-        return;
-    }
-    const vec2 size = vec2(0.070, 0.105);  // half its width and height
-    color *= 1.0 - 0.40 * exp(-32.0 * length(max(abs(middle + vec2(0.0, 0.012)) - size, 0.0)));
-    float plate = plateAt(middle, size, pixel);
-    color = mix(color, vec3(0.70, 0.70, 0.67), plate);
-    gloss = mix(gloss, 0.25, plate);
-
-    // The rocker leans out at the top, and catches the light there.
-    const vec2 rocker = vec2(0.032, 0.056);
-    float inside = plateAt(middle, rocker, pixel);
-    color = mix(color, vec3(0.80, 0.80, 0.77) * mix(0.62, 1.08, smoothstep(-0.006, 0.006, middle.y)), inside);
-    vec2 toSide = abs(middle) - rocker;
-    color *= 1.0 - 0.65 * lineAt(max(toSide.x, toSide.y), 0.004, pixel);
-
-    // A tiny lamp, so that you find it.
-    float lamp = 1.0 - smoothstep(0.007 - pixel, 0.007 + pixel, length(middle - vec2(0.0, -0.082)));
-    float halo = exp(-34.0 * length(middle - vec2(0.0, -0.082)));
-    color = mix(color, vec3(0.95, 0.38, 0.05), lamp) + vec3(1.1, 0.45, 0.06) * switchGlow * (2.0 * lamp + halo);
-}
-
 // The door slides open to both sides, and behind it is nothing but the dark. There is another one like it in sliding_door.glsl.
 void addDoor(vec2 place, float pixel, inout vec3 color, inout float gloss)
 {
@@ -172,7 +144,6 @@ void paintWall(vec2 place, vec2 panel, float number, bool door, float pixel, ino
     if (door)
     {
         addDoor(place, pixel, color, gloss);
-        addSwitch(place, pixel, color, gloss);
     }
 }
 
@@ -182,7 +153,7 @@ void wallAt(vec3 position, vec3 normal, float pixel, inout vec3 color, inout flo
     vec2 place = vec2(side ? position.z * sign(normal.x) : -position.x * sign(normal.z), position.y);
     vec2 panel = vec2(toGrid(place.x - 0.8, 1.6), toGrid(place.y - 0.25, 1.55));
     float number = randomIn(round((place - vec2(0.8, 0.25)) / vec2(1.6, 1.55) + 0.5) + 3.0 * normal.xz + 9.0);
-    paintWall(place, panel, number, normal.z > 0.5, pixel, color, gloss);
+    paintWall(place, panel, number, normal.z < -0.5, pixel, color, gloss);
 }
 
 // "gap" is how far the closest gaps between the panels are, and "lamp" the middle of the

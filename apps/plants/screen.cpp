@@ -251,7 +251,6 @@ void Screen::drawPhotos()
     const std::vector<Photos::Photo>& all = photos.all();
     photo = std::min(photo, all.size() - 1);
     const Photos::Photo& shown = all[photo];
-    const LSystem& system = shown.plant.system;
 
     // Which one, and where to go from here.
     const ImVec2 top = ImGui::GetCursorScreenPos();
@@ -266,9 +265,9 @@ void Screen::drawPhotos()
         ++photo;
         sureUntil = 0.0;
     }
-    if (word("GROW THIS"))
+    if (shown.notes.plant && word("GROW THIS"))
     {
-        again = shown.plant;
+        again = shown.notes.plant;
         onPhotos = false;
     }
     bool gone = false;
@@ -311,22 +310,38 @@ void Screen::drawPhotos()
         write(top.x, y, light, upper(text).c_str());
         y += 13.0f;
     };
-    std::snprintf(text, sizeof(text), "%s  %s %s", shown.date.c_str(), shown.plant.growth == Growth::Mold ? "dark" : placeNames[shown.plant.place],
-                  shown.plant.space == Space::Hyperbolic ? "hyperbolic" : "flat");
-    next(normal);
-    std::snprintf(text, sizeof(text), "steps %d  angle %.1f  F %.2f", system.steps, static_cast<double>(system.angle), static_cast<double>(system.step));
-    next(normal);
-    std::snprintf(text, sizeof(text), "thickness %.2f  leaf %.2f  vary %d", static_cast<double>(system.thickness / usualThickness),
-                  static_cast<double>(system.leafSize / usualLeafSize), varietyOf(system.variation));
-    next(normal);
-
-    // As much of the main rule as fits.
-    const auto rule = system.rules.find('X');
-    std::string line = rule != system.rules.end() ? "X = " + rule->second : "";
-    const std::size_t letters = static_cast<std::size_t>((width - 2.0f * margin) / letter);
-    if (line.size() > letters)
+    std::string line;
+    if (shown.notes.plant)
     {
-        line = line.substr(0, letters - 3) + "...";
+        const PlantRecord& plant = *shown.notes.plant;
+        const LSystem& system = plant.system;
+        std::snprintf(text, sizeof(text), "%s  %s %s", shown.date.c_str(), plant.growth == Growth::Mold ? "dark" : placeNames[plant.place],
+                      plant.space == Space::Hyperbolic ? "hyperbolic" : "flat");
+        next(normal);
+        std::snprintf(text, sizeof(text), "steps %d  angle %.1f  F %.2f", system.steps, static_cast<double>(system.angle), static_cast<double>(system.step));
+        next(normal);
+        std::snprintf(text, sizeof(text), "thickness %.2f  leaf %.2f  vary %d", static_cast<double>(system.thickness / usualThickness),
+                      static_cast<double>(system.leafSize / usualLeafSize), varietyOf(system.variation));
+        next(normal);
+
+        // As much of the main rule as fits.
+        const auto rule = system.rules.find('X');
+        line = rule != system.rules.end() ? "X = " + rule->second : "";
+        const std::size_t letters = static_cast<std::size_t>((width - 2.0f * margin) / letter);
+        if (line.size() > letters)
+        {
+            line = line.substr(0, letters - 3) + "...";
+        }
+    }
+    else
+    {
+        std::snprintf(text, sizeof(text), "%s", shown.date.c_str());
+        next(normal);
+        for (std::size_t i = 0; i < shown.notes.facts.size() && i < 2; ++i)
+        {
+            std::snprintf(text, sizeof(text), "%s: %s", shown.notes.facts[i].first.c_str(), shown.notes.facts[i].second.c_str());
+            next(normal);
+        }
     }
     const bool failed = !photos.mistake().empty();
     write(top.x, y, asking || failed ? 1.0f : dim,

@@ -159,12 +159,10 @@ void Caption::write(const Photos& photos, std::size_t index)
     {
         put(50.0f, middle, 330.0f, 0.5f, "No photos yet", 1.0f);
         line(420.0f);
-        put(25.0f, middle, 446.0f, 0.5f, "The mouse wheel takes one", 0.75f);
+        put(25.0f, middle, 446.0f, 0.5f, "Press the mouse wheel to take one", 0.75f);
         return;
     }
     const Photos::Photo& photo = photos.all()[index];
-    const PlantRecord& plant = photo.plant;
-    const LSystem& system = plant.system;
     const auto number = [](const char* format, double value)
     {
         char text[32];
@@ -185,6 +183,16 @@ void Caption::write(const Photos& photos, std::size_t index)
         put(31.0f, width - margin, y, 1.0f, value, 1.0f);
         y += 42.0f;
     };
+    if (!photo.notes.plant)
+    {
+        for (const auto& [name, value] : photo.notes.facts)
+        {
+            entry(name, value);
+        }
+        return;
+    }
+    const PlantRecord& plant = *photo.notes.plant;
+    const LSystem& system = plant.system;
     entry("Biome", plant.growth == Growth::Mold ? "Dark" : placeNames[plant.place]);
     entry("Space", plant.space == Space::Hyperbolic ? "hyperbolic" : "flat");
     entry("Steps", std::to_string(system.steps));

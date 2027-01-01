@@ -68,6 +68,11 @@ void Hands::snapFingers(bool left)
     }
 }
 
+void Hands::reachForPlug()
+{
+    sincePlug = 0.0f;
+}
+
 void Hands::raiseCamera(bool up)
 {
     wantsCamera = up;
@@ -116,7 +121,7 @@ void Hands::update(const Motion& newMotion, const glm::vec2& look, float seconds
     slit = glm::clamp(slit + (wantsSlit ? seconds : -seconds) / shutterTime, 0.0f, 1.0f);
 
     // Whoever stands still for a while lets the arms hang, and lifts them faster than that.
-    const bool used = motion.walking > 0.05f || motion.airborne > 0.05f || cameraRaised > 0.0f || std::min(sinceSnap[0], sinceSnap[1]) < timeToClick;
+    const bool used = motion.walking > 0.05f || motion.airborne > 0.05f || cameraRaised > 0.0f || sincePlug < plugTime || std::min(sinceSnap[0], sinceSnap[1]) < timeToClick;
     sinceUse = used ? 0.0f : sinceUse + seconds;
     // The one with a cigarette taps the ash off first, unless the hands are down already.
     const float patience = 4.0f;
@@ -128,6 +133,8 @@ void Hands::update(const Motion& newMotion, const glm::vec2& look, float seconds
     {
         since = std::min(since + seconds, 100.0f);
     }
+
+    sincePlug = std::min(sincePlug + seconds, 100.0f);
 
     const glm::vec2 speed = look / std::max(seconds, 1e-3f);
     const glm::vec2 goal = glm::clamp(0.012f * speed, glm::vec2(-0.045f), glm::vec2(0.045f));
@@ -142,6 +149,10 @@ void Hands::update(const Motion& newMotion, const glm::vec2& look, float seconds
         if (!left && sinceAsh >= 0.0f)
         {
             wanted = tapAsh(wanted, sinceAsh);
+        }
+        if (!left)
+        {
+            wanted = pullPlug(wanted, sincePlug);
         }
         ArmPose& pose = poses[i];
         ArmPose& speeds = poseSpeeds[i];
@@ -163,7 +174,7 @@ void Hands::update(const Motion& newMotion, const glm::vec2& look, float seconds
 void Hands::draw(const Nature& nature, Look look, const Light& light, int width, int height)
 {
     smoking = HandThings::hasCigarette(look);
-    thickGloves = look == Look::Moon || look == Look::Mountain;
+    thickGloves = look == Look::Moon || look == Look::Mountain || look == Look::Lab;
     // Always in front of the world, even when we stand in a tree.
     glViewport(0, 0, width, height);
     glDepthMask(GL_TRUE);
@@ -238,6 +249,17 @@ static void wearGlove(Arm& arm)
         arm.joints[i].w += i % jointCount == 0 ? 0.0050f : i % jointCount == 1 ? 0.0036f : 0.0027f;
     }
     arm.wrist.w = 0.0290f;
+    arm.elbow.w = 0.0330f;
+}
+
+// The rubber gloves of the labs are nearly as thick.
+static void wearRubber(Arm& arm)
+{
+    for (int i = 0; i < fingerCount * jointCount; ++i)
+    {
+        arm.joints[i].w += i % jointCount == 0 ? 0.0050f : i % jointCount == 1 ? 0.0040f : 0.0030f;
+    }
+    arm.wrist.w = 0.0300f;
     arm.elbow.w = 0.0330f;
 }
 
@@ -363,6 +385,10 @@ void Hands::drawSkin(const Nature& nature, Look look, const Light& light, const 
         if (look == Look::Moon)
         {
             wearGlove(arm);
+        }
+        else if (look == Look::Lab)
+        {
+            wearRubber(arm);
         }
         else if (look == Look::Mountain)
         {

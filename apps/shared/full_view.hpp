@@ -15,6 +15,8 @@ struct FlatScreen
 class FullView
 {
 public:
+    static bool looksAt(const engine::Camera& camera, const FlatScreen& screen);
+
     // Only goes there if we look at it.
     void enter(const engine::Camera& camera, const FlatScreen& screen);
     void leave();

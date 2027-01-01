@@ -59,6 +59,9 @@ public:
     // Snaps the fingers of one hand. The click comes Hands::timeToClick seconds later.
     void snapFingers(bool left = false);
 
+    // Our right hand pulls out a plug in the middle of the view, see Hands.
+    void reachForPlug();
+
     // The hand as a camera, see Hands.
     void raiseCamera(bool up);
     bool cameraIsUp() const;

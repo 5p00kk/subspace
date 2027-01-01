@@ -18,9 +18,6 @@ constexpr float labPlanterTop = 0.35f;  // units; must match lab_size.glsl
 // holds the part it belongs to and its number, see curved_lab.glsl.
 std::vector<Vertex> makeCurvedLab();
 
-// How far the door is from the middle of the lab, straight ahead of where we start, in units.
-float labDoorDistance(Geometry geometry);
-
 // Keeps us inside the walls, and out of the planter. In both labs. With the door open, from 0 to 1, we can go a little way into it;
 // that is only for the flat one.
 void stayInLab(Camera& camera, float doorOpen = 0.0f);
@@ -31,9 +28,6 @@ bool isThroughLabDoor(const Camera& camera);
 
 // Someone who has just come in through it.
 Camera enteringLab();
-
-// Whether we look at the light switch beside the door, from close by. In both labs.
-bool aimsAtSwitch(const Camera& camera);
 
 // A cord of mold for the dark look, that hangs down from high above. Its position is the place
 // on the floor below it. It turns the light on again, if you like.

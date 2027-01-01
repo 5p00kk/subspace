@@ -3,12 +3,10 @@
 #include "engine/core/look.hpp"
 #include "engine/core/space.hpp"
 #include "engine/core/whirlpool.hpp"
-#include "engine/objects/curtain.hpp"
 
 #include <glm/glm.hpp>
 
 #include <array>
-#include <optional>
 
 namespace engine
 {
@@ -28,14 +26,11 @@ struct RenderSettings
     bool showTerminals = true;
 
     // What we can use in the lab and the dark, see lab.hpp
-    float switchGlow = 0.0f;  // from 0 to 1, how brightly the light switch shines
-    float doorOpen = 0.0f;    // and how far the lab's door is open
-    float cordGlow = 0.0f;    // the same for the cord, which is at least as bright as the mold
-    float cordPull = 0.0f;    // units it is pulled down
+    float doorOpen = 0.0f;  // from 0 to 1, how far the lab's door is open
+    float cordGlow = 0.0f;  // the same for how brightly the cord in the dark shines; at least as much as the mold
+    float cordPull = 0.0f;  // units it is pulled down
 
-    // From 0 to 1, how much of all light is gone. Then a curtain may hang there, not where light bends.
-    float outage = 0.0f;
-    std::optional<Curtain> curtain;
+    float outage = 0.0f;  // from 0 to 1, how much of all light is gone
 
     // Wind
     Whirlpool whirlpool{0.6f, 0.0f, 1.5f};

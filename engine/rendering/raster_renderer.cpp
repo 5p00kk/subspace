@@ -86,8 +86,7 @@ RasterRenderer::RasterRenderer(const std::vector<Box>& boxes, MoldPainter& paint
                    natureShader({"moss.glsl", "lab_size.glsl", "lab.glsl", "lab_room.frag"})),
       curvedRoomPrograms({"curved_lab.vert"},
                          natureShader({"moss.glsl", "lab_size.glsl", "lab.glsl", "curved_lab.glsl", "curved_lab_room.frag"})),
-      curtainPrograms({"project.glsl", "plant_place.glsl", "cloth.glsl", "curtain.vert"},
-                      {"look.glsl", "cloth.glsl", "curtain.frag"}),
+      sparkPrograms({"project.glsl", "plant_place.glsl", "sparks.vert"}, {"look.glsl", "sparks.frag"}),
       moonSkyPrograms({"fullscreen.vert"}, {"look.glsl", "moon_sky.frag"}),
       moonGroundPrograms({"project.glsl", "moon_place.glsl", "moon_land.vert"},
                          natureShader({"moon_noise.glsl", "ash.glsl", "moss.glsl", "moon.glsl", "ground_color.glsl", "space.glsl", "moon_air.glsl", "moon_ground.frag"})),
@@ -159,10 +158,7 @@ void RasterRenderer::draw(const Camera& camera, const Nature* nature, const Rend
         }
     }
     drawWorld(frame, world);
-    if (settings.curtain)
-    {
-        drawCurtain(frame, camera);
-    }
+    drawSparks(frame, width);
 }
 
 void RasterRenderer::drawWorld(const Frame& frame, World& world)
@@ -632,7 +628,6 @@ void RasterRenderer::drawLab(const Frame& frame)
     setUniform(program, "eyePosition", glm::vec3(frame.world.worldFromCamera[3]));
     setUniform(program, "sunDirection", lightDirection(Look::Lab));
     setUniform(program, "pixelAngle", pixelSize(frame.height));
-    setUniform(program, "switchGlow", frame.settings.switchGlow);
     setUniform(program, "doorOpen", frame.settings.doorOpen);
 
     const int pieces = frame.bentRadius > 0.0f ? 32 : 1;
@@ -663,7 +658,6 @@ void RasterRenderer::drawCurvedLab(const Frame& frame)
     const GLuint program = prepare(curvedRoomPrograms, frame);
     setUniform(program, "view", glm::mat4(frame.view));
     setUniform(program, "pixelAngle", pixelSize(frame.height));
-    setUniform(program, "switchGlow", frame.settings.switchGlow);
     setUniform(program, "doorOpen", frame.settings.doorOpen);
     glEnable(GL_CULL_FACE);
     curvedRoom.draw();
@@ -695,29 +689,37 @@ void RasterRenderer::prepare(Look look, Geometry geometry)
     }
 }
 
-void RasterRenderer::drawCurtain(const Frame& frame, const Camera& camera)
+void RasterRenderer::drawSparks(const Frame& frame, int width)
 {
-    const Curtain& curtain = *frame.settings.curtain;
-    const glm::dmat4 model = placeOnFloor(frame.geometry, glm::dvec3(curtain.position));
-    const GLuint program = curtainPrograms.use(Look::Simple);  // the same for all of them
+    const float since = frame.nature.terminalState().sinceSparks;
+    if (since < 0.0f || since > 1.4f)
+    {
+        return;
+    }
+    const GLuint program = sparkPrograms.use(Look::Simple);  // the same for all of them
     setUniform(program, "hyperbolic", frame.geometry == Geometry::Hyperbolic);
     setUniform(program, "unitsPerRadius", unitsPerRadius(frame.geometry));
-    setUniform(program, "modelView", glm::mat4(frame.view * model));
     setUniform(program, "projection", frame.projection);
-    setUniform(program, "scale", 1.0f);
-    setUniform(program, "yaw", curtain.yaw);
-    setUniform(program, "halfOpen", curtain.open);
-    setUniform(program, "light", curtain.light);
-
-    setUniform(program, "eye", eyeBefore(curtain, camera));
-
-    // What is behind it, the cloth and its rail; must match curtain.vert.
-    const int corners[] = {6, 6 * 2 * 90 * 16, 6};
-    for (int part = 0; part < 3; ++part)
+    setUniform(program, "since", since);
+    setUniform(program, "pixel", 2.0f / glm::vec2(static_cast<float>(width), static_cast<float>(frame.height)));
+    setUniform(program, "thickness", 0.0016f * static_cast<float>(frame.height));
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE);
+    glDepthMask(GL_FALSE);
+    for (std::size_t i = 0; i < frame.nature.trees().size(); ++i)
     {
-        setUniform(program, "part", part);
-        emptyVertices.draw(corners[part]);
+        if (frame.nature.kind(i) != TreeKind::Terminal)
+        {
+            continue;
+        }
+        const Tree& tree = frame.nature.trees()[i];
+        setUniform(program, "modelView", glm::mat4(frame.view * frame.nature.treeModels(frame.geometry)[i]));
+        setUniform(program, "scale", tree.scale);
+        setUniform(program, "yaw", tree.yaw);
+        emptyVertices.draw(6 * 68);  // must match sparks.vert
     }
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
 }
 
 void RasterRenderer::drawMold(const Frame& frame)
@@ -725,14 +727,13 @@ void RasterRenderer::drawMold(const Frame& frame)
     for (std::size_t i = 0; i < frame.nature.trees().size(); ++i)
     {
         const Tree& tree = frame.nature.trees()[i];
-        const glm::dmat4& model = frame.nature.treeModels(frame.geometry)[i];
         MoldPainter::Place place;
         place.projection = frame.projection;
 
         const bool cord = frame.nature.kind(i) == TreeKind::Cord;
-        const glm::dmat4 pulled = translation(frame.geometry, glm::dvec3(0.0, cord ? -frame.settings.cordPull : 0.0, 0.0)) * model;
-        place.model = glm::mat4(pulled);
-        place.modelView = glm::mat4(frame.view * pulled);
+        const glm::dmat4 model = translation(frame.geometry, glm::dvec3(0.0, cord ? -frame.settings.cordPull : 0.0, 0.0)) * frame.nature.treeModels(frame.geometry)[i];
+        place.model = glm::mat4(model);
+        place.modelView = glm::mat4(frame.view * model);
         place.eye = frame.world.worldFromCamera[3];
         place.scale = tree.scale;
         place.yaw = tree.yaw;
