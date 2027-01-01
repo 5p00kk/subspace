@@ -633,6 +633,7 @@ void RasterRenderer::drawLab(const Frame& frame)
     setUniform(program, "sunDirection", lightDirection(Look::Lab));
     setUniform(program, "pixelAngle", pixelSize(frame.height));
     setUniform(program, "switchGlow", frame.settings.switchGlow);
+    setUniform(program, "doorOpen", frame.settings.doorOpen);
 
     const int pieces = frame.bentRadius > 0.0f ? 32 : 1;
     setUniform(program, "pieces", pieces);
@@ -663,6 +664,7 @@ void RasterRenderer::drawCurvedLab(const Frame& frame)
     setUniform(program, "view", glm::mat4(frame.view));
     setUniform(program, "pixelAngle", pixelSize(frame.height));
     setUniform(program, "switchGlow", frame.settings.switchGlow);
+    setUniform(program, "doorOpen", frame.settings.doorOpen);
     glEnable(GL_CULL_FACE);
     curvedRoom.draw();
     glDisable(GL_CULL_FACE);

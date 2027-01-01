@@ -41,10 +41,16 @@ public:
 
     // "mold" is what the big screen shows, see Physarum::picture(), and "computerScreen" the small one. Only the green
     // of that counts. Both need mipmaps. "dimmed" is how dark it gets around the big screen, from 0 to 1.
-    void draw(const Camera& camera, GLuint mold, const MoldColor& color, GLuint computerScreen, int width, int height, float dimmed = 0.0f);
+    void draw(const Camera& camera, GLuint mold, const MoldColor& color, GLuint computerScreen, int width, int height, float dimmed = 0.0f, float doorOpen = 0.0f);
 
-    // The nearest place where we can walk.
-    static glm::dvec2 walkable(glm::dvec2 place);
+    // The nearest place where we can walk. The door is behind us when we look at the screen. If it is open, from 0 to 1, that
+    // leads a little way into it.
+    static glm::dvec2 walkable(glm::dvec2 place, float doorOpen = 0.0f);
+    static bool isNearDoor(glm::dvec2 place);
+    static bool isThroughDoor(glm::dvec2 place);
+
+    // Someone who has just come in.
+    static Camera entering();
 
 private:
     LookProgram programs;

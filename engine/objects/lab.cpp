@@ -4,6 +4,7 @@
 
 #include <glm/gtc/constants.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 
@@ -95,9 +96,20 @@ float labDoorDistance(Geometry geometry)
     return geometry == Geometry::Hyperbolic ? static_cast<float>(toWall / radiiPerUnit()) : 8.0f;  // must match lab_size.glsl
 }
 
-void stayInLab(Camera& camera)
+void stayInLab(Camera& camera, float doorOpen)
 {
     const double margin = 0.5;  // the curtain opens closer to us than that, see CinemaVisit
+    if (const glm::dvec3 place = camera.floorOffset(); doorOpen > 0.0f && camera.geometry() == Geometry::Flat)
+    {
+        const double wall = -static_cast<double>(labDoorDistance(Geometry::Flat));
+        const double room = 1.15 * static_cast<double>(doorOpen) - 0.3;  // the door is in lab.glsl
+        const bool between = place.z < wall + margin - 0.15 && std::abs(place.x) < 1.15;  // the leaves
+        if (room > 0.0 && place.z < wall + margin && (between || std::abs(place.x) < room))
+        {
+            camera.setFloorPlace(std::clamp(place.x, -room, room), std::max(place.z, wall - 0.6));
+            return;
+        }
+    }
     const bool curved = camera.geometry() == Geometry::Hyperbolic;
     const int count = curved ? wallCount : 4;
 
@@ -132,6 +144,24 @@ void stayInLab(Camera& camera)
     {
         camera.goToWall(nearest, size);
     }
+}
+
+bool isNearLabDoor(const Camera& camera)
+{
+    const glm::dvec3 place = camera.floorOffset();
+    return camera.geometry() == Geometry::Flat && glm::length(glm::dvec2(place.x, place.z + 8.0)) < 2.6;
+}
+
+bool isThroughLabDoor(const Camera& camera)
+{
+    return camera.geometry() == Geometry::Flat && camera.floorOffset().z < -8.05;
+}
+
+Camera enteringLab()
+{
+    Camera camera(Geometry::Flat, glm::dvec3(0.0, 0.0, -7.2), 0.0);
+    camera.turn(glm::pi<double>(), 0.0);
+    return camera;
 }
 
 static const double switchReach = 3.5;  // units

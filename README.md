@@ -24,8 +24,7 @@ From the `subspace` folder:
 
 ```sh
 ./run-nvidia.sh hyperspace   # walk through curved spaces
-./run-nvidia.sh plants       # grow a plant
-./run-nvidia.sh physarum     # a slime mold on a big screen
+./run-nvidia.sh plants       # grow a plant, or a slime mold
 ./run-nvidia.sh minimal      # the smallest example
 ```
 

@@ -1,8 +1,8 @@
-// Walk around a plant that grows from rules.
+// A corridor with two labs. In one of them grows a plant from rules, and in the other one a slime mold.
 //
 //     ./run-nvidia.sh plants [flat]
 //
-// The terminal beside the plant shows its rules. Look at its screen to change them with the
+// The doors open by themselves, but that of the lab stays shut while space is curved. The terminal beside the plant shows its rules. Look at its screen to change them with the
 // mouse and the keyboard, and click anywhere else to grow the result, or with the right button
 // for another one like it. Both buttons together change between flat and hyperbolic space. W, A,
 // S and D walk, and C makes the terminal vanish. Tab opens a menu with everything there is, for
@@ -16,6 +16,10 @@
 // lamp to sit down. Our view then rests on the photo, and the middle button frees it or
 // brings it back. The left and right buttons and the wheel change the photo, and walking
 // stands up again. The gap in the curtain behind you leads back.
+//
+// The slime mold grows on a big screen. Choose one on the computer there. The left
+// button lets it grow, or pause, and the right one starts it again. Turn the wheel up or press it while you look at the
+// big screen, and it fills the view; the other way, or a step, leads back.
 
 #include "engine/core/draw_target.hpp"
 #include "engine/engine.hpp"
@@ -24,11 +28,14 @@
 #include "engine/objects/mountain.hpp"
 #include "engine/objects/terminal.hpp"
 #include "cinema_visit.hpp"
+#include "corridor_visit.hpp"
 #include "crossing.hpp"
 #include "design.hpp"
+#include "doorway.hpp"
 #include "gardener.hpp"
 #include "panel.hpp"
 #include "passage.hpp"
+#include "physarum_visit.hpp"
 #include "plants.hpp"
 #include "screen.hpp"
 #include "steps.hpp"
@@ -40,6 +47,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 
@@ -69,6 +77,9 @@ struct App
     bool unplug = false;         // which was pulled since the last frame
     CinemaVisit cinema{photos};
     int wheel = 0;               // how far it was turned since the last frame, only for the cinema
+    std::unique_ptr<PhysarumVisit> physarum;  // made when we first go there
+    Room room = Room::Corridor;  // where we are now; the settings say where we want to be
+    int zoom = 0;                // see PhysarumVisit::Input
     bool flip = false;           // which was pressed since the last frame
     std::optional<int> travel;   // to one of placeLooks
     bool travelling = false;     // and nothing else can be done meanwhile
@@ -92,6 +103,10 @@ static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int
     }
     const bool busy = app.shooting || app.travelling || (app.cinema.isUnderWay() && key != GLFW_KEY_TAB);
     if (busy && action != GLFW_RELEASE && key != GLFW_KEY_ESCAPE)
+    {
+        return;
+    }
+    if (app.room != Room::Plants && key != GLFW_KEY_TAB && key != GLFW_KEY_ESCAPE)
     {
         return;
     }
@@ -148,6 +163,10 @@ static void onMouseButton(GLFWwindow* window, int button, int action, int /*mods
     if (left && !down)
     {
         app.screen.onMouseButton(false);
+        if (app.physarum)
+        {
+            app.physarum->onMouseButton(false);
+        }
     }
     if (down && app.shooting)
     {
@@ -155,7 +174,23 @@ static void onMouseButton(GLFWwindow* window, int button, int action, int /*mods
     }
     if (down && app.controls.steering)
     {
-        if (app.cinema.isUnderWay() && left && app.onCable)
+        if (app.room != Room::Plants)
+        {
+            if (left && app.room == Room::Physarum && app.physarum->aims())
+            {
+                app.physarum->onMouseButton(true);
+            }
+            else if (button == GLFW_MOUSE_BUTTON_MIDDLE)
+            {
+                app.zoom = 2;
+            }
+            else
+            {
+                app.leftSnap = app.leftSnap || left;
+                app.rightSnap = app.rightSnap || button == GLFW_MOUSE_BUTTON_RIGHT;
+            }
+        }
+        else if (app.cinema.isUnderWay() && left && app.onCable)
         {
             app.unplug = true;  // or plug it in again
         }
@@ -197,7 +232,11 @@ static void onMouseButton(GLFWwindow* window, int button, int action, int /*mods
 static void onScroll(GLFWwindow* window, double /*across*/, double up)
 {
     App& app = *static_cast<App*>(glfwGetWindowUserPointer(window));
-    if (app.controls.steering && app.cinema.isUnderWay() && up != 0.0)
+    if (app.controls.steering && app.room == Room::Physarum && up != 0.0)
+    {
+        app.zoom = up > 0.0 ? 1 : -1;
+    }
+    else if (app.controls.steering && app.cinema.isUnderWay() && up != 0.0)
     {
         app.wheel += up > 0.0 ? -1 : 1;
     }
@@ -562,6 +601,11 @@ static void run(GLFWwindow* window, const LSystem& start)
     gardener.plant(design.plant());  // to find out how long F is
     Panel panel(window, design);
     Gesture gesture;
+    Magic snap = Magic::None;  // for the slime mold, until it is heard
+    CorridorVisit corridor;
+    Doorway doorway;
+    bool throughDoor = false;  // and not by the menu
+    AutoDoor labDoor;
     Crossing crossing;
     Passage passage;
     Lights lights;
@@ -576,6 +620,9 @@ static void run(GLFWwindow* window, const LSystem& start)
     Walker walker;
     Steps footsteps;
     walker.stand(camera, groundIn(picture.look));
+
+    // Drawing the lab for the first time takes a while, so that is done before we start, and not behind its door.
+    renderer.draw(camera, picture, 64, 64);
 
     FrameStart frameStart(window);
     while (!glfwWindowShouldClose(window))
@@ -622,6 +669,120 @@ static void run(GLFWwindow* window, const LSystem& start)
             app.cinema.draw(std::max(width, 1), std::max(height, 1));
             drawTimer.stop();
             comfortView.draw(app.settings.comfort, app.cinema.view(), !app.cinema.isSeated(), input.seconds, std::max(width, 1), std::max(height, 1));
+            if (!app.controls.showMenu)
+            {
+                Menu::ignoreInput();
+            }
+            else if (panel.draw(app.settings, app.controls.steering, drawTimer.milliseconds(), gardener.message(), gardener.failed()))
+            {
+                gardener.plant(design.plant());  // it grows once we are back
+                app.screen.changed = false;
+            }
+            glfwSwapBuffers(window);
+            continue;
+        }
+
+        if (app.room == Room::Plants && picture.space != Space::Flat)
+        {
+            app.settings.room = Room::Plants;  // only flat space has a way out
+        }
+        const bool busy = crossing.isUnderWay() || passage.isUnderWay() || app.cinema.isUnderWay() || app.shooting;
+        if (!busy && !gesture.isWaiting() && !doorway.isUnderWay() && app.room != app.settings.room)
+        {
+            doorway.start();
+        }
+        const bool plantsReady = !throughDoor || (picture.look == placeLooks[labPlace] && picture.space == Space::Flat);
+        if (doorway.update(input.seconds, app.room != Room::Plants || plantsReady))
+        {
+            const Room before = app.room;
+            app.room = app.settings.room;
+            if (isThroughLabDoor(camera))
+            {
+                camera = enteringLab();  // for when the menu leads back there
+                walker.stand(camera, groundIn(Look::Lab));
+            }
+            app.leftSnap = app.rightSnap = app.flip = app.shoot = false;
+            app.travel.reset();
+            if (app.room == Room::Corridor)
+            {
+                corridor.comeFrom(before == Room::Physarum ? Corridor::Door::Physarum : Corridor::Door::LSystems);
+            }
+            else if (app.room == Room::Physarum && !app.physarum)
+            {
+                app.physarum = std::make_unique<PhysarumVisit>();
+            }
+            else if (app.room == Room::Physarum)
+            {
+                app.physarum->enter();
+            }
+            else if (throughDoor)
+            {
+                // That door only leads to the lab, wherever the plant was before.
+                app.settings.place = labPlace;
+                app.settings.growth = Growth::Tree;
+                app.settings.space = Space::Flat;
+            }
+        }
+        if (!doorway.isUnderWay())
+        {
+            throughDoor = false;
+        }
+        if (app.room != Room::Plants)
+        {
+            int width, height;
+            glfwGetFramebufferSize(window, &width, &height);
+            width = std::max(width, 1);
+            height = std::max(height, 1);
+            const float volume = app.settings.musicVolume;
+            music.setMood(Mood::Room);
+            music.setVolume(app.settings.music ? volume : 0.0f);
+
+            if (const Magic magic = gesture.update(input.seconds, app.leftSnap, app.rightSnap, renderer, music, volume); magic != Magic::None)
+            {
+                snap = magic;
+            }
+            const bool heard = !gesture.isWaiting();
+            PhysarumVisit::Input visit;
+            visit.look = input.look;
+            visit.steps = readWalkKeys(window, app.controls.jump);
+            visit.steps.run = false;
+            visit.leftSnap = heard && snap == Magic::Grow;
+            visit.rightSnap = heard && snap == Magic::Vary;
+            snap = heard ? Magic::None : snap;
+            visit.zoom = app.zoom;
+            app.leftSnap = app.rightSnap = app.controls.jump = false;
+            app.zoom = 0;
+            app.photos.update();
+            std::optional<Room> next;
+            if (app.room == Room::Physarum)
+            {
+                app.physarum->update(visit, static_cast<double>(width) / static_cast<double>(height), input.seconds, renderer, music, volume);
+                next = app.physarum->wantsToLeave() ? std::optional(Room::Corridor) : std::nullopt;
+            }
+            else
+            {
+                corridor.update(visit.look, visit.steps, input.seconds, renderer, music, volume);
+                if (const std::optional<Corridor::Door> goal = corridor.goal())
+                {
+                    next = *goal == Corridor::Door::Physarum ? Room::Physarum : Room::Plants;
+                }
+            }
+            if (next && !doorway.isUnderWay())
+            {
+                app.settings.room = *next;
+                throughDoor = true;
+            }
+            drawTimer.start();
+            if (app.room == Room::Physarum)
+            {
+                app.physarum->draw(renderer, width, height);
+            }
+            else
+            {
+                corridor.draw(renderer, width, height);
+            }
+            renderer.darken(doorway.black(), width, height);
+            drawTimer.stop();
             if (!app.controls.showMenu)
             {
                 Menu::ignoreInput();
@@ -720,7 +881,14 @@ static void run(GLFWwindow* window, const LSystem& start)
         }
         if (picture.look == Look::Lab && !held)
         {
-            stayInLab(camera);
+            const bool usable = picture.space == Space::Flat && !unplugged && !crossing.isUnderWay();
+            labDoor.update(usable && isNearLabDoor(camera), input.seconds);
+            stayInLab(camera, usable ? labDoor.open() : 0.0f);
+            if (isThroughLabDoor(camera) && !doorway.isUnderWay())
+            {
+                app.settings.room = Room::Corridor;
+                throughDoor = true;
+            }
             if (picture.showTerminals)
             {
                 const glm::vec3 computer = terminalPlace(picture.look).position;
@@ -743,8 +911,16 @@ static void run(GLFWwindow* window, const LSystem& start)
             }
             camera.stayWithin(static_cast<double>(mountainReach));
         }
+        if (throughDoor && doorway.isInside())
+        {
+            camera = enteringLab();
+            camera.setGeometry(geometryOf(picture.space));
+            walker.stand(camera, groundIn(picture.look));
+        }
         app.controls.jump = false;
         app.cinema.showIn(picture, camera, input.seconds);
+        picture.black = std::max(picture.black, doorway.black());
+        picture.doorOpen = labDoor.open();
         int width, height;
         glfwGetFramebufferSize(window, &width, &height);
         width = std::max(width, 1);

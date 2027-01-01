@@ -11,11 +11,11 @@
 #include <optional>
 
 // What the computer beside the slime mold shows: the mold itself, and how to control it.
-class Computer
+class PhysarumComputer
 {
 public:
     // Keeps a reference to "mold".
-    explicit Computer(engine::Physarum& mold);
+    explicit PhysarumComputer(engine::Physarum& mold);
 
     // Once per frame. Lets the mold grow. "pointer" is where we look, from (0, 0) at the upper left to (1, 1), if we
     // are near.
@@ -27,6 +27,7 @@ public:
     // Lets it grow from nothing at once. What was chosen on the computer waits for startOrPause() instead.
     void restart();
     void startOrPause();
+    bool waits() const;  // for us to let it grow
     engine::MoldColor color() const;  // without any mold while it waits
 
 private:
@@ -43,7 +44,6 @@ private:
     void changeRules();
     void drawMold(float high) const;
     void choose(std::size_t number);
-    bool waits() const;  // for us to let it grow
     void drawGrowthButtons();
 
     engine::Physarum& mold;

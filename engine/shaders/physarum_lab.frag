@@ -1,8 +1,9 @@
-// The room with the slime mold, and its screen. Joined after look.glsl,
-// physarum_lab.glsl and physarum_light.glsl.
+// The room with the slime mold, and its screen. Joined after look.glsl, physarum_lab.glsl,
+// physarum_light.glsl and sliding_door.glsl.
 
 uniform vec3 eye;
 uniform vec2 computerPlace;  // along x and z
+uniform float doorOpen;      // from 0 to 1
 uniform float dimmed;  // from 0 to 1, for everything but the big screen
 
 in vec3 worldPosition;
@@ -83,6 +84,11 @@ void main()
         float gap = max(linesAt(along + 1.0, 2.0, 0.008), linesAt(worldPosition.y - 1.2, 20.0, 0.008));
         float foot = 1.0 - smoothstep(0.0, 0.01, worldPosition.y - 0.14);
         paint = mix(vec3(0.30, 0.33, 0.33), vec3(0.055), max(gap, foot));
+        if (normal.z < -0.5)
+        {
+            float pixel = max(max(fwidth(worldPosition.x), fwidth(worldPosition.y)), 1e-4);
+            addSlidingDoor(worldPosition.xy, direction.xy / max(direction.z, 1e-3), doorOpen, pixel, paint);
+        }
     }
 
     // Corners are a little darker, and so is the wall right behind the screen's case.

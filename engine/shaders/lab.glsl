@@ -5,6 +5,7 @@ uniform vec3 eyePosition;
 uniform vec3 sunDirection;  // towards the lamps
 uniform float pixelAngle;   // radians that one pixel covers
 uniform float switchGlow;   // from 0 to 1, for the light switch
+uniform float doorOpen;     // the same for the door
 
 struct LabHit
 {
@@ -95,8 +96,7 @@ float fineNoise(vec2 place)
     return 0.5 * softNoise(place) + 0.5 * softNoise(place * 2.7 + 5.0);
 }
 
-// A sliding door that stays shut. "place" is measured from the middle of its foot.
-// A small light switch beside the door. Its place must match lab.cpp.
+// A small light switch beside the door. "place" is measured from the middle of the door's foot, and its own must match lab.cpp.
 void addSwitch(vec2 place, float pixel, inout vec3 color, inout float gloss)
 {
     vec2 middle = place - vec2(-2.0, 1.35);
@@ -123,6 +123,7 @@ void addSwitch(vec2 place, float pixel, inout vec3 color, inout float gloss)
     color = mix(color, vec3(0.95, 0.38, 0.05), lamp) + vec3(1.1, 0.45, 0.06) * switchGlow * (2.0 * lamp + halo);
 }
 
+// The door slides open to both sides, and behind it is nothing but the dark. There is another one like it in sliding_door.glsl.
 void addDoor(vec2 place, float pixel, inout vec3 color, inout float gloss)
 {
     const vec2 size = vec2(1.15, 1.45);  // half its width and height
@@ -133,17 +134,20 @@ void addDoor(vec2 place, float pixel, inout vec3 color, inout float gloss)
         color = mix(color, vec3(0.20, 0.21, 0.22), frame);
         color *= 1.0 - 0.6 * lineAt(max(abs(middle.x) - size.x - 0.17, abs(middle.y - 0.06) - size.y - 0.11), 0.012, pixel);
 
+        float slid = abs(place.x) - doorOpen * (size.x - 0.04);  // from the edge where the leaves meet
+
         // Two leaves of brushed gray metal with grooves.
         float leaf = plateAt(middle, size, pixel);
         float brushed = softNoise(vec2(place.x * 9.0, place.y * 260.0));
         vec3 metal = vec3(0.335, 0.350, 0.365) * (0.93 + 0.14 * mix(brushed, 0.5, smoothstep(0.002, 0.012, pixel)));
-        metal *= 1.0 - 0.75 * lineAt(place.x, 0.008, pixel);
+        metal *= 1.0 - 0.75 * lineAt(slid, 0.008, pixel);
         metal *= 1.0 - 0.35 * lineAt(place.y - 0.75, 0.010, pixel) - 0.35 * lineAt(place.y - 2.45, 0.010, pixel);
         metal *= 1.0 + 0.30 * lineAt(place.y - 0.730, 0.006, pixel) + 0.30 * lineAt(place.y - 2.430, 0.006, pixel);
         metal *= 1.0 - 0.45 * exp(-14.0 * max(size.x - abs(middle.x), 0.0)) - 0.35 * exp(-14.0 * max(size.y - middle.y, 0.0));
 
-        color = mix(color, metal, leaf);
-        gloss = mix(gloss, 0.35, leaf);
+        float shut = doorOpen > 0.0 ? smoothstep(-pixel, pixel, slid) : 1.0;
+        color = mix(color, metal * shut, leaf);
+        gloss = mix(gloss, 0.35 * shut, leaf);
     }
 }
 

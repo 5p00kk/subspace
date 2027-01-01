@@ -83,6 +83,7 @@ target_link_libraries(engine_objects PUBLIC engine_core)
 add_engine_part(rendering
   rendering/cinema.cpp
   rendering/cloud_breaks.cpp
+  rendering/corridor.cpp
   rendering/film.cpp
   rendering/physarum_lab.cpp
   rendering/raster_renderer.cpp

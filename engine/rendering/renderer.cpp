@@ -89,13 +89,18 @@ void Renderer::showNextTrees()
     next.reset();
 }
 
-const Nature& Renderer::natureFor(const RenderSettings& settings, Geometry geometry)
+void Renderer::makeGround()
 {
-    const Look look = settings.look;
     if (!ground)
     {
         ground = std::make_unique<GroundTextures>(ripples.get(), grains.get(), dunes.get(), craters.get(), mountain.get());
     }
+}
+
+const Nature& Renderer::natureFor(const RenderSettings& settings, Geometry geometry)
+{
+    const Look look = settings.look;
+    makeGround();
 
     std::unique_ptr<Nature>& nature = natureOf(look);
     if (!nature)
@@ -171,6 +176,30 @@ void Renderer::openShutter(bool open)
 void Renderer::moveHands(const Motion& motion, const glm::vec2& look, float seconds)
 {
     hands.update(motion, look, seconds);
+}
+
+void Renderer::drawHands(const Camera& camera, float dark, int width, int height)
+{
+    makeGround();
+    if (!emptyRoom)
+    {
+        emptyRoom = std::make_unique<Nature>(std::vector<Tree>(), std::vector<TreeModel>(), *ground, Look::Lab);
+    }
+    emptyRoom->prepare(camera.geometry());
+    emptyRoom->setOutage(dark, std::nullopt);
+    Hands::Light light;
+    light.world = viewInWorld(camera.geometry(), camera.view(), Look::Lab);
+    hands.draw(*emptyRoom, Look::Lab, light, width, height);
+}
+
+void Renderer::darken(float black, int width, int height)
+{
+    if (black > 0.0f)
+    {
+        RenderSettings settings;
+        settings.black = black;
+        film.darken(settings, width, height);
+    }
 }
 
 void Renderer::draw(const Camera& camera, const RenderSettings& settings, int width, int height)

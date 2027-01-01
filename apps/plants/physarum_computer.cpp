@@ -1,6 +1,6 @@
-#include "computer.hpp"
+#include "physarum_computer.hpp"
 
-#include "presets.hpp"
+#include "physarum_presets.hpp"
 #include "shared/own_imgui.hpp"
 
 #include <cmath>
@@ -32,18 +32,18 @@ static bool percent(const char* name, float& share, float low, float high, bool 
     return moved;
 }
 
-Computer::Computer(Physarum& ownMold)
+PhysarumComputer::PhysarumComputer(Physarum& ownMold)
     : mold(ownMold)
 {
     choose(0);
 }
 
-GLuint Computer::picture() const
+GLuint PhysarumComputer::picture() const
 {
     return tube.picture();
 }
 
-MoldColor Computer::color() const
+MoldColor PhysarumComputer::color() const
 {
     MoldColor color = moldColors()[colorNumber].color;
     if (waits())
@@ -53,28 +53,28 @@ MoldColor Computer::color() const
     return color;
 }
 
-void Computer::onMouseButton(bool down)
+void PhysarumComputer::onMouseButton(bool down)
 {
     tube.onMouseButton(down);
 }
 
-void Computer::restart()
+void PhysarumComputer::restart()
 {
     mold.restart(rules);
     paused = false;
 }
 
-void Computer::startOrPause()
+void PhysarumComputer::startOrPause()
 {
     paused = !paused;
 }
 
-bool Computer::waits() const
+bool PhysarumComputer::waits() const
 {
     return paused && mold.age() <= 1;  // the first step is taken at once, so that there is something to see
 }
 
-void Computer::choose(std::size_t number)
+void PhysarumComputer::choose(std::size_t number)
 {
     preset = number;
     rules = presets()[number].rules;
@@ -84,7 +84,7 @@ void Computer::choose(std::size_t number)
     paused = true;
 }
 
-void Computer::update(const std::optional<glm::vec2>& pointer, double seconds)
+void PhysarumComputer::update(const std::optional<glm::vec2>& pointer, double seconds)
 {
     draw(pointer, seconds);
     if (!paused)
@@ -94,7 +94,7 @@ void Computer::update(const std::optional<glm::vec2>& pointer, double seconds)
     }
 }
 
-void Computer::draw(const std::optional<glm::vec2>& pointer, double seconds)
+void PhysarumComputer::draw(const std::optional<glm::vec2>& pointer, double seconds)
 {
     const UseContext use(tube.context());
     tube.begin(pointer, seconds);
@@ -136,7 +136,7 @@ void Computer::draw(const std::optional<glm::vec2>& pointer, double seconds)
 }
 
 // The same picture as on the wall.
-void Computer::drawMold(float high) const
+void PhysarumComputer::drawMold(float high) const
 {
     const ImVec2 from = ImGui::GetCursorScreenPos();
     const ImVec2 to(from.x + high * PhysarumLab::screenShape, from.y + high);
@@ -148,7 +148,7 @@ void Computer::drawMold(float high) const
     list->AddRect(from, to, bright(dim));
 }
 
-void Computer::drawGrowthButtons()
+void PhysarumComputer::drawGrowthButtons()
 {
     if (word("RESTART"))
     {
@@ -164,7 +164,7 @@ void Computer::drawGrowthButtons()
     }
 }
 
-void Computer::drawPresets()
+void PhysarumComputer::drawPresets()
 {
     const ImVec2 corner = ImGui::GetCursorScreenPos();
     const float high = 7.0f * row;
@@ -194,7 +194,7 @@ void Computer::drawPresets()
     drawGrowthButtons();
 }
 
-void Computer::changeRules()
+void PhysarumComputer::changeRules()
 {
     preset.reset();
     mold.change(rules);
@@ -204,7 +204,7 @@ void Computer::changeRules()
     }
 }
 
-void Computer::drawRules()
+void PhysarumComputer::drawRules()
 {
     const ImVec2 corner = ImGui::GetCursorScreenPos();
     const float high = 3.0f * row;
@@ -265,7 +265,7 @@ void Computer::drawRules()
     }
 }
 
-void Computer::drawMore()
+void PhysarumComputer::drawMore()
 {
     const ImVec2 corner = ImGui::GetCursorScreenPos();
     const float high = 3.0f * row;

@@ -22,9 +22,17 @@ struct StepLength
     bool fit = true;  // the next plant chooses one that fits; after that it stays the same
 };
 
+enum class Room
+{
+    Corridor,
+    Plants,
+    Physarum
+};
+
 // What the menu can change besides the rules of the plant.
 struct Settings : CommonSettings
 {
+    Room room = Room::Corridor;
     int place = 0;  // of a tree, see placeLooks
     Growth growth = Growth::Tree;
     engine::Space space = engine::Space::Flat;  // or hyperbolic; for trees
