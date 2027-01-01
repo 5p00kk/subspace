@@ -12,7 +12,7 @@ enum class Look;
 
 // Compiles and links a vertex + fragment shader pair from the shader folder.
 // Either may be split over several files, which are joined in order. The constants
-// "simpleLook", "ugly", "jungle", "lab" and "dark" tell the shaders which look they are compiled for.
+// "simpleLook", "inDesert", "ugly", "jungle", "lab" and "dark" tell the shaders which look they are compiled for.
 // What the vertex shader writes to the variables in "kept" can be caught in a buffer, one after the other.
 // Throws std::runtime_error with the driver's log if anything fails.
 GLuint loadProgram(const std::vector<std::string>& vertexFiles,

@@ -5,6 +5,8 @@ uniform sampler2D screenPicture;  // only its green counts
 uniform bool screenIsOn;
 uniform float screenGlitch;       // from 0 to 1, how badly the picture is torn apart
 uniform float screenPower;        // below 1 the picture collapses
+uniform float screenAlone;        // from 0 to 1, how little the glass shows of the light around it
+uniform bool screenIsPlain;       // white on black, in every look
 uniform float keyLights[5];       // how brightly each coloured key shines, from 0 to 1
 uniform float cableLight;         // the same for the cable
 
@@ -16,7 +18,7 @@ const vec2 screenHalf = vec2(0.4584, 0.36);
 const float screenTilt = 0.12;
 const float screenBulge = 0.035;
 
-const vec3 phosphor = dark ? vec3(0.56, 0.17, 1.0) : onMoon ? vec3(0.12, 0.48, 1.0) : onMountain ? vec3(0.93, 0.98, 1.0) : vec3(0.13, 1.0, 0.27);
+const vec3 phosphor = dark ? vec3(0.56, 0.17, 1.0) : onMoon ? vec3(0.12, 0.48, 1.0) : onMountain ? vec3(0.93, 0.98, 1.0) : inDesert ? vec3(0.80, 0.55, 0.30) : vec3(0.13, 1.0, 0.27);
 
 bool isTerminal(vec2 uv)
 {
@@ -32,6 +34,10 @@ float mossOn(vec3 local, float facingUp)
     {
         return smoothstep(0.66, 0.76, 0.55 * patches + 0.62 * max(facingUp, 0.0) + 0.25 * smoothstep(0.25, 0.0, local.y));  // snow
     }
+    if (inDesert)
+    {
+        return smoothstep(0.62, 0.74, 0.50 * patches + 0.55 * max(facingUp, 0.0) + 0.30 * smoothstep(0.35, 0.0, local.y));  // sand
+    }
     return smoothstep(0.55, 0.66, patches + wet);
 }
 
@@ -45,6 +51,10 @@ vec3 mossPaint(vec3 local)
     if (onMountain)
     {
         return vec3(0.80, 0.82, 0.86) * (0.85 + 0.15 * tufts);
+    }
+    if (inDesert)
+    {
+        return vec3(0.56, 0.36, 0.17) * (0.80 + 0.35 * tufts);
     }
     if (onMoon)
     {
@@ -93,6 +103,34 @@ vec4 lichenOn(vec3 local)
     return vec4(color, covers);
 }
 
+// Sandstone: thin, nearly level layers of sand, pressed into thicker beds. The wind wears the soft ones away
+// and leaves pits. "tilt" is how much the surface leans back there, because hard layers stand out.
+vec3 sandstoneAt(vec3 local, out float tilt)
+{
+    float high = local.y + 0.03 * local.x + 0.02 * local.z + 0.012 * softNoise(local * 5.0);
+    float beds = high * 7.0;
+    float bed = floor(beds);
+    float slant = 0.16 * (randomIn(vec2(bed, 3.0)) - 0.5);
+    float layer = (high + slant * (local.x + local.z)) * 60.0;
+    float coarse = softNoise(vec2(0.5 * layer, bed));
+    float fine = softNoise(vec2(1.7 * layer, bed + 40.0));
+    float blotch = softNoise(local * 7.0 + 11.0);
+
+    vec3 color = mix(vec3(0.56, 0.385, 0.215), vec3(0.66, 0.49, 0.30), 0.55 * randomIn(vec2(bed, 8.0)) + 0.45 * coarse);
+    color = mix(color, vec3(0.53, 0.295, 0.150), 0.35 * smoothstep(0.45, 0.80, blotch));  // a little iron
+    color *= 0.92 + 0.13 * fine;
+
+    // Coarse grains, some of them dark and some bright.
+    float grain = 0.55 * softNoise(local * 210.0) + 0.45 * softNoise(local * 420.0);
+    color *= 0.66 + 0.68 * grain;
+
+    // Small pits, more of them in the softer layers, and a worn seam between two beds.
+    float pit = smoothstep(0.74, 0.86, softNoise(local * 62.0) + 0.16 * (0.5 - coarse));
+    float seam = (1.0 - smoothstep(0.0, 0.07, fract(beds) + 0.05 * (softNoise(local * 40.0) - 0.5))) * smoothstep(0.25, 0.55, softNoise(local * 6.0 + bed));
+    tilt = clamp(1.3 * (coarse - softNoise(vec2(0.5 * layer + 0.3, bed))) + 0.9 * (grain - 0.5) - 0.5 * seam, -0.6, 0.6);
+    return color * (1.0 - 0.45 * pit) * (1.0 - 0.45 * seam);
+}
+
 // What the tube sends out. "wide" is how much of the picture one pixel covers.
 vec3 tubeLight(vec2 way, vec2 wide)
 {
@@ -137,12 +175,22 @@ vec3 tubeLight(vec2 way, vec2 wide)
     float lines = 0.5 + 0.5 * cos(6.2832 * place.y * 133.0);
     float seen = 1.0 - smoothstep(0.12, 0.45, wide.y * 133.0);
     float edge = 1.0 - 0.45 * dot(p * p, p * p);
+    if (screenIsPlain)
+    {
+        return vec3(0.75, 0.74, 0.70) * text * edge;
+    }
+    if (inDesert)
+    {
+        // Bleached like old paper, and sand has scratched the glass.
+        float worn = 0.90 + 0.10 * softNoise(place * vec2(9.0, 7.0)) + 0.05 * (randomIn(floor(place * vec2(680.0, 534.0))) - 0.5) * seen;
+        return phosphor * (0.62 * worn * pow(max(text, 0.0), 1.9) * (1.0 - 0.08 * seen * lines) + 0.006) * (0.35 + 0.65 * edge) * burning;
+    }
     if (onMountain)
     {
         // The whole screen is white, so there is nothing for the letters to shine on.
         return phosphor * (1.02 * pow(max(text, 0.0), 1.9) * (1.0 - 0.10 * seen * lines) + 0.008) * (0.3 + 0.7 * edge) * burning;
     }
-    return phosphor * (1.5 * text * (1.0 - 0.38 * seen * lines) + 0.24 * halo + 0.022) * edge * burning;
+    return phosphor * (1.5 * text * (1.0 - 0.38 * seen * lines) + 0.24 * halo + 0.022 * (1.0 - screenAlone)) * edge * burning;
 }
 
 // Like lightSurface(). In the dark, the mold on the terminal shines on it.
@@ -165,10 +213,12 @@ vec3 terminalColor(vec3 local, vec2 uv, vec2 wide, float facingSun, float facing
         float near = min(toEdge.x, toEdge.y) + 0.45 * max(toEdge.x, toEdge.y);
         moss = smoothstep(0.012, 0.0, near - 0.115 * max(creep - 0.30, 0.0));
         float rim = pow(1.0 - clamp(abs(facingEye), 0.0, 1.0), 4.0);
-        vec3 glass = lightSurface(onMountain && !screenIsOn ? vec3(0.20, 0.22, 0.23) : vec3(0.010, 0.014, 0.012), facingSun, facingUp, lit, 1.0, 0.0) + (dark ? 0.0 : 0.12) * rim;
+        vec3 glass = lightSurface(onMountain && !screenIsOn ? vec3(0.20, 0.22, 0.23) : inDesert && !screenIsOn ? vec3(0.22, 0.17, 0.11) : vec3(0.010, 0.014, 0.012), facingSun, facingUp, lit, 1.0, 0.0) + (dark ? 0.0 : 0.12) * rim;
         float dust = 0.012 * softNoise(local * 25.0);
-        glass += lightTerminal(vec3(dust), facingSun, facingUp, lit, 1.0) + (screenIsOn ? tubeLight(way, wide) : vec3(0.0));
-        return mix(glass, lightTerminal(mossPaint(local), facingSun, facingUp, lit, 1.0), moss);
+        glass += lightTerminal(vec3(dust), facingSun, facingUp, lit, 1.0);
+        vec3 tube = screenIsOn ? tubeLight(way, wide) : vec3(0.0);
+        float around = 1.0 - screenAlone;
+        return mix(around * glass + tube, around * lightTerminal(mossPaint(local), facingSun, facingUp, lit, 1.0), moss);
     }
 
     float kind = round(uv.x);
@@ -191,6 +241,7 @@ vec3 terminalColor(vec3 local, vec2 uv, vec2 wide, float facingSun, float facing
     else if (kind >= 25.0)
     {
         color = keyColors[int(kind) - 25];
+        color *= lab ? mix(0.30, 1.3, keyLights[int(kind) - 25]) : 1.0;  // it is so bright there that they would always seem to shine
     }
     else if (kind == 24.0)
     {
@@ -201,6 +252,29 @@ vec3 terminalColor(vec3 local, vec2 uv, vec2 wide, float facingSun, float facing
         // White all over, and hardly dirty.
         color = kind == 21.0 ? vec3(0.34, 0.36, 0.38) : kind == 22.0 ? vec3(0.30, 0.33, 0.37) : kind == 24.0 ? vec3(0.40) : kind == 25.0 ? vec3(0.85) : kind > 25.0 ? color : vec3(0.74, 0.76, 0.78);
         dirt = 0.5 + 0.5 * dirt;
+    }
+    if (inDesert && kind != 24.0)
+    {
+        // Carved out of one block, and the keys out of smaller pieces. Theirs is the only paint.
+        float tilt;
+        vec3 stone = sandstoneAt(local, tilt);
+        color = kind >= 25.0 ? mix(1.15 * color, stone, 0.18 + 0.45 * smoothstep(0.55, 0.70, rough)) : stone * (kind == 21.0 ? 0.72 : 1.0);
+        if (kind == 22.0)
+        {
+            color = mix(stone, vec3(0.70, 0.54, 0.35), 0.65);  // a paler stone
+        }
+        else if (kind == 20.0 && local.z > 0.26 && local.y < 1.06 && facingUp > 0.5)
+        {
+            color *= 0.30;  // the gaps between the keys
+        }
+        float upright = 1.0 - abs(facingUp);
+        facingUp += 0.55 * tilt * upright;
+        facingSun += 0.35 * tilt * upright;
+        dirt = 0.6 + 0.4 * dirt;
+    }
+    else if (inDesert)
+    {
+        color = vec3(0.150, 0.092, 0.045);  // a rope
     }
     color *= (0.88 + 0.24 * rough) * mix(0.42, 1.0, smoothstep(0.25, 0.62, dirt));
     if (onMountain && (kind == 20.0 || kind == 21.0 || kind == 23.0))

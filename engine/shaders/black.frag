@@ -27,8 +27,10 @@ void main()
             away = max(away, beyond(place, corners[i] * stretch, corners[(i + 1) % 4] * stretch));
         }
 
-        // The frame right beside it still catches some light.
-        dark = max(dark, blackAround * (1.0 - 0.45 * exp(-14.0 * max(away, 0.0))) * smoothstep(-0.02, 0.03, away));
+        // The frame right beside it still catches some light, unless all of it is black.
+        float all = clamp(blackAround - 1.0, 0.0, 1.0);
+        away += 0.05 * all;
+        dark = max(dark, min(blackAround, 1.0) * (1.0 - 0.45 * (1.0 - all) * exp(-14.0 * max(away, 0.0))) * smoothstep(-0.02, 0.03, away));
     }
     outColor = vec4(0.0, 0.0, 0.0, dark);
 }

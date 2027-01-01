@@ -22,8 +22,10 @@ void main()
 
     vec3 color = treeColor(tree, local, uv, facingSun, normalize(localNormal).y,
                            product(normal, toEye), sunBehind, lit * moonShadow(point, toSun));
+    vec3 clear = color;
     color = addMist(color, length(cameraPosition.xyz / cameraPosition.w) * unitsPerRadius,
                     normalize(cameraPosition.xyz), cameraUp, cameraSun);
+    color = isTerminal(uv) && uv.x >= 29.5 ? mix(color, clear, screenAlone) : color;  // no mist before the black screen
     if (onMoon && uv.x >= 9.0 && !isTerminal(uv))
     {
         // Gray dust lies on the bark.

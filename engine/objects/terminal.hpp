@@ -20,6 +20,8 @@ struct TerminalState
     float cable = 0.0f;     // the same for the cable
     float glitch = 0.0f;    // from 0 to 1, how badly the picture is torn apart
     float power = 1.0f;     // below 1 the picture shrinks to a line and then to a dot, until it is gone at 0
+    float alone = 0.0f;     // from 0 to 1, how little the glass shows of the light around it
+    bool plain = false;     // white on black, the same in every look
 };
 
 // An old computer on a post, overgrown with moss. It is placed like a tree, so it throws

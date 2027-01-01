@@ -42,6 +42,7 @@ static GLuint compileShader(GLenum type, const std::vector<std::string>& fileNam
     const std::string version = "#version 330 core\n";
     const std::string constants =
         std::string("#define simpleLook ") + (look == Look::Simple ? "true" : "false") +
+        "\n#define inDesert " + (look == Look::Pretty ? "true" : "false") +
         "\n#define ugly " + (look == Look::Ugly ? "true" : "false") +
         "\n#define jungle " + (look == Look::Jungle ? "true" : "false") +
         "\n#define lab " + (look == Look::Lab ? "true" : "false") +

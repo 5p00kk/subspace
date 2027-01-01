@@ -50,7 +50,7 @@ struct RenderSettings
 
     // Laid over the finished picture
     float black = 0.0f;     // from 0 to 1, how much of it is lost in the dark
-    float blackAround = 0.0f;  // the same, but leaves out the area between these corners
+    float blackAround = 0.0f;  // the same, but leaves out the area between these corners. At 2 the frame beside it is black too
     std::array<glm::vec2, 4> brightCorners{};  // counterclockwise from the lower left, from -1 to 1 across the picture
     bool blackout = false;  // nothing is seen at all
 
