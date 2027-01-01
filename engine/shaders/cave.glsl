@@ -178,7 +178,11 @@ vec3 wetShine(vec3 p, vec3 normal, vec3 direction, float lit, float wet)
     float share = 0.03 + 0.97 * pow(1.0 - clamp(dot(normal, -direction), 0.12, 1.0), 5.0);
     vec3 toSun = caveSunAt(intoSpace(p));
     float glint = pow(max(dot(bounced, toSun), 0.0), 160.0) * step(0.0, dot(normal, toSun)) * lit * caveBeam(p);
-    return wet * share * (2.2 * caveMirror(p, bounced, 0.14) + 14.0 * caveSunColor * glint);
+
+    // In hyperbolic space a line can leave the roof downwards and still come back to it. With
+    // those the roof would be full of bright flecks.
+    vec3 hole = bounced.y > 0.0 ? caveMirror(p, bounced, 0.14) : vec3(0.0);
+    return wet * share * (2.2 * hole + 14.0 * caveSunColor * glint);
 }
 
 // The part of a straight line on which the light can be: where it begins and ends, in units.
