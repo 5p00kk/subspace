@@ -297,6 +297,11 @@ static MeshData makeCase(bool withColouredKeys)
     return std::move(builder.mesh);
 }
 
+MeshData makeCleanTerminal()
+{
+    return makeCase(false);
+}
+
 TreeModel makeTerminal()
 {
     TreeModel model;

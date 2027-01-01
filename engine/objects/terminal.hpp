@@ -2,6 +2,7 @@
 
 #include "engine/core/camera.hpp"
 #include "engine/core/gl.hpp"
+#include "engine/core/mesh_data.hpp"
 #include "engine/objects/tree_model.hpp"
 
 #include <glm/glm.hpp>
@@ -32,6 +33,9 @@ TreeModel makeTerminal();
 // The same one for the dark look: overgrown with mold instead of moss, with violet letters and
 // without the coloured keys.
 TreeModel makeMoldyTerminal();
+
+// Only the computer itself, as if it was new, for places that draw it in their own way. It has no coloured keys either.
+MeshData makeCleanTerminal();
 
 // How wide the screen is compared to its height.
 constexpr float terminalScreenShape = 340.0f / 267.0f;

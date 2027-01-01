@@ -71,6 +71,7 @@ add_engine_part(objects
   objects/mountain_land.cpp
   objects/nature.cpp
   objects/packed_nodes.cpp
+  objects/physarum.cpp
   objects/rocks.cpp
   objects/sand_texture.cpp
   objects/sun_map.cpp
@@ -83,6 +84,7 @@ add_engine_part(rendering
   rendering/cinema.cpp
   rendering/cloud_breaks.cpp
   rendering/film.cpp
+  rendering/physarum_lab.cpp
   rendering/raster_renderer.cpp
   rendering/ray_renderer.cpp
   rendering/renderer.cpp

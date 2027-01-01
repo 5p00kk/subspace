@@ -17,7 +17,7 @@ target_include_directories(imgui SYSTEM PUBLIC ${IMGUI} ${IMGUI}/backends ${IMGU
 target_link_libraries(imgui PUBLIC glfw ${CMAKE_DL_LIBS})
 
 # What the apps have in common: the menu's looks, and window and mouse handling.
-add_library(shared STATIC comfort.cpp controls.cpp draw_timer.cpp menu.cpp program.cpp widgets.cpp)
+add_library(shared STATIC comfort.cpp controls.cpp draw_timer.cpp menu.cpp program.cpp tube_screen.cpp widgets.cpp)
 target_compile_options(shared PRIVATE -Wall -Wextra)
 target_compile_definitions(shared PRIVATE MENU_FONT="${IMGUI}/misc/fonts/Karla-Regular.ttf")
 target_include_directories(shared PUBLIC ${PROJECT_SOURCE_DIR}/apps)

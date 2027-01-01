@@ -5,13 +5,12 @@
 #include "engine/music/keyboard.hpp"
 #include "photos.hpp"
 #include "settings.hpp"
+#include "shared/tube_screen.hpp"
 
 #include <glm/glm.hpp>
 
 #include <optional>
 #include <string>
-
-struct ImGuiContext;
 
 // What the terminal beside the plant shows: the main rule of the next plant and what matters
 // most besides, to be read and changed. The menu has the rest. Another page has the photos. It is a Dear ImGui of its own that draws into a picture instead of the window.
@@ -20,7 +19,6 @@ class Screen
 public:
     // Keeps a reference to "photos".
     explicit Screen(Photos& photos);
-    ~Screen();
     Screen(const Screen&) = delete;
     Screen& operator=(const Screen&) = delete;
 
@@ -75,9 +73,7 @@ private:
     bool onPhotos = false;   // that page is open
     std::size_t photo = 0;   // the one we see there
     double sureUntil = 0.0;  // until then, another click deletes it
-    ImGuiContext* context;
-    GLuint texture = 0;
-    GLuint framebuffer = 0;
+    TubeScreen tube;
     bool typing = false;
     double nextPatter = 0.0;  // when a slider may be heard again
 };
