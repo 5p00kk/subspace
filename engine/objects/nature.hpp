@@ -58,7 +58,7 @@ public:
     // Where a tree's part of the "treeLight" list starts, minus its first corner.
     GLint firstLight(std::size_t index) const;
 
-    // Shadows of everything that is not a tree, only in the moon look. Stays yours.
+    // Shadows of everything that is not a tree, only in the moon and mountain looks. Stays yours.
     void setSunMap(const SunMap& map);
 
     // Draw one tree's triangles with the current program.

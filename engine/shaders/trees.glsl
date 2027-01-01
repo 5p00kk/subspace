@@ -256,6 +256,12 @@ vec3 gloomyTreeColor(int tree, vec3 local, vec2 uv, float facingSun, float facin
     return light + color * vec3(1.3, 0.35, 0.25) * through + 0.5 * edge;
 }
 
+// How much snow lies on a twig.
+float snowOn(vec3 local, float facingUp)
+{
+    return smoothstep(0.62, 0.90, facingUp + 0.5 * (softNoise(local * 7.0) - 0.5));
+}
+
 // The same for either look. "facingEye" is a cosine as well.
 vec3 treeColor(int tree, vec3 local, vec2 uv, float facingSun, float facingUp, float facingEye,
                float sunBehind, float lit)
@@ -282,6 +288,10 @@ vec3 treeColor(int tree, vec3 local, vec2 uv, float facingSun, float facingUp, f
         float rough = textureLod(sandGrains, place, 1.0).a;
         vec3 color = mix(vec3(0.045, 0.028, 0.020), vec3(0.20, 0.135, 0.095), smoothstep(0.25, 0.75, rough));
         open *= 1.0 - 0.4 * exp(-4.0 * max(local.y, 0.0));
+        if (onMountain)
+        {
+            color = mix(color, vec3(0.80, 0.82, 0.86), snowOn(local, facingUp));
+        }
         return lightSurface(color, facingSun, facingUp, lit, open, 0.0);
     }
 
@@ -295,6 +305,10 @@ vec3 treeColor(int tree, vec3 local, vec2 uv, float facingSun, float facingUp, f
     color *= 1.0 + 0.5 * (1.0 - smoothstep(0.04, 0.14, abs(across)));
 
     float shine = 0.0;
+    if (onMountain)
+    {
+        color = vec3(0.95, 0.94, 0.96) * (0.88 + 0.12 * shade) * (1.0 - 0.10 * (1.0 - smoothstep(0.04, 0.14, abs(across))));  // all white
+    }
     if (onMoon)
     {
         // Silver with a little blue, and smooth enough to shine.
@@ -305,8 +319,9 @@ vec3 treeColor(int tree, vec3 local, vec2 uv, float facingSun, float facingUp, f
 
     // Leaves are thin: light from behind shines through in a warmer green.
     vec3 light = lightSurface(color, abs(facingSun), facingUp, lit * (facingSun > 0.0 ? 1.0 : 0.45), open, shine);
+    light += onMountain ? 0.26 * color * (0.5 + 0.5 * open) : vec3(0.0);  // from the snow all around
     float through = lit * pow(max(sunBehind, 0.0), 3.0);
-    return light + color * (onMoon ? vec3(1.2, 1.4, 1.7) : vec3(2.6, 2.0, 0.7)) * (jungle || lab ? 0.15 : 1.0) * through;
+    return light + color * (onMoon ? vec3(1.2, 1.4, 1.7) : onMountain ? vec3(0.85, 0.80, 0.70) : vec3(2.6, 2.0, 0.7)) * (jungle || lab ? 0.15 : 1.0) * through;
 }
 
 // The sun is not a point. "spot" picks a part of it: (0, 0) is the middle, length 1 the rim.

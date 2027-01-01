@@ -16,6 +16,7 @@ enum class Mood
     Synthetic,  // the chords of the calm mood, on restless synthesizers
     Deep,       // slow and dark: a bubbling synthesizer, a deep bass, soft drums and drops of water
     Velvet,     // a slow swing for the cinema: a trembling guitar and strings, and then a lonely trumpet
+    Temple,     // slow, open chords, singing bowls, and now and then a deep gong
     Room        // no music, only a fan and small glitches, see LabRoom
 };
 
@@ -87,6 +88,21 @@ private:
         float pan = 0.5f;
     };
 
+    // A singing bowl or a gong: a few tones that do not fit together, each of them twice, so that
+    // it beats slowly.
+    struct Bowl
+    {
+        static constexpr int toneCount = 7;
+        double phase[toneCount][2] = {};
+        double step[toneCount][2] = {};
+        float level[toneCount] = {};
+        float fade[toneCount] = {};  // what is left after one sample
+        float swell = 0.0f;          // seconds until the higher tones are there
+        float time = 0.0f;           // since it was struck
+        float pan = 0.5f;
+        bool rings = false;
+    };
+
     float between(float low, float high);
     float toneAt(double phase) const;
     bool hasSilentChord() const;
@@ -103,6 +119,8 @@ private:
     void startDeepStep();
     Stereo playVelvet();
     void startVelvetStep();
+    Stereo playTemple();
+    void strike(float pitch, bool gong, float loudness);
     static Stereo quieter(Stereo sound, float share);
     void startSynthStep();
     void startPing(float pitch, float endPitch, float seconds, float loudness, float pan);
@@ -198,6 +216,13 @@ private:
     int hornNotesLeft = 0;
     float fingerTime = 9.0f;
     float fingerState[2] = {};
+
+    // The temple mood.
+    float temple = 0.0f;  // from 0 to 1, how much of it is heard
+    std::array<Bowl, 6> bowls;
+    std::size_t nextBowl = 0;
+    double nextBowlTime = 0.0;
+    double nextGongTime = 0.0;
 
     std::vector<float> repeats[2];  // an echo on the beat, from ear to ear
     std::size_t repeatPosition = 0;

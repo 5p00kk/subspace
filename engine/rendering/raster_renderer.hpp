@@ -8,6 +8,7 @@
 #include "engine/core/mesh.hpp"
 #include "engine/core/view.hpp"
 #include "engine/objects/mold_painter.hpp"
+#include "engine/objects/mountain_land.hpp"
 #include "engine/objects/nature.hpp"
 #include "engine/rendering/render_settings.hpp"
 
@@ -39,6 +40,10 @@ public:
 
     // Made when the moon look is first used.
     MoonLand& moonLand();
+
+    // The same for the mountain look.
+    void prepareMountain();
+    MountainLand& mountainLand();
 
     // Makes what this look needs in this space, so that the first picture takes no longer than others.
     void prepare(Look look, Geometry geometry);
@@ -97,6 +102,14 @@ private:
     void drawMold(const Frame& frame);
     void drawMoonSky(const Frame& frame);
     void drawMoonLand(const Frame& frame);
+    void drawMountain(const Frame& frame);
+    void drawCloudPicture(const Frame& frame, int width);
+    void drawMountainSky(const Frame& frame);
+    void drawPeaks(const Frame& frame);
+
+    // Gives a program what the sky, the clouds and the far mountains need to know about us.
+    static void setLand(GLuint program, const Frame& frame);
+    static void setSight(GLuint program, const Frame& frame);
     void drawBackground();
 
     LookProgram simplePrograms;
@@ -113,6 +126,27 @@ private:
     LookProgram moonStonePrograms;
     std::future<MoonMeshes> moonMeshes;
     std::unique_ptr<MoonLand> moon;
+    LookProgram mountainGroundPrograms;
+    LookProgram mountainThingPrograms;
+    LookProgram mountainPeakPrograms;
+    LookProgram mountainDepthPrograms;
+    LookProgram mountainCloudPrograms;
+    LookProgram mountainSkyPrograms;
+    LookProgram mountainFlakePrograms;
+    std::future<MountainMeshes> mountainMeshes;
+    std::future<std::vector<float>> cloudMap;
+    std::unique_ptr<MountainLand> mountain;
+
+    // The clouds are drawn in here first. It is smaller than the window, because they are slow and soft.
+    struct CloudPicture
+    {
+        GLuint framebuffer = 0;
+        GLuint color = 0;
+        GLuint depth = 0;
+        int width = 0;
+        int height = 0;
+    };
+    CloudPicture cloudPicture;
     MoldPainter& moldPainter;
     EmptyVertices emptyVertices;
     World flatWorld;

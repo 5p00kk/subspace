@@ -9,9 +9,9 @@
 
 // Where a tree can stand. All of these are looks of the engine. Mold only grows in the dark.
 // The coloured keys of the computer lead to them in this order, see aimsAtKey().
-constexpr engine::Look placeLooks[] = {engine::Look::Lab, engine::Look::Pretty, engine::Look::Jungle, engine::Look::Moon};
-constexpr const char* placeNames[] = {"SZK Labs", "Ar-Rub' al-Khali", "Cuauhtla", "Nibiru"};
-constexpr const char* placeKeys[] = {"lab", "beach", "jungle", "moon"};  // in the files of photos, so these never change
+constexpr engine::Look placeLooks[] = {engine::Look::Lab, engine::Look::Pretty, engine::Look::Jungle, engine::Look::Moon, engine::Look::Mountain};
+constexpr const char* placeNames[] = {"SZK Labs", "Ar-Rub' al-Khali", "Cuauhtla", "Nibiru", "Khaba"};
+constexpr const char* placeKeys[] = {"lab", "beach", "jungle", "moon", "mountain"};  // in the files of photos, so these never change
 constexpr int placeCount = static_cast<int>(std::size(placeLooks));
 constexpr int labPlace = 0;
 

@@ -78,6 +78,7 @@ private:
     std::future<SandTexture> grains;
     std::future<GroundMap> dunes;
     std::future<GroundMap> craters;
+    std::future<GroundMap> mountain;
 
     // The usual trees, unless the scene has its own.
     struct UsualTrees

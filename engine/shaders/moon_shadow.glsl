@@ -1,4 +1,4 @@
-// Shadows in the moon look. Sharp where they begin and softer far away, because what is left of
+// Shadows in the moon and mountain looks. Sharp where they begin and softer far away, because what is left of
 // the sun is wide. Joined after look.glsl and moon_sun.glsl.
 
 uniform sampler2D sunMap;
@@ -7,7 +7,7 @@ uniform sampler2D sunMap;
 // there, without its small bumps. Both as in geometry.hpp.
 float moonShadow(vec4 point, vec4 facing)
 {
-    if (!onMoon)
+    if (!onMoon && !onMountain)
     {
         return 1.0;
     }

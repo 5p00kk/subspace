@@ -1,9 +1,9 @@
 #pragma once
 
 #include "engine/core/geometry.hpp"
-#include "engine/core/gl.hpp"
 #include "engine/core/mesh.hpp"
 #include "engine/objects/moon.hpp"
+#include "engine/objects/sun_map.hpp"
 
 #include <glm/glm.hpp>
 
@@ -11,15 +11,6 @@
 
 namespace engine
 {
-
-// What the sun sees of the moon look: everything else is in the shadow. Nothing
-// there moves, so it is made once. See moon_shadow.glsl.
-struct SunMap
-{
-    GLuint texture = 0;
-    GLuint noise = 0;  // the cube in moon_noise.glsl, for other things than the ground
-    glm::mat3 frame{1.0f};  // world -> across, up and towards the sun
-};
 
 // The ground and the stones of the moon look, on the GPU.
 class MoonLand
@@ -54,7 +45,7 @@ private:
     Mesh land;
     Mesh loose;
     SunMap sunMaps[2];
-    GLuint noise[2] = {};
+    NoiseTextures noise;
 };
 
 } // namespace engine

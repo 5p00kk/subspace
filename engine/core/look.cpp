@@ -8,9 +8,10 @@
 namespace engine
 {
 
-LookProgram::LookProgram(std::vector<std::string> vertexFiles, std::vector<std::string> fragmentFiles)
+LookProgram::LookProgram(std::vector<std::string> vertexFiles, std::vector<std::string> fragmentFiles, std::vector<const char*> keptOutputs)
     : vertexNames(std::move(vertexFiles)),
-      fragmentNames(std::move(fragmentFiles))
+      fragmentNames(std::move(fragmentFiles)),
+      kept(std::move(keptOutputs))
 {
 }
 
@@ -29,7 +30,7 @@ GLuint LookProgram::use(Look look)
     GLuint& program = programs[static_cast<std::size_t>(look)];
     if (program == 0)
     {
-        program = loadProgram(vertexNames, fragmentNames, look);
+        program = loadProgram(vertexNames, fragmentNames, look, kept);
     }
     glUseProgram(program);
 

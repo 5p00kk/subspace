@@ -37,6 +37,10 @@ vec3 toScreen(vec3 color)
     {
         color *= 1.5;
     }
+    if (onMountain)
+    {
+        color *= 0.72;
+    }
 
     // Roll off bright values the way film does, instead of clipping them.
     color = clamp(color * (2.51 * color + 0.03) / (color * (2.43 * color + 0.59) + 0.14), 0.0, 1.0);
@@ -114,6 +118,18 @@ vec3 skyLight(vec3 direction, vec3 up, vec3 sun)
         // An overcast sky: pale, greenish mist below and darker clouds above.
         vec3 gray = mix(vec3(0.215, 0.255, 0.205), vec3(0.100, 0.125, 0.112), smoothstep(0.0, 0.65, height));
         return gray * (1.0 + 0.45 * pow(towardSun, 5.0));
+    }
+
+    if (onMountain)
+    {
+        // Thin, clear air: nearly black above and deep blue lower down, so that the white tree stands out.
+        // It is paler at the horizon, and warm below the sun.
+        float side = pow(0.5 + 0.5 * dot(direction, sun), 3.0);
+        vec3 low = mix(vec3(0.150, 0.265, 0.430), vec3(0.420, 0.420, 0.430), side);
+        vec3 glow = mix(low, vec3(0.058, 0.165, 0.360), smoothstep(0.0, 0.16, height));
+        glow = mix(glow, vec3(0.018, 0.072, 0.240), smoothstep(0.10, 0.42, height));
+        glow = mix(glow, vec3(0.005, 0.018, 0.100), smoothstep(0.34, 1.0, height));
+        return glow + vec3(0.62, 0.60, 0.55) * pow(towardSun, 60.0) * 0.40 + vec3(1.5, 1.4, 1.2) * pow(towardSun, 320.0);
     }
 
     vec3 horizon = mix(vec3(0.170, 0.095, 0.165), vec3(0.78, 0.27, 0.085), pow(towardSun, 3.0));
@@ -293,6 +309,12 @@ vec3 lightSurface(vec3 color, float facingSun, float facingUp, float lit, float 
         // What is left of the sun is cold and blue, and the shadows are nearly black.
         sun = vec3(2.70, 3.45, 4.45) * lit;
         sky = mix(vec3(0.024, 0.028, 0.035), vec3(0.036, 0.050, 0.072), 0.5 + 0.5 * facingUp);
+    }
+    if (onMountain)
+    {
+        // A white sun, and blue shadows.
+        sun = vec3(2.75, 2.50, 2.12) * lit;
+        sky = mix(vec3(0.255, 0.290, 0.350), vec3(0.215, 0.330, 0.560), 0.5 + 0.5 * facingUp);
     }
     if (lab)
     {

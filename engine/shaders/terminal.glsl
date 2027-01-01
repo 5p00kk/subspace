@@ -5,10 +5,10 @@ uniform sampler2D screenPicture;  // only its green counts
 uniform bool screenIsOn;
 uniform float screenGlitch;       // from 0 to 1, how badly the picture is torn apart
 uniform float screenPower;        // below 1 the picture collapses
-uniform vec4 keyLights;           // how brightly each coloured key shines, from 0 to 1
+uniform float keyLights[5];       // how brightly each coloured key shines, from 0 to 1
 uniform float cableLight;         // the same for the cable
 
-const vec3 keyColors[4] = vec3[4](vec3(0.46, 0.45, 0.42), vec3(0.46, 0.27, 0.030), vec3(0.055, 0.210, 0.055), vec3(0.035, 0.090, 0.330));
+const vec3 keyColors[5] = vec3[5](vec3(0.46, 0.45, 0.42), vec3(0.46, 0.27, 0.030), vec3(0.055, 0.210, 0.055), vec3(0.035, 0.090, 0.330), vec3(0.420, 0.040, 0.030));
 
 // These must match terminal.cpp.
 const vec3 screenCenter = vec3(0.0, 1.46, 0.19);
@@ -16,7 +16,7 @@ const vec2 screenHalf = vec2(0.4584, 0.36);
 const float screenTilt = 0.12;
 const float screenBulge = 0.035;
 
-const vec3 phosphor = dark ? vec3(0.56, 0.17, 1.0) : onMoon ? vec3(0.12, 0.48, 1.0) : vec3(0.13, 1.0, 0.27);
+const vec3 phosphor = dark ? vec3(0.56, 0.17, 1.0) : onMoon ? vec3(0.12, 0.48, 1.0) : onMountain ? vec3(0.93, 0.98, 1.0) : vec3(0.13, 1.0, 0.27);
 
 bool isTerminal(vec2 uv)
 {
@@ -28,6 +28,10 @@ float mossOn(vec3 local, float facingUp)
 {
     float patches = 0.60 * softNoise(local * 6.0 + 3.0) + 0.28 * softNoise(local * 17.0) + 0.12 * softNoise(local * 55.0);
     float wet = 0.34 * max(facingUp, 0.0) + 0.20 * smoothstep(0.7, 0.0, local.y) + 0.10 * smoothstep(1.7, 1.95, local.y);
+    if (onMountain)
+    {
+        return smoothstep(0.66, 0.76, 0.55 * patches + 0.62 * max(facingUp, 0.0) + 0.25 * smoothstep(0.25, 0.0, local.y));  // snow
+    }
     return smoothstep(0.55, 0.66, patches + wet);
 }
 
@@ -38,6 +42,10 @@ vec3 mossPaint(vec3 local)
     {
         return mix(vec3(0.10, 0.09, 0.12), vec3(0.62, 0.60, 0.66), tufts * tufts);  // mold
     }
+    if (onMountain)
+    {
+        return vec3(0.80, 0.82, 0.86) * (0.85 + 0.15 * tufts);
+    }
     if (onMoon)
     {
         vec3 blue = mix(vec3(0.003, 0.007, 0.018), vec3(0.016, 0.036, 0.082), tufts);
@@ -45,6 +53,44 @@ vec3 mossPaint(vec3 local)
     }
     vec3 color = mix(vec3(0.030, 0.052, 0.010), vec3(0.115, 0.170, 0.030), tufts);
     return mix(color, color.grb * vec3(0.9, 0.8, 0.6), 0.35 * softNoise(local * 9.0 + 20.0));
+}
+
+// Round patches of bluish lichen: how much of it covers a place, and its colour. They are paler at their
+// edges, and the old ones are dark and crumbly inside.
+vec4 lichenOn(vec3 local)
+{
+    vec3 color = vec3(0.0);
+    float covers = 0.0;
+    float colony = smoothstep(0.42, 0.72, softNoise(local * 3.1 + 13.0));  // it grows in a few places, not everywhere
+    if (colony <= 0.0)
+    {
+        return vec4(0.0);
+    }
+    float ragged = softNoise(local * 42.0) - 0.5;
+    float crumbs = softNoise(local * 210.0);
+    for (int size = 0; size < 2; ++size)
+    {
+        vec3 place = local * (size == 0 ? 7.0 : 17.0) + 5.0 * float(size);
+        vec3 corner = floor(place - 0.5);
+        for (int i = 0; i < 8; ++i)
+        {
+            vec3 cell = corner + vec3(i & 1, (i >> 1) & 1, i >> 2);
+            vec2 key = cell.xy + cell.z * vec2(37.0, 17.0);
+            float chance = randomIn(key + 3.0);
+            if (chance > (size == 0 ? 0.85 : 0.75) * colony)
+            {
+                continue;
+            }
+            vec3 middle = cell + 0.5 + 0.35 * (vec3(randomIn(key), randomIn(key + 11.0), randomIn(key + 23.0)) - 0.5);
+            float part = length(place - middle) / (0.20 + 0.42 * randomIn(key + 31.0)) + 0.95 * ragged;
+            float on = (1.0 - smoothstep(0.90, 1.0, part)) * smoothstep(0.16, 0.30, crumbs + 0.3 * part);
+            vec3 inner = mix(vec3(0.085, 0.215, 0.330), vec3(0.150, 0.330, 0.370), randomIn(key + 47.0));
+            vec3 paint = mix(inner, vec3(0.430, 0.600, 0.690), smoothstep(0.55, 0.95, part)) * (0.70 + 0.60 * crumbs);
+            color = mix(color, paint, on);
+            covers = max(covers, on);
+        }
+    }
+    return vec4(color, covers);
 }
 
 // What the tube sends out. "wide" is how much of the picture one pixel covers.
@@ -91,6 +137,11 @@ vec3 tubeLight(vec2 way, vec2 wide)
     float lines = 0.5 + 0.5 * cos(6.2832 * place.y * 133.0);
     float seen = 1.0 - smoothstep(0.12, 0.45, wide.y * 133.0);
     float edge = 1.0 - 0.45 * dot(p * p, p * p);
+    if (onMountain)
+    {
+        // The whole screen is white, so there is nothing for the letters to shine on.
+        return phosphor * (1.02 * pow(max(text, 0.0), 1.9) * (1.0 - 0.10 * seen * lines) + 0.008) * (0.3 + 0.7 * edge) * burning;
+    }
     return phosphor * (1.5 * text * (1.0 - 0.38 * seen * lines) + 0.24 * halo + 0.022) * edge * burning;
 }
 
@@ -105,7 +156,7 @@ vec3 lightTerminal(vec3 color, float facingSun, float facingUp, float lit, float
 vec3 terminalColor(vec3 local, vec2 uv, vec2 wide, float facingSun, float facingUp, float facingEye, float lit)
 {
     float moss = mossOn(local, facingUp);
-    if (uv.x >= 29.0)
+    if (uv.x >= 29.5)
     {
         // Moss creeps in from the edges of the glass.
         vec2 way = vec2(uv.x - 30.0, uv.y);
@@ -114,7 +165,7 @@ vec3 terminalColor(vec3 local, vec2 uv, vec2 wide, float facingSun, float facing
         float near = min(toEdge.x, toEdge.y) + 0.45 * max(toEdge.x, toEdge.y);
         moss = smoothstep(0.012, 0.0, near - 0.115 * max(creep - 0.30, 0.0));
         float rim = pow(1.0 - clamp(abs(facingEye), 0.0, 1.0), 4.0);
-        vec3 glass = lightSurface(vec3(0.010, 0.014, 0.012), facingSun, facingUp, lit, 1.0, 0.0) + (dark ? 0.0 : 0.12) * rim;
+        vec3 glass = lightSurface(onMountain && !screenIsOn ? vec3(0.20, 0.22, 0.23) : vec3(0.010, 0.014, 0.012), facingSun, facingUp, lit, 1.0, 0.0) + (dark ? 0.0 : 0.12) * rim;
         float dust = 0.012 * softNoise(local * 25.0);
         glass += lightTerminal(vec3(dust), facingSun, facingUp, lit, 1.0) + (screenIsOn ? tubeLight(way, wide) : vec3(0.0));
         return mix(glass, lightTerminal(mossPaint(local), facingSun, facingUp, lit, 1.0), moss);
@@ -145,7 +196,18 @@ vec3 terminalColor(vec3 local, vec2 uv, vec2 wide, float facingSun, float facing
     {
         color = vec3(0.018);
     }
+    if (onMountain)
+    {
+        // White all over, and hardly dirty.
+        color = kind == 21.0 ? vec3(0.34, 0.36, 0.38) : kind == 22.0 ? vec3(0.30, 0.33, 0.37) : kind == 24.0 ? vec3(0.40) : kind == 25.0 ? vec3(0.85) : kind > 25.0 ? color : vec3(0.74, 0.76, 0.78);
+        dirt = 0.5 + 0.5 * dirt;
+    }
     color *= (0.88 + 0.24 * rough) * mix(0.42, 1.0, smoothstep(0.25, 0.62, dirt));
+    if (onMountain && (kind == 20.0 || kind == 21.0 || kind == 23.0))
+    {
+        vec4 lichen = lichenOn(local);
+        color = mix(color, lichen.rgb, lichen.a);
+    }
 
     // Slots that let the heat out, on the sides behind the front.
     vec3 fromScreen = local - screenCenter;

@@ -24,6 +24,7 @@ Renderer::Renderer(Scene newScene)
       grains(std::async(std::launch::async, makeSandGrains)),
       dunes(std::async(std::launch::async, makeGroundMap, Look::Pretty)),
       craters(std::async(std::launch::async, makeGroundMap, Look::Moon)),
+      mountain(std::async(std::launch::async, makeGroundMap, Look::Mountain)),
       rasterRenderer(scene.boxes, moldPainter),
       rayRenderer(scene.boxes),
       hands(moldPainter)
@@ -94,7 +95,7 @@ const Nature& Renderer::natureFor(const RenderSettings& settings, Geometry geome
     const Look look = settings.look;
     if (!ground)
     {
-        ground = std::make_unique<GroundTextures>(ripples.get(), grains.get(), dunes.get(), craters.get());
+        ground = std::make_unique<GroundTextures>(ripples.get(), grains.get(), dunes.get(), craters.get(), mountain.get());
     }
 
     const Look own = look == Look::Jungle ? Look::Pretty : look;
@@ -120,6 +121,10 @@ const Nature& Renderer::natureFor(const RenderSettings& settings, Geometry geome
     {
         nature->setSunMap(rasterRenderer.moonLand().sunMap(geometry));
     }
+    if (look == Look::Mountain)
+    {
+        nature->setSunMap(rasterRenderer.mountainLand().sunMap(geometry));
+    }
     return *nature;
 }
 
@@ -128,6 +133,10 @@ void Renderer::prepare(Look look)
     if (look == Look::Moon)
     {
         rasterRenderer.prepareMoon();
+    }
+    if (look == Look::Mountain)
+    {
+        rasterRenderer.prepareMountain();
     }
 }
 

@@ -1,6 +1,7 @@
 // One arm in front of the camera, made of triangles: see hands.vert. The shape is coarse
 // compared to skin and cloth, so their detail is added here. Joined after hand_shape.glsl.
 
+in vec3 atRest;
 in vec3 place;
 in vec3 facing;
 in vec2 onCloth;
@@ -12,6 +13,7 @@ uniform mat4 worldFromCamera;
 uniform vec3 sunDirection;     // in the world
 uniform vec3 cameraUp;
 uniform bool treeShadows;
+uniform float layer;  // see hands_wool.vert
 
 out vec4 outColor;
 
@@ -84,6 +86,22 @@ vec3 gloveAt(vec3 p, out float gloss)
         }
     }
     return color * (0.94 + 0.12 * softNoise(p.xy * 90.0 + p.z * 70.0));
+}
+
+// Fluffy red wool. Where hair is missing, wool_depth.frag has taken care of it: without a "discard" here
+// the graphics card skips all that is hidden.
+vec3 woolAt(inout vec3 normal)
+{
+    Hair hair = hairAt(atRest, length(place), layer);
+    const vec2 e = vec2(0.00018, 0.0);
+    float close = closeness(length(place));
+    vec3 slope = vec3(hairiness(hair.root + e.xyy, close), hairiness(hair.root + e.yxy, close), hairiness(hair.root + e.yyx, close)) -
+                 hairiness(hair.root, close);
+    vec3 lean = 1.3 * slope + 0.35 * hair.tuft;
+    normal = normalize(normal - lean + normal * dot(lean, normal));
+    vec3 color = mix(vec3(0.42, 0.006, 0.012), vec3(0.70, 0.028, 0.030), hair.high);
+    color *= 0.80 + 0.40 * quickNoise(atRest * 480.0 + 7.0);
+    return color * mix(0.22, 1.10, smoothstep(0.0, 0.85, hair.high));  // little light gets down to the roots
 }
 
 const vec3 suitBlue = vec3(0.0150, 0.0205, 0.0315);
@@ -255,6 +273,10 @@ void main()
     {
         color = gloveAt(p, gloss);
     }
+    else if (onMountain)
+    {
+        color = woolAt(normal);
+    }
     else
     {
         color = skinAt(p, normal, gloss);
@@ -282,10 +304,20 @@ void main()
     float lit = sunny;
     if (treeShadows && lit > 0.0)
     {
-        lit *= sunlightAt((worldFromCamera * vec4(p, 1.0)).xyz, sunDirection);
+        vec3 there = (worldFromCamera * vec4(p, 1.0)).xyz;
+        if (onMountain)
+        {
+            // The light that gets here would hit the floor farther on, and for that we know it already.
+            vec2 onFloor = there.xz - sunDirection.xz * (there.y / sunDirection.y);
+            lit *= sunlightOnFloor(onFloor, vec2(0.0), vec2(0.0));
+        }
+        else
+        {
+            lit *= sunlightAt(there, sunDirection);
+        }
     }
 
-    if (onMoon && lit > 0.0)
+    if ((onMoon || onMountain) && lit > 0.0)
     {
         vec3 near = p / unitsPerRadius;
         vec4 point = worldFromCamera * vec4(near, hyperbolic ? sqrt(1.0 + dot(near, near)) : 1.0);
@@ -298,7 +330,14 @@ void main()
     float grazing = pow(1.0 - max(dot(normal, -direction), 0.0), 5.0);
     float shine = gloss * 0.35 * pow(max(dot(normal, halfway), 0.0), 40.0) * step(0.0, facingSun);
     vec3 light = lightSurface(color, facingSun, dot(normal, cameraUp), lit, sky, shine);
-    if (!cloth && !lab && !onMoon)
+    if (onMountain && !cloth)
+    {
+        // Light shines through the tips of the hair, most of all at the edges.
+        float edge = pow(1.0 - max(dot(normalize(facing), -direction), 0.0), 2.0);
+        light += layer * color * (0.45 * sky + 1.1 * lit * max(0.4 + 0.6 * dot(direction, cameraSun), 0.0)) * (0.25 + edge);
+        grazing = 0.0;
+    }
+    if (!cloth && !lab && !onMoon && !onMountain)
     {
         // Light travels a little way through skin and comes out red.
         float soft = max((facingSun + 0.35) / 1.35, 0.0) - max(facingSun, 0.0);

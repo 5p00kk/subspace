@@ -20,6 +20,7 @@
 #include "engine/engine.hpp"
 #include "engine/objects/lab.hpp"
 #include "engine/objects/moon.hpp"
+#include "engine/objects/mountain.hpp"
 #include "engine/objects/terminal.hpp"
 #include "cinema_visit.hpp"
 #include "crossing.hpp"
@@ -484,6 +485,8 @@ static Ground groundOf(Look look)
         return Ground::Moss;
     case Look::Moon:
         return Ground::Dust;
+    case Look::Mountain:
+        return Ground::Snow;
     case Look::Dark:
         return Ground::Soft;
     default:
@@ -501,6 +504,8 @@ static Mood moodOf(Look look)
         return Mood::Rainy;
     case Look::Moon:
         return Mood::Deep;
+    case Look::Mountain:
+        return Mood::Temple;
     case Look::Dark:
         return Mood::Gloomy;
     default:
@@ -693,6 +698,14 @@ static void run(GLFWwindow* window, const LSystem& start)
             }
             camera.stayWithin(static_cast<double>(moonReach));
         }
+        if (picture.look == Look::Mountain)
+        {
+            for (const MountainObstacle& obstacle : mountainObstacles())
+            {
+                camera.stayOutside(glm::dvec2(obstacle.middle), static_cast<double>(obstacle.room));
+            }
+            camera.stayWithin(static_cast<double>(mountainReach));
+        }
         app.controls.jump = false;
         app.cinema.showIn(picture, camera, input.seconds);
         int width, height;
@@ -730,9 +743,9 @@ static void run(GLFWwindow* window, const LSystem& start)
         app.nearKeys = aim && aim->x > -0.1f && aim->x < 1.1f && aim->y > -0.1f && aim->y < 2.2f;
         app.aiming = aim && aim->x > -0.1f && aim->x < 1.1f && aim->y > -0.1f && aim->y < 1.1f && !app.onKey;
         const float quickly = 1.0f - std::exp(-14.0f * static_cast<float>(input.seconds));
-        for (int i = 0; i < terminals.keys.length(); ++i)
+        for (std::size_t i = 0; i < terminals.keys.size(); ++i)
         {
-            terminals.keys[i] += ((app.onKey == i ? 1.0f : 0.0f) - terminals.keys[i]) * quickly;
+            terminals.keys[i] += ((app.onKey == static_cast<int>(i) ? 1.0f : 0.0f) - terminals.keys[i]) * quickly;
         }
         terminals.cable += ((!app.onCable ? 0.0f : unplugged ? 0.2f : 1.0f) - terminals.cable) * quickly;
         picture.switchGlow += ((app.onSwitch ? 1.0f : 0.0f) - picture.switchGlow) * quickly;
@@ -740,6 +753,7 @@ static void run(GLFWwindow* window, const LSystem& start)
         // The cord is there before the mold glows, so that you know the way out.
         const float cordGlow = dark ? (app.onSwitch ? 1.0f : 0.35f) * picture.terminalGlow : 0.0f;
         picture.cordGlow += (cordGlow - picture.cordGlow) * quickly;
+        app.screen.paper = picture.look == Look::Mountain;
         app.screen.draw(design, app.settings, aim, input.seconds, gardener.message(), gardener.failed());
         terminals.screen = app.cinema.hasPower() ? app.screen.picture() : 0;
         renderer.setTerminals(terminals);

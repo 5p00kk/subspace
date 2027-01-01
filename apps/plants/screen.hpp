@@ -47,6 +47,9 @@ public:
     };
     std::optional<Boot> boot;
 
+    // Dark letters on a light screen, instead of the other way around.
+    bool paper = false;
+
     // Whether the next plant is made up when it grows, instead of following the rules.
     bool surprise = false;
 
