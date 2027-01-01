@@ -32,12 +32,16 @@ public:
 
     static constexpr float screenShape = 1.6f;  // how wide it is compared to its height
 
+    // The middle of the big screen, and half its width and height. Must match physarum_lab.glsl.
+    static constexpr glm::dvec3 screenMiddle{0.0, 3.05, -6.82};
+    static constexpr glm::dvec2 screenHalf{4.0, 2.5};
+
     // Where the computer stands, see terminal.hpp for how to use it.
     static Tree computer();
 
     // "mold" is what the big screen shows, see Physarum::picture(), and "computerScreen" the small one. Only the green
-    // of that counts. Both need mipmaps.
-    void draw(const Camera& camera, GLuint mold, const MoldColor& color, GLuint computerScreen, int width, int height);
+    // of that counts. Both need mipmaps. "dimmed" is how dark it gets around the big screen, from 0 to 1.
+    void draw(const Camera& camera, GLuint mold, const MoldColor& color, GLuint computerScreen, int width, int height, float dimmed = 0.0f);
 
     // The nearest place where we can walk.
     static glm::dvec2 walkable(glm::dvec2 place);

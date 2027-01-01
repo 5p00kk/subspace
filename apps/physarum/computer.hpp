@@ -24,8 +24,10 @@ public:
     GLuint picture() const;
     void onMouseButton(bool down);
 
+    // Lets it grow from nothing at once. What was chosen on the computer waits for startOrPause() instead.
     void restart();
-    const engine::MoldColor& color() const;
+    void startOrPause();
+    engine::MoldColor color() const;  // without any mold while it waits
 
 private:
     enum class Page
@@ -41,6 +43,7 @@ private:
     void changeRules();
     void drawMold(float high) const;
     void choose(std::size_t number);
+    bool waits() const;  // for us to let it grow
     void drawGrowthButtons();
 
     engine::Physarum& mold;
@@ -49,8 +52,8 @@ private:
     std::size_t colorNumber = 0;
     Page page = Page::Presets;
     float millions = 0.0f;  // of cells
-    float speed = 120.0f;  // steps per second
-    bool paused = false;
+    float speed = 120.0f;   // steps per second
+    bool paused = true;
     bool hurry = false;  // it grows as fast as it can, and the room moves less smoothly
     TubeScreen tube;
 };

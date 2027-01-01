@@ -43,9 +43,14 @@ GLuint Computer::picture() const
     return tube.picture();
 }
 
-const MoldColor& Computer::color() const
+MoldColor Computer::color() const
 {
-    return moldColors()[colorNumber].color;
+    MoldColor color = moldColors()[colorNumber].color;
+    if (waits())
+    {
+        color.some = color.most = glm::vec3(0.0f);
+    }
+    return color;
 }
 
 void Computer::onMouseButton(bool down)
@@ -56,6 +61,17 @@ void Computer::onMouseButton(bool down)
 void Computer::restart()
 {
     mold.restart(rules);
+    paused = false;
+}
+
+void Computer::startOrPause()
+{
+    paused = !paused;
+}
+
+bool Computer::waits() const
+{
+    return paused && mold.age() <= 1;  // the first step is taken at once, so that there is something to see
 }
 
 void Computer::choose(std::size_t number)
@@ -65,6 +81,7 @@ void Computer::choose(std::size_t number)
     const glm::ivec2 size = sizeFor(presets()[number].width);
     millions = 1e-6f * static_cast<float>(size.x) * static_cast<float>(size.y);
     mold.restart(rules, size);
+    paused = true;
 }
 
 void Computer::update(const std::optional<glm::vec2>& pointer, double seconds)
@@ -114,7 +131,7 @@ void Computer::draw(const std::optional<glm::vec2>& pointer, double seconds)
 
     ImGui::SetCursorScreenPos(ImVec2(margin, height - 2.5f * row - 12.0f));
     line();
-    writeStatus((paused ? "PAUSED AT STEP " : "GROWING. STEP ") + std::to_string(mold.age()), page == Page::Presets ? "CLICK A WORD" : "CLICK A WORD, DRAG A BAR");
+    writeStatus(waits() ? "READY. LOOK UP AND CLICK TO GROW" : (paused ? "PAUSED AT STEP " : "GROWING. STEP ") + std::to_string(mold.age()), page == Page::Presets ? "CLICK A WORD" : "CLICK A WORD, DRAG A BAR");
     tube.end();
 }
 
@@ -124,7 +141,10 @@ void Computer::drawMold(float high) const
     const ImVec2 from = ImGui::GetCursorScreenPos();
     const ImVec2 to(from.x + high * PhysarumLab::screenShape, from.y + high);
     ImDrawList* list = ImGui::GetWindowDrawList();
-    list->AddImage(static_cast<ImTextureID>(mold.picture()), from, to, ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
+    if (!waits())
+    {
+        list->AddImage(static_cast<ImTextureID>(mold.picture()), from, to, ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
+    }
     list->AddRect(from, to, bright(dim));
 }
 
@@ -134,9 +154,9 @@ void Computer::drawGrowthButtons()
     {
         restart();
     }
-    if (word(paused ? "GO ON" : "PAUSE", paused))
+    if (word(!paused ? "PAUSE" : waits() ? "GROW" : "GO ON", paused))
     {
-        paused = !paused;
+        startOrPause();
     }
     if (word("HURRY", hurry, true))
     {
@@ -206,7 +226,8 @@ void Computer::drawRules()
         {
             rules.start = start;
             preset.reset();
-            restart();
+            mold.restart(rules);
+            paused = true;
         }
     }
     goTo(1);
@@ -227,6 +248,7 @@ void Computer::drawRules()
     {
         preset.reset();
         mold.restart(rules, sizeForMillions(millions));
+        paused = true;
     }
 
     // All others change the mold while it grows.

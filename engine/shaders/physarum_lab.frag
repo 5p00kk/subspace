@@ -3,6 +3,7 @@
 
 uniform vec3 eye;
 uniform vec2 computerPlace;  // along x and z
+uniform float dimmed;  // from 0 to 1, for everything but the big screen
 
 in vec3 worldPosition;
 flat in vec3 normal;
@@ -48,7 +49,7 @@ void main()
     {
         vec2 place = (worldPosition - screenMiddle).xy;
         vec2 toEdge = screenHalf - abs(place);
-        vec3 color = vec3(0.012) * (0.3 + lampLight(worldPosition, normal) * 8.0);
+        vec3 color = vec3(0.012) * (0.3 + lampLight(worldPosition, normal) * 8.0) * (1.0 - dimmed);
         if (normal.z > 0.5)
         {
             float pixel = fwidth(place.x) + fwidth(place.y);
@@ -104,5 +105,5 @@ void main()
     {
         color += lampColor * lampAt(worldPosition.xz, max(fwidth(worldPosition.x), 1e-3));
     }
-    outColor = vec4(toScreen(color), 1.0);
+    outColor = vec4(toScreen(color * (1.0 - dimmed)), 1.0);
 }

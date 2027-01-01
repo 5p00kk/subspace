@@ -28,7 +28,7 @@ Tree PhysarumLab::computer()
     return {{2.7f, 0.0f, 1.2f}, -0.55f, 1.0f, 0, glm::vec3(0.0f)};  // beside the way to the screen
 }
 
-void PhysarumLab::draw(const Camera& camera, GLuint mold, const MoldColor& color, GLuint computerScreen, int width, int height)
+void PhysarumLab::draw(const Camera& camera, GLuint mold, const MoldColor& color, GLuint computerScreen, int width, int height, float dimmed)
 {
     glViewport(0, 0, width, height);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
@@ -61,6 +61,7 @@ void PhysarumLab::draw(const Camera& camera, GLuint mold, const MoldColor& color
 
     // The screen's case, and then the room around it.
     const GLuint program = prepare(programs);
+    setUniform(program, "dimmed", dimmed);
     setUniform(program, "computerPlace", glm::vec2(place.position.x, place.position.z));
     const int cornersOfBox = 36;
     for (const int part : {1, 0})

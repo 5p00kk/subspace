@@ -57,7 +57,7 @@ void main()
     vec3 paint = kind == 21.0 ? vec3(0.020)                       // around the glass
                  : kind == 22.0 ? vec3(0.16, 0.15, 0.13)          // keys
                  : kind == 23.0 ? vec3(0.055, 0.060, 0.065)       // the post
-                 : kind == 24.0 ? vec3(0.015) : vec3(0.44, 0.41, 0.34);
+                 : kind == 24.0 ? vec3(0.015) : vec3(0.86, 0.60, 0.050);  // the case is as yellow as the letters
     paint *= 0.93 + 0.14 * softNoise(local * 30.0);
 
     // Slots that let the heat out, on the sides behind the front.
