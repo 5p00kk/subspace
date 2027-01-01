@@ -74,17 +74,28 @@ bool Hands::cameraIsAway() const
     return cameraRaised <= 0.0f;
 }
 
-void Hands::closeShutter()
+void Hands::openShutter(bool open)
 {
-    shutterLeft = 0.10f;
+    wantsSlit = open;
 }
 
 ArmPose Hands::poseOf(bool left) const
 {
-    // The hands first go down to where the camera is, and then stay at it.
-    const float holding = glm::smoothstep(0.0f, 0.20f, cameraRaised);
-    const ArmPose& free = poses[left ? 0 : 1];
-    return holding > 0.0f ? blend(free, LeafCamera::gripAt(LeafCamera::placeAt(cameraRaised), left), holding) : free;
+    ArmPose pose = poses[left ? 0 : 1];
+    if (cameraRaised <= 0.0f)
+    {
+        return pose;
+    }
+    const float covered = glm::smoothstep(0.0f, 1.0f, cameraRaised);
+    if (!left)
+    {
+        // The other one gets out of the view.
+        pose.wrist.y -= 0.24f * covered;
+        pose.elbow.y -= 0.20f * covered;
+        return pose;
+    }
+
+    return blend(pose, coverEyes((thickGloves ? 1.7f : 1.0f) * glm::smoothstep(0.0f, 1.0f, slit)), covered);
 }
 
 void Hands::update(const Motion& newMotion, const glm::vec2& look, float seconds)
@@ -92,8 +103,8 @@ void Hands::update(const Motion& newMotion, const glm::vec2& look, float seconds
     motion = newMotion;
     time += static_cast<double>(seconds);
 
-    cameraRaised = glm::clamp(cameraRaised + (wantsCamera ? seconds / 1.3f : -seconds / 0.9f), 0.0f, 1.0f);
-    shutterLeft = std::max(shutterLeft - seconds, 0.0f);
+    cameraRaised = glm::clamp(cameraRaised + (wantsCamera ? seconds / 0.75f : -seconds / 0.6f), 0.0f, 1.0f);
+    slit = glm::clamp(slit + (wantsSlit ? seconds : -seconds) / shutterTime, 0.0f, 1.0f);
 
     // Whoever stands still for a while lets the arms hang, and lifts them faster than that.
     const bool used = motion.walking > 0.05f || motion.airborne > 0.05f || cameraRaised > 0.0f || std::min(sinceSnap[0], sinceSnap[1]) < timeToClick;
@@ -143,6 +154,7 @@ void Hands::update(const Motion& newMotion, const glm::vec2& look, float seconds
 void Hands::draw(const Nature& nature, Look look, const Light& light, int width, int height)
 {
     smoking = HandThings::hasCigarette(look);
+    thickGloves = look == Look::Moon;
     // Always in front of the world, even when we stand in a tree.
     glViewport(0, 0, width, height);
     glDepthMask(GL_TRUE);
@@ -152,13 +164,20 @@ void Hands::draw(const Nature& nature, Look look, const Light& light, int width,
 
     const float aspect = static_cast<float>(width) / static_cast<float>(height);
     const glm::mat4 projection = glm::perspective(verticalFieldOfView, aspect, 0.02f, 3.0f);
-    if (cameraRaised > 0.0f)
-    {
-        glDisable(GL_CULL_FACE);
-        leafCamera.draw(look, LeafCamera::placeAt(cameraRaised), shutterLeft > 0.0f, preparing(nature, look, light, projection, height));
-    }
     if (look == Look::Dark)
     {
+        if (cameraRaised > 0.0f)
+        {
+            // One could see through the mold, so there is a black hand in it.
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_ZERO, GL_CONSTANT_ALPHA);
+            glBlendColor(0.0f, 0.0f, 0.0f, 1.0f - glm::smoothstep(0.5f, 0.9f, cameraRaised));
+            glDepthMask(GL_FALSE);
+            drawSkin(nature, look, light, projection, height);
+            glDepthMask(GL_TRUE);
+            glDisable(GL_BLEND);
+            glEnable(GL_DEPTH_TEST);
+        }
         drawMold(nature, light, projection, height);
     }
     else
@@ -199,13 +218,6 @@ void Hands::drawMold(const Nature& nature, const Light& light, const glm::mat4& 
     place.model = light.world.worldFromCamera;  // the arms are in the camera's frame
     place.eye = light.world.worldFromCamera[3];
     place.scale = 1.0f / moldHandScale;
-    if (cameraRaised > 0.0f)
-    {
-        MoldPainter::Place onCamera = place;
-        onCamera.modelView = LeafCamera::placeAt(cameraRaised);
-        onCamera.model = place.model * onCamera.modelView;
-        moldPainter.draw(leafCamera.mold(), nature, onCamera, light.moldGlow, height);
-    }
     moldPainter.draw(moldMesh, nature, place, light.moldGlow, height);
 }
 

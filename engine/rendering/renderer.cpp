@@ -156,9 +156,9 @@ bool Renderer::cameraIsAway() const
     return hands.cameraIsAway();
 }
 
-void Renderer::closeShutter()
+void Renderer::openShutter(bool open)
 {
-    hands.closeShutter();
+    hands.openShutter(open);
 }
 
 void Renderer::moveHands(const Motion& motion, const glm::vec2& look, float seconds)
