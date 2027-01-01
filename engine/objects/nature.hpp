@@ -61,6 +61,12 @@ public:
     // Shadows of everything that is not a tree, only in the moon and mountain looks. Stays yours.
     void setSunMap(const SunMap& map);
 
+    // Where light falls through the clouds, only in the jungle look: see CloudBreaks. Stays yours.
+    void setBreaks(GLuint map, const glm::vec3& eyePlace);
+
+    // For programs that need nothing else from here.
+    void useBreaks(GLuint program, int unit) const;
+
     // Draw one tree's triangles with the current program.
     void drawTree(std::size_t index) const;
 
@@ -135,6 +141,8 @@ private:
     GLuint vertexArray = 0;
     TerminalState terminals;
     SunMap sunMap;
+    GLuint breakMap = 0;
+    glm::vec3 eyePlace{0.0f};
     float outage = 0.0f;
     std::optional<Curtain> curtain;
 };

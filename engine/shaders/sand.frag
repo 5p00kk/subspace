@@ -42,5 +42,6 @@ void main()
                     cameraUp, cameraSun);
     color = mix(color, skyLight(direction, cameraUp, cameraSun),
                 smoothstep(0.4 * floorEdge, floorEdge, length(fromMiddle)));
+    color += shafts(direction, length(cameraPosition.xyz / cameraPosition.w) * unitsPerRadius, cameraUp, cameraSun);
     outColor = vec4(toScreen(color), 1.0);
 }

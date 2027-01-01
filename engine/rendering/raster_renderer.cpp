@@ -356,6 +356,7 @@ void RasterRenderer::drawSky(const Frame& frame)
     setUniform(program, "halfView", tanHalfView * glm::vec2(frame.aspect, 1.0f));
     setUniform(program, "cameraUp", frame.world.cameraUp);
     setUniform(program, "cameraSun", frame.world.cameraSun);
+    frame.nature.useBreaks(program, 0);
     setUniform(program, "moldGlow", frame.settings.moldGlow);
     setUniform(program, "outage", frame.settings.outage);
     setUniform(program, "dunes", frame.geometry == Geometry::Flat ? std::clamp(1.0f - 2.0f * frame.settings.bend, 0.0f, 1.0f) : 0.0f);

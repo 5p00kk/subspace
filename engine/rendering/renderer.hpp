@@ -7,6 +7,7 @@
 #include "engine/objects/hands.hpp"
 #include "engine/objects/mold_painter.hpp"
 #include "engine/objects/nature.hpp"
+#include "engine/rendering/cloud_breaks.hpp"
 #include "engine/rendering/film.hpp"
 #include "engine/rendering/raster_renderer.hpp"
 #include "engine/rendering/ray_renderer.hpp"
@@ -109,6 +110,7 @@ private:
     RayRenderer rayRenderer;
     Hands hands;
     Film film;
+    std::unique_ptr<CloudBreaks> cloudBreaks;  // made once the jungle needs them
 };
 
 } // namespace engine

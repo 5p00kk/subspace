@@ -65,11 +65,11 @@ float glowAt(vec3 position, vec3 normal)
 }
 
 // 1 for the front of a plant, less towards its back. "distance" is from the eye.
-float depthInTree(int tree, float distance, vec3 eyePlace)
+float depthInTree(int tree, float distance, vec3 breakEye)
 {
     vec3 crown = treePlace[tree].xyz + treePlace[tree].w * turnFromTree(tree, treeCrown[tree].xyz);
     float size = treePlace[tree].w * treeCrown[tree].w;
-    float behind = (distance - length(crown - eyePlace)) / size;
+    float behind = (distance - length(crown - breakEye)) / size;
     return mix(1.35, 0.20, smoothstep(-0.9, 1.0, behind));
 }
 
@@ -321,7 +321,7 @@ vec3 treeColor(int tree, vec3 local, vec2 uv, float facingSun, float facingUp, f
     vec3 light = lightSurface(color, abs(facingSun), facingUp, lit * (facingSun > 0.0 ? 1.0 : 0.45), open, shine);
     light += onMountain ? 0.26 * color * (0.5 + 0.5 * open) : vec3(0.0);  // from the snow all around
     float through = lit * pow(max(sunBehind, 0.0), 3.0);
-    return light + color * (onMoon ? vec3(1.2, 1.4, 1.7) : onMountain ? vec3(0.85, 0.80, 0.70) : vec3(2.6, 2.0, 0.7)) * (jungle || lab ? 0.15 : 1.0) * through;
+    return light + color * (onMoon ? vec3(1.2, 1.4, 1.7) : onMountain ? vec3(0.85, 0.80, 0.70) : vec3(2.6, 2.0, 0.7)) * (lab ? 0.15 : jungle ? 2.6 * max(breakLight, 0.0) : 1.0) * through;
 }
 
 // The sun is not a point. "spot" picks a part of it: (0, 0) is the middle, length 1 the rim.

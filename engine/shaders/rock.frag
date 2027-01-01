@@ -23,9 +23,11 @@ void main()
 
     // Little light gets to the foot of the rock.
     float open = mix(0.35, 1.0, smoothstep(-0.05, 0.40, local.y));
+    breakLight = jungle ? breakAt(intoFlat(point)) : 0.0;
     color = lightSurface(color, product(normal, directionToSun(point)), up.y, 1.0, open, 0.0);
     color = addMist(color, length(cameraPosition.xyz / cameraPosition.w) * unitsPerRadius,
                     normalize(cameraPosition.xyz), cameraUp, cameraSun);
+    color += shafts(normalize(cameraPosition.xyz), length(cameraPosition.xyz / cameraPosition.w) * unitsPerRadius, cameraUp, cameraSun);
     curtainShine = curtainLight > 0.0 ? 1.5 * color * curtainGlow(intoFlat(point), normalize(turnIntoFlat(point, normal))) : vec3(0.0);
     outColor = vec4(toScreen(color), 1.0);
 }
