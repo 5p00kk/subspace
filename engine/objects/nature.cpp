@@ -1,5 +1,6 @@
 #include "engine/objects/nature.hpp"
 
+#include "engine/core/draw_target.hpp"
 #include "engine/core/empty_vertices.hpp"
 #include "engine/core/shader.hpp"
 #include "engine/core/uniforms.hpp"
@@ -263,7 +264,7 @@ void Nature::makeTreeLight(Geometry geometry)
     glBindTexture(GL_TEXTURE_BUFFER, light.treeLight);
     glTexBuffer(GL_TEXTURE_BUFFER, GL_R8, light.treeLightBuffer);
 
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    bindDrawTarget();
     glUseProgram(0);
     glDeleteProgram(program);
     glDeleteFramebuffers(1, &framebuffer);
@@ -302,7 +303,7 @@ void Nature::beginShadow(Geometry geometry)
 
     glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
     glClear(GL_COLOR_BUFFER_BIT);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    bindDrawTarget();
     work.program = loadLightProgram("shadow.frag", geometry);
     setUniform(work.program, "share", 1.0f / static_cast<float>(shadowPasses()));
 }
@@ -331,7 +332,7 @@ void Nature::continueShadow(Geometry geometry, int count)
         glFinish();  // many short jobs, so that a slow card does not freeze the desktop
     }
     glDisable(GL_BLEND);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    bindDrawTarget();
     glUseProgram(0);
     work.done = end;
     if (end < passes)

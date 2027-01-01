@@ -1,5 +1,6 @@
 #include "engine/rendering/ray_renderer.hpp"
 
+#include "engine/core/draw_target.hpp"
 #include "engine/core/geometry.hpp"
 #include "engine/core/uniforms.hpp"
 #include "engine/core/view.hpp"
@@ -226,7 +227,7 @@ void RayRenderer::finish(Look look, int width, int height)
     }
 
     // Stretch our image over the window.
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    bindDrawTarget();
     glViewport(0, 0, width, height);
     const GLuint copyProgram = copyPrograms.use(look);
     setUniform(copyProgram, "smoothEdges", look != Look::Simple && framesInImage < 4);

@@ -1,5 +1,6 @@
 #include "engine/rendering/raster_renderer.hpp"
 
+#include "engine/core/draw_target.hpp"
 #include "engine/core/floor.hpp"
 #include "engine/core/uniforms.hpp"
 #include "engine/core/view.hpp"
@@ -520,7 +521,7 @@ void RasterRenderer::drawCloudPicture(const Frame& frame, int fullWidth)
     setSight(program, frame);
     setUniform(program, "pixelAngle", pixelSize(height));
     drawBackground();
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    bindDrawTarget();
 }
 
 void RasterRenderer::setSight(GLuint program, const Frame& frame)

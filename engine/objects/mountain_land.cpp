@@ -1,5 +1,6 @@
 #include "engine/objects/mountain_land.hpp"
 
+#include "engine/core/draw_target.hpp"
 #include "engine/core/empty_vertices.hpp"
 #include "engine/core/shader.hpp"
 #include "engine/core/uniforms.hpp"
@@ -77,7 +78,7 @@ static void fill(const std::vector<std::string>& files, const std::vector<GLuint
     screen.draw();
     glUseProgram(0);
     glDeleteProgram(program);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    bindDrawTarget();
     glDeleteFramebuffers(1, &framebuffer);
 }
 

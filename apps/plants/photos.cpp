@@ -170,11 +170,11 @@ Photos::~Photos()
     glDeleteTextures(1, &texture);
 }
 
-void Photos::take(const PlantRecord& plant, int width, int height)
+void Photos::take(const PlantRecord& plant, Picture taken)
 {
     finishSaving();  // names are given one after the other
     problem.clear();
-    saving = std::async(std::launch::async, [folder = folder, plant, picture = readScreen(width, height)]
+    saving = std::async(std::launch::async, [folder = folder, plant, picture = std::move(taken)]
     {
         const std::string path = savePicture(folder, picture);
         writeRecord(textPath(path), plant);
