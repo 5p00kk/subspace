@@ -30,7 +30,7 @@ void main()
     // hyperbolic space the ground curves away too quickly for that to matter.
     float lit = 1.0;
     vec3 from = vec3(position.x, height, position.y);
-    for (float way = 0.15; !cave && !hyperbolic && from.y + way * sun.y < highestGround; way += 0.15)
+    for (float way = 0.15; !cave && !onMoon && !hyperbolic && from.y + way * sun.y < highestGround; way += 0.15)
     {
         vec3 there = from + way * sun;
         if (groundAt(there.xz).x > there.y)

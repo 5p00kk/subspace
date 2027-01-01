@@ -13,6 +13,7 @@ uniform vec3 cameraSun;
 uniform bool cloth;  // drawing the sleeve, not the skin
 
 const float sleeveStart = 0.17;  // part of the way from the wrist to the elbow
+const float suitStart = 0.02;    // the same for the space suit
 
 // Distance to a rod that is a.w thick at one end and b.w at the other.
 float rod(vec3 p, vec4 a, vec4 b)
@@ -53,6 +54,13 @@ float skinDistance(vec3 p, int finger)
     return melt(melt(palm, fingers, 0.009), rod(p, wrist, elbow), 0.018);
 }
 
+// The sleeve of the space suit, "x" from its cuff. Must match makeTube() in hand_mesh.cpp. The
+// grooves are left out, they are too small for shadows.
+float suitRadius(float x)
+{
+    return mix(0.0405, 0.0415 + 0.060 * max(x - 0.022, 0.0), smoothstep(0.0215, 0.0245, x));
+}
+
 float sleeveDistance(vec3 p)
 {
     vec3 along = elbow.xyz - wrist.xyz;
@@ -60,6 +68,13 @@ float sleeveDistance(vec3 p)
     along /= size;
     float way = dot(p - wrist.xyz, along) / size;
     vec3 fromAxis = p - wrist.xyz - way * size * along;
+
+    if (onMoon)
+    {
+        float x = (way - suitStart) * size;
+        vec2 beside = vec2(abs(length(fromAxis) - suitRadius(x)) - 0.0016, -x);
+        return 0.8 * (length(max(beside, 0.0)) + min(max(beside.x, beside.y), 0.0)) - 0.0012;
+    }
 
     // Far from the sleeve, a simple bound will do: folds are less than 5 mm deep.
     float widest = mix(0.034, 0.055, clamp((way - sleeveStart) / (1.0 - sleeveStart), 0.0, 1.0)) + 0.0045;

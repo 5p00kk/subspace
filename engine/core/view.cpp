@@ -9,6 +9,10 @@ glm::vec3 lightDirection(Look look)
     {
         return glm::normalize(glm::vec3(-0.30f, 0.75f, -0.72f));  // must match cave.cpp
     }
+    if (look == Look::Moon)
+    {
+        return glm::normalize(glm::vec3(-0.34f, 0.17f, -1.0f));  // low, for long shadows
+    }
     return glm::normalize(isRoom(look) ? glm::vec3(0.16f, 1.0f, 0.10f) : glm::vec3(-0.30f, 0.19f, -1.0f));
 }
 

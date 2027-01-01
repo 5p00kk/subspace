@@ -33,6 +33,11 @@ vec3 toScreen(vec3 color)
     }
     color = mix(color, color * vec3(0.018, 0.022, 0.031), outage) + curtainShine;
 
+    if (onMoon)
+    {
+        color *= 1.5;
+    }
+
     // Roll off bright values the way film does, instead of clipping them.
     color = clamp(color * (2.51 * color + 0.03) / (color * (2.43 * color + 0.59) + 0.14), 0.0, 1.0);
     color = pow(color, vec3(1.0 / 2.2));
@@ -94,6 +99,15 @@ vec3 skyLight(vec3 direction, vec3 up, vec3 sun)
     if (cave)
     {
         return mix(vec3(0.0012, 0.0022, 0.0042), vec3(0.10, 0.17, 0.32), smoothstep(0.35, 0.95, height));
+    }
+    if (onMoon)
+    {
+        // Fine dust floats above the ground and glows in the light of the sun. Above it is black.
+        vec3 dust = mix(vec3(0.0065, 0.0080, 0.0100), vec3(0.020, 0.033, 0.054), pow(towardSun, 9.0));
+        vec3 thin = mix(vec3(0.0014, 0.0018, 0.0026), vec3(0.007, 0.013, 0.024), pow(towardSun, 9.0));
+        vec3 glow = mix(dust, thin, smoothstep(0.0, 0.15, height));
+        glow = mix(glow, vec3(0.0004, 0.0005, 0.0008), smoothstep(0.04, 0.35, height));
+        return glow + vec3(0.030, 0.054, 0.092) * pow(towardSun, 90.0);
     }
     if (lab)
     {
@@ -283,6 +297,12 @@ vec3 lightSurface(vec3 color, float facingSun, float facingUp, float lit, float 
         // The sun through the hole, blue sky from above, and what the bright floor sends back up.
         sun = vec3(4.6, 2.95, 1.60) * lit;
         sky = mix(vec3(0.075, 0.060, 0.045), vec3(0.070, 0.098, 0.140), 0.5 + 0.5 * facingUp);
+    }
+    if (onMoon)
+    {
+        // What is left of the sun is cold and blue, and the shadows are nearly black.
+        sun = vec3(2.70, 3.45, 4.45) * lit;
+        sky = mix(vec3(0.024, 0.028, 0.035), vec3(0.036, 0.050, 0.072), 0.5 + 0.5 * facingUp);
     }
     if (lab)
     {

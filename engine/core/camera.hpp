@@ -20,6 +20,9 @@ public:
     // Goes back to at most this far from the origin along the floor, in units.
     void stayWithin(double reach);
 
+    // Or this far away from a place on the floor, at a distance along x and z from the origin.
+    void stayOutside(const glm::dvec2& middle, double reach);
+
     // Moves us somewhere else on the floor, in units. The view stays as it is.
     void setFloorPlace(double x, double z);
 

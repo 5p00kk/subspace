@@ -58,6 +58,18 @@ void Camera::setFloorPlace(double x, double z)
     body = translation(space, glm::dvec3(x, 0.0, z)) * translation(space, glm::dvec3(-offset.x, 0.0, -offset.z)) * body;
 }
 
+void Camera::stayOutside(const glm::dvec2& middle, double reach)
+{
+    const glm::dvec3 offset = floorOffset();
+    const glm::dvec2 way = glm::dvec2(offset.x, offset.z) - middle;
+    const double away = std::max(glm::length(way), 1e-6);
+    if (away < reach)
+    {
+        const glm::dvec2 step = way * ((reach - away) / away);
+        body = translation(space, glm::dvec3(step.x, 0.0, step.y)) * body;
+    }
+}
+
 void Camera::turn(double yaw, double pitch)
 {
     body = straighten(space, body * rotation(yaw, glm::dvec3(0.0, 1.0, 0.0)));

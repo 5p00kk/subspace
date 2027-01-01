@@ -120,16 +120,27 @@ MeshData makeSkin(const Arm& arm)
 }
 
 // A tube of cloth with folds, laid out in rings.
-MeshData makeSleeve(const Arm& arm)
+static MeshData makeTube(const Arm& arm, bool suit)
 {
     const glm::vec3 wrist(arm.wrist);
     const float size = glm::length(glm::vec3(arm.elbow) - wrist);
     const glm::vec3 along = (glm::vec3(arm.elbow) - wrist) / size;
     const glm::vec3 side = glm::normalize(glm::cross(along, arm.back));
     const glm::vec3 top = glm::cross(side, along);
-    const auto radiusAt = [size](float place, float angle)
+    const float start = suit ? suitStart : sleeveStart;
+    const auto radiusAt = [size, suit, start](float place, float angle)
     {
         const float way = place / size;
+        if (suit)
+        {
+            // Must match suitRadius() in hand_shape.glsl.
+            const float x = place - start * size;
+            const float ring = 0.0405f - 0.0016f * std::exp(-std::pow((x - 0.011f) / 0.0016f, 2.0f));
+            const float rolls = std::sqrt(std::abs(std::sin(x * 130.0f + 0.25f * std::sin(angle + 1.0f))) + 0.02f);
+            const float soft = 0.0385f + 0.060f * std::max(x - 0.022f, 0.0f) + 0.0042f * rolls +
+                               0.0008f * std::sin(3.0f * angle + 60.0f * x);
+            return glm::mix(ring, soft, glm::smoothstep(0.0215f, 0.0245f, x));
+        }
         const float folds = std::sin(place * 190.0f + 1.6f * std::sin(angle + 1.0f) + 0.8f * std::sin(3.0f * angle));
         return glm::mix(0.034f, 0.055f, glm::clamp((way - sleeveStart) / (1.0f - sleeveStart), 0.0f, 1.0f)) +
                0.0016f * folds + 0.0012f * std::sin(2.0f * angle + way * 14.0f);
@@ -143,7 +154,7 @@ MeshData makeSleeve(const Arm& arm)
         float turned;    // where the cloth faces: 1 out, -1 in, 0 towards the hand
     };
     const float thickness = 0.0027f;
-    const float cuff = sleeveStart * size;
+    const float cuff = start * size;
     std::vector<Ring> rings;
     for (int i = 3; i > 0; --i)
     {
@@ -154,16 +165,16 @@ MeshData makeSleeve(const Arm& arm)
         const float turned = std::sin(glm::half_pi<float>() * (static_cast<float>(i) / 3.0f - 1.0f));
         rings.push_back({cuff - thickness * std::sqrt(std::max(1.0f - turned * turned, 0.0f)), thickness * turned, turned});
     }
-    for (float place = cuff + 0.004f; place < 1.2f * size; place += 0.004f)
+    for (float place = cuff + 0.004f; place < 1.2f * size; place += suit ? 0.002f : 0.004f)
     {
         rings.push_back({place, thickness, 1.0f});
     }
 
     MeshData mesh;
-    const int around = 48;
+    const std::uint32_t around = 48;
     for (const Ring& ring : rings)
     {
-        for (int i = 0; i <= around; ++i)
+        for (std::uint32_t i = 0; i <= around; ++i)
         {
             const float angle = glm::two_pi<float>() * (static_cast<float>(i) / static_cast<float>(around) - 0.5f);
             const glm::vec3 out = std::sin(angle) * side + std::cos(angle) * top;
@@ -189,6 +200,16 @@ MeshData makeSleeve(const Arm& arm)
         }
     }
     return mesh;
+}
+
+MeshData makeSleeve(const Arm& arm)
+{
+    return makeTube(arm, false);
+}
+
+MeshData makeSuitSleeve(const Arm& arm)
+{
+    return makeTube(arm, true);
 }
 
 } // namespace engine

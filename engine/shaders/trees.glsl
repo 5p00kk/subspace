@@ -294,10 +294,19 @@ vec3 treeColor(int tree, vec3 local, vec2 uv, float facingSun, float facingUp, f
     // A pale rib down the middle.
     color *= 1.0 + 0.5 * (1.0 - smoothstep(0.04, 0.14, abs(across)));
 
+    float shine = 0.0;
+    if (onMoon)
+    {
+        // Silver with a little blue, and smooth enough to shine.
+        color = dot(color, vec3(0.35, 0.60, 0.05)) * vec3(0.58, 0.68, 0.85);
+        float halfway = (abs(facingSun) + abs(facingEye)) / sqrt(max(2.0 - 2.0 * sunBehind, 0.05));
+        shine = 0.06 * pow(clamp(halfway, 0.0, 1.0), 14.0);
+    }
+
     // Leaves are thin: light from behind shines through in a warmer green.
-    vec3 light = lightSurface(color, abs(facingSun), facingUp, lit * (facingSun > 0.0 ? 1.0 : 0.45), open, 0.0);
+    vec3 light = lightSurface(color, abs(facingSun), facingUp, lit * (facingSun > 0.0 ? 1.0 : 0.45), open, shine);
     float through = lit * pow(max(sunBehind, 0.0), 3.0);
-    return light + color * vec3(2.6, 2.0, 0.7) * (jungle || lab ? 0.15 : 1.0) * through;
+    return light + color * (onMoon ? vec3(1.2, 1.4, 1.7) : vec3(2.6, 2.0, 0.7)) * (jungle || lab ? 0.15 : 1.0) * through;
 }
 
 // The sun is not a point. "spot" picks a part of it: (0, 0) is the middle, length 1 the rim.

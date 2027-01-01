@@ -14,6 +14,7 @@ constexpr int boneCount = 17;   // forearm, hand, three in each finger and three
 constexpr int firstFingerBone = 2;
 constexpr int bonesPerFinger = 3;
 constexpr float sleeveStart = 0.17f;  // part of the way from the wrist to the elbow
+constexpr float suitStart = 0.02f;    // the same for the space suit
 
 // One arm, in the camera's frame: +x right, +y up, -z forward. The w of each joint is
 // how thick the finger is there.

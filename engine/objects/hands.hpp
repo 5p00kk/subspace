@@ -48,6 +48,7 @@ public:
     {
         ViewInWorld world;
         bool treeShadows = false;  // needs ordinary flat positions
+        Geometry geometry = Geometry::Flat;  // of the world around them, for shadows on the moon
         float moldGlow = 1.0f;     // see RenderSettings
     };
     void draw(const Nature& nature, Look look, const Light& light, int width, int height);
@@ -66,6 +67,7 @@ private:
     std::future<MeshData> newSkin;  // being made on another thread
     Mesh skin;
     Mesh sleeve;
+    Mesh suitSleeve;  // for the moon
     Motion motion;
     glm::vec2 sway{0.0f};  // the hands lag behind when we look around
     double time = 0.0;

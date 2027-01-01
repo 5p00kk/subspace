@@ -16,7 +16,7 @@ namespace engine
 
 std::vector<std::string> natureShader(const std::vector<std::string>& files)
 {
-    std::vector<std::string> all = {"look.glsl", "project.glsl", "cave_shape.glsl", "ground.glsl", "sand.glsl", "terminal.glsl", "trees.glsl", "cave.glsl"};
+    std::vector<std::string> all = {"look.glsl", "project.glsl", "moon_sun.glsl", "moon_shadow.glsl", "cave_shape.glsl", "ground.glsl", "sand.glsl", "terminal.glsl", "trees.glsl", "cave.glsl"};
     all.insert(all.end(), files.begin(), files.end());
     return all;
 }
@@ -361,12 +361,17 @@ void Nature::setOutage(float amount, const std::optional<Curtain>& behind)
     curtain = behind;
 }
 
+void Nature::setSunMap(const SunMap& map)
+{
+    sunMap = map;
+}
+
 void Nature::use(GLuint program, Geometry geometry) const
 {
     const Sunlight& light = sunlightIn(geometry);
     glUseProgram(program);
     int unit = firstTextureUnit;
-    ground.use(program, unit);
+    ground.use(program, unit, look);
     unit += GroundTextures::unitCount;
     setTexture(program, "treeTriangles", unit++, GL_TEXTURE_BUFFER, textures[0]);
     setTexture(program, "treeNodes", unit++, GL_TEXTURE_BUFFER, textures[1]);
@@ -374,6 +379,12 @@ void Nature::use(GLuint program, Geometry geometry) const
     setTexture(program, "sandShadow", unit++, GL_TEXTURE_2D, light.shadow);
     setTexture(program, "treeLight", unit++, GL_TEXTURE_BUFFER, light.treeLight);
     setTexture(program, "screenPicture", unit++, GL_TEXTURE_2D, screen);
+    if (sunMap.texture != 0)
+    {
+        setTexture(program, "sunMap", unit++, GL_TEXTURE_2D, sunMap.texture);
+        setUniform(program, "sunFrame", sunMap.frame);
+        setTexture(program, "moonNoiseCube", unit++, GL_TEXTURE_3D, sunMap.noise);
+    }
     setUniform(program, "screenIsOn", screen != 0);
     setUniform(program, "buttonLight", buttonLight);
     setUniform(program, "cableLight", cableLight);

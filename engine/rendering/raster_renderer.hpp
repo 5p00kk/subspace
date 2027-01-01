@@ -12,6 +12,8 @@
 #include "engine/rendering/render_settings.hpp"
 
 #include <cstddef>
+#include <future>
+#include <memory>
 #include <vector>
 
 namespace engine
@@ -31,6 +33,12 @@ public:
     // "nature" may be null in the simple look.
     void draw(const Camera& camera, const Nature* nature, const RenderSettings& settings, int width,
               int height);
+
+    // Begins with that in the background. It takes a few seconds.
+    void prepareMoon();
+
+    // Made when the moon look is first used.
+    MoonLand& moonLand();
 
 private:
     struct Object
@@ -85,6 +93,9 @@ private:
     void drawCurvedLab(const Frame& frame);
     void drawMold(const Frame& frame);
     void drawCave(const Frame& frame, World& world);
+    void drawMoonSky(const Frame& frame);
+    void drawMoonLand(const Frame& frame);
+    void drawBackground();
 
     LookProgram simplePrograms;
     LookProgram sandPrograms;
@@ -98,6 +109,11 @@ private:
     LookProgram caveSkyPrograms;
     LookProgram caveLightPrograms;
     LookProgram curtainPrograms;
+    LookProgram moonSkyPrograms;
+    LookProgram moonGroundPrograms;
+    LookProgram moonStonePrograms;
+    std::future<MoonMeshes> moonMeshes;
+    std::unique_ptr<MoonLand> moon;
     MoldPainter& moldPainter;
     EmptyVertices emptyVertices;
     World flatWorld;

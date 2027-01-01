@@ -20,6 +20,7 @@
 #include "engine/engine.hpp"
 #include "engine/objects/cave.hpp"
 #include "engine/objects/lab.hpp"
+#include "engine/objects/moon.hpp"
 #include "engine/objects/terminal.hpp"
 #include "cinema_visit.hpp"
 #include "design.hpp"
@@ -519,6 +520,7 @@ static Mood moodOf(Look look)
     case Look::Jungle:
         return Mood::Rainy;
     case Look::Cave:
+    case Look::Moon:
         return Mood::Deep;
     case Look::Dark:
         return Mood::Gloomy;
@@ -637,8 +639,9 @@ static void run(GLFWwindow* window, const LSystem& start)
         }
         if (passage.update(input.seconds))
         {
-            app.settings.place = (app.settings.place + 1) % placeCount;
+            app.settings.place = placeAfter(app.settings.place);
         }
+        renderer.prepare(placeLooks[placeAfter(app.settings.place)]);  // where the violet key leads
         if (app.cinema.hasComeBack())
         {
             camera = leavingCurtain(CinemaVisit::curtainIn(camera.geometry()), camera.geometry(), 1.3);
@@ -682,6 +685,14 @@ static void run(GLFWwindow* window, const LSystem& start)
         if (picture.look == Look::Cave)
         {
             camera.stayWithin(static_cast<double>(caveReach));  // farther in it is too dark
+        }
+        if (picture.look == Look::Moon)
+        {
+            for (const MoonStone& stone : moonStones())
+            {
+                camera.stayOutside(glm::dvec2(stone.middle), static_cast<double>(roomFor(stone)));
+            }
+            camera.stayWithin(static_cast<double>(moonReach));
         }
         app.controls.jump = false;
         app.cinema.showIn(picture, camera, input.seconds);

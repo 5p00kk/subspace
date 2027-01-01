@@ -10,10 +10,13 @@
 namespace engine
 {
 
+// Perlin noise: smooth bumps between about -0.7 and 0.7, one or so per unit of x and z.
+float perlin(float x, float z, unsigned seed);
+
 // The gentle dunes. Height of the sand in units, at a distance along x and z from the middle.
 float groundHeight(float x, float z);
 
-// What there is to walk on in a look: these dunes, or a level floor.
+// What there is to walk on in a look: these dunes, craters, or a level floor.
 GroundShape groundIn(Look look);
 
 // A map of the ground for the shaders. It covers "reach" units to each side of the
@@ -25,6 +28,6 @@ struct GroundMap
     std::vector<glm::vec3> cells;  // height, slope along x, slope along z
 };
 
-GroundMap makeGroundMap();
+GroundMap makeGroundMap(Look look);
 
 } // namespace engine

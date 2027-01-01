@@ -13,4 +13,7 @@ MeshData makeSkin(const Arm& arm);
 // cuff.
 MeshData makeSleeve(const Arm& arm);
 
+// The same for a space suit: a metal ring, and then thick soft cloth in rolls.
+MeshData makeSuitSleeve(const Arm& arm);
+
 } // namespace engine

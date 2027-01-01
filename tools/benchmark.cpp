@@ -111,6 +111,7 @@ static void measurePlants(const Output& output)
     const Place places[] = {{"lab", Look::Lab, Growth::Tree},
                            {"beach", Look::Pretty, Growth::Tree},
                            {"jungle", Look::Jungle, Growth::Tree},
+                           {"moon", Look::Moon, Growth::Tree},
                            {"mold", Look::Dark, Growth::Mold}};
     for (const Place& place : places)
     {

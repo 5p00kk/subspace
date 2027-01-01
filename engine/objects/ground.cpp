@@ -1,6 +1,7 @@
 #include "engine/objects/ground.hpp"
 
 #include "engine/objects/cave.hpp"
+#include "engine/objects/moon.hpp"
 
 #include <glm/gtc/constants.hpp>
 
@@ -23,8 +24,7 @@ static glm::vec2 cornerDirection(int x, int z, unsigned seed)
     return {std::cos(angle), std::sin(angle)};
 }
 
-// Perlin noise: smooth bumps between about -0.7 and 0.7, one or so per unit of x and z.
-static float perlin(float x, float z, unsigned seed)
+float perlin(float x, float z, unsigned seed)
 {
     const float cellX = std::floor(x);
     const float cellZ = std::floor(z);
@@ -55,13 +55,18 @@ GroundShape groundIn(Look look)
     {
         return GroundShape(caveGround);
     }
+    if (look == Look::Moon)
+    {
+        return GroundShape(moonGround);
+    }
     return look == Look::Simple || isRoom(look) ? GroundShape() : GroundShape(groundHeight);
 }
 
-GroundMap makeGroundMap()
+GroundMap makeGroundMap(Look look)
 {
+    const GroundShape heightAt = groundIn(look);
     GroundMap map;
-    map.size = 768;
+    map.size = look == Look::Moon ? 384 : 768;  // that one is only for the shadow of the plant
     map.reach = mapReach;
     const auto place = [&map](int index)
     {
@@ -76,9 +81,9 @@ GroundMap makeGroundMap()
             const float x = place(ix);
             const float z = place(iz);
             map.cells.emplace_back(
-                groundHeight(x, z),
-                (groundHeight(x + step, z) - groundHeight(x - step, z)) / (2.0f * step),
-                (groundHeight(x, z + step) - groundHeight(x, z - step)) / (2.0f * step));
+                heightAt(x, z),
+                (heightAt(x + step, z) - heightAt(x - step, z)) / (2.0f * step),
+                (heightAt(x, z + step) - heightAt(x, z - step)) / (2.0f * step));
         }
     }
     return map;
