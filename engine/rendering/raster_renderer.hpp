@@ -59,8 +59,6 @@ private:
         Mesh tile;
         Mesh solidTile;
         std::vector<glm::dmat4> tileModels;
-        Mesh caveRock;  // made when the cave is first used
-        Mesh caveLights;
     };
 
     static World makeWorld(Geometry geometry, const std::vector<Box>& boxes);
@@ -96,9 +94,7 @@ private:
     void drawSky(const Frame& frame);
     void drawLab(const Frame& frame);
     void drawCurvedLab(const Frame& frame);
-    void makeCaveMeshes(World& world, Geometry geometry);
     void drawMold(const Frame& frame);
-    void drawCave(const Frame& frame, World& world);
     void drawMoonSky(const Frame& frame);
     void drawMoonLand(const Frame& frame);
     void drawBackground();
@@ -111,9 +107,6 @@ private:
     LookProgram roomPrograms;
     LookProgram curvedRoomPrograms;  // the same in hyperbolic space
     Mesh curvedRoom;                // made once it is needed
-    LookProgram cavePrograms;
-    LookProgram caveSkyPrograms;
-    LookProgram caveLightPrograms;
     LookProgram curtainPrograms;
     LookProgram moonSkyPrograms;
     LookProgram moonGroundPrograms;

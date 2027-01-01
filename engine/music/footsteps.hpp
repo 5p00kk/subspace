@@ -13,7 +13,6 @@ enum class Ground
     Tiles,  // a hard, clean floor in a big room
     Sand,
     Moss,   // wet and soft
-    Stone,  // damp rock with some grit on it, and a long echo
     Soft,   // hardly to be heard
     Carpet,  // a thick one: a dull thump, and the fibres that give way
     Dust     // on the moon: fine and deep, and heard through a space suit

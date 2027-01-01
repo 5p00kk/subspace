@@ -21,8 +21,8 @@ float toLine(vec2 p, vec2 a, vec2 b)
     return length(p - a - clamp(dot(p - a, along) / dot(along, along), 0.0, 1.0) * along);
 }
 
-// The owl from the cave: a diamond with its eye, and wings that spread to both sides. From
-// about -1 to 1, with the top at +y.
+// An owl: a diamond with its eye, and wings that spread to both sides. From about -1 to 1, with
+// the top at +y.
 float owl(vec2 p)
 {
     p.x = abs(p.x);
@@ -90,10 +90,6 @@ void main()
     if (treeShadows)
     {
         lit = sunlightAt((worldFromCamera * vec4(inCamera, 1.0)).xyz, sunDirection);
-    }
-    if (cave)
-    {
-        lit *= caveBeam(placeFromCamera(worldFromCamera, inCamera));
     }
     float facingSun = dot(normal, cameraSun);
     vec3 halfway = normalize(cameraSun - direction);

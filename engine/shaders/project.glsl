@@ -132,36 +132,9 @@ vec4 turnIntoSpace(vec4 point, vec3 direction)
     return framesAt(point) * vec3(dot(direction.xz, out2), direction.y, dot(direction.xz, vec2(-out2.y, out2.x)));
 }
 
-// Where we get by going this far, in units, in a straight line.
-vec4 goStraight(vec4 from, vec4 direction, float distance)
-{
-    float way = distance / unitsPerRadius;
-    return hyperbolic ? cosh(way) * from + sinh(way) * direction : from + way * direction;
-}
-
 // In curvature radii.
 float distanceBetween(vec4 a, vec4 b)
 {
     vec4 way = a - b;  // more exact than acosh() for what is close
     return hyperbolic ? 2.0 * asinh(0.5 * sqrt(max(product(way, way), 0.0))) : length(way.xyz);
-}
-
-// How far a straight line has to go up to this height, in units, or -1 if it never gets there.
-float wayToHeight(vec4 from, vec4 direction, float height)
-{
-    if (!hyperbolic)
-    {
-        return direction.y > 1e-4 ? (height - from.y) / direction.y : -1.0;
-    }
-    float goal = sinh(height / unitsPerRadius);
-    float rising = from.y + direction.y;
-    float inside = goal * goal - from.y * from.y + direction.y * direction.y;
-    return rising > 1e-4 && inside > 0.0 ? unitsPerRadius * log((goal + sqrt(inside)) / rising) : -1.0;
-}
-
-// The flat coordinates of something beside the camera, whose own ones are in units too.
-vec3 placeFromCamera(mat4 worldFromCamera, vec3 inCamera)
-{
-    vec3 near = inCamera / unitsPerRadius;
-    return intoFlat(worldFromCamera * vec4(near, hyperbolic ? sqrt(1.0 + dot(near, near)) : 1.0));
 }

@@ -72,7 +72,7 @@ void main()
         color = onMoon ? mix(vec3(0.012, 0.015, 0.021), vec3(0.044, 0.051, 0.063), bark) : color;
     }
 
-    float lit = cave ? caveBeam(placeFromCamera(worldFromCamera, inCamera)) : 0.85;
+    float lit = 0.85;
     float facingSun = dot(normal, cameraSun);
     vec3 halfway = normalize(cameraSun - direction);
     float shine = gloss * pow(max(dot(normal, halfway), 0.0), 40.0) * step(0.0, facingSun);

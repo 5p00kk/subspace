@@ -48,7 +48,6 @@ target_link_libraries(engine_core PUBLIC glfw OpenGL::GL glm::glm Threads::Threa
 
 add_engine_part(objects
   objects/arm.cpp
-  objects/cave.cpp
   objects/chart.cpp
   objects/curtain.cpp
   objects/ground.cpp

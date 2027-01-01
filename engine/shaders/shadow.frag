@@ -19,18 +19,11 @@ void main()
     vec3 sun = aimAtSun(sunDirection, radius * vec2(cos(angle), sin(angle)));
     float height = groundAt(position).x + 0.01;
 
-    // In the cave only this spot is ever in the sun.
-    if (cave && holeAt(throughHole(intoSpace(vec3(position.x, height, position.y))), 1.0) <= 0.0)
-    {
-        outLight = vec4(share);
-        return;
-    }
-
     // Dunes throw shadows too. Walk towards the sun until we are above all of them. In
     // hyperbolic space the ground curves away too quickly for that to matter.
     float lit = 1.0;
     vec3 from = vec3(position.x, height, position.y);
-    for (float way = 0.15; !cave && !onMoon && !hyperbolic && from.y + way * sun.y < highestGround; way += 0.15)
+    for (float way = 0.15; !onMoon && !hyperbolic && from.y + way * sun.y < highestGround; way += 0.15)
     {
         vec3 there = from + way * sun;
         if (groundAt(there.xz).x > there.y)

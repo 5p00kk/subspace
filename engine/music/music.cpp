@@ -564,7 +564,7 @@ void Music::stopCapture()
 }
 
 // Makes every place about equally loud, and quieter than what we do ourselves. These were measured:
-// the music of the cave is softer than the others. The fan in the lab is meant to stay a bit quieter.
+// the music of the moon is softer than the others. The fan in the lab is meant to stay a bit quieter.
 static float loudnessOf(Mood mood)
 {
     switch (mood)
