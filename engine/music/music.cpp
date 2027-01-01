@@ -1,6 +1,8 @@
 #include "engine/music/music.hpp"
 
+#include "engine/music/group_snap.hpp"
 #include "engine/music/lab_room.hpp"
+#include "engine/music/snap_echo.hpp"
 
 #include <dlfcn.h>
 
@@ -501,6 +503,17 @@ void Music::playKey(Key key, float volume)
     wantedPress = volume;
 }
 
+void Music::hush(bool quiet)
+{
+    hushed = quiet;
+}
+
+void Music::playGroupSnap(int stage, float volume)
+{
+    wantedStage = stage;
+    wantedGroupSnap = volume;
+}
+
 void Music::startCapture(const std::string& path)
 {
     const std::lock_guard<std::mutex> lock(captureMutex);
@@ -577,6 +590,9 @@ void Music::play()
     Beep beep;
     Footsteps footsteps(std::random_device{}());
     Keyboard keyboard(std::random_device{}());
+    GroupSnap groupSnap;
+    SnapEcho snapEcho;
+    float heardShare = 1.0f;  // of the music, see hush()
     while (!stopping)
     {
         // The music stands still while only the room is heard, and the other way round.
@@ -646,6 +662,12 @@ void Music::play()
         {
             keyboard.press(wantedKey, pressing);
         }
+        const float together = wantedGroupSnap.exchange(0.0f);
+        if (together > 0.0f)
+        {
+            groupSnap.start(wantedStage, together);
+            snapEcho.start(wantedStage, together);
+        }
         const float deep = wantedDeepSnap.exchange(0.0f);
         if (deep > 0.0f)
         {
@@ -667,12 +689,21 @@ void Music::play()
                 samples[i + ear] = (1.0f - roomShare) * musicLoudness * samples[i + ear] + roomShare * loudnessOf(Mood::Room) * roomSamples[i + ear];
             }
             const float loud = passage.next() + lightSwitch.next() + shutter.next() + beep.next() + powerCut.next() + cloth.next() + seat.next() + keyboard.next();
-            const float music = volume * passage.musicShare();
+            const float goingDown = 1.0f / (0.03f * static_cast<float>(MusicSynth::sampleRate));
+            const float comingBack = 1.0f / (2.0f * static_cast<float>(MusicSynth::sampleRate));
+            heardShare = std::clamp(heardShare + (hushed ? -goingDown : comingBack), 0.0f, 1.0f);
+            const float music = volume * passage.musicShare() * heardShare * heardShare;
             const float click = snap.next();          // the left hand
             const float deepClick = deepSnap.next();  // the right one
             samples[i] = samples[i] * music + loud + click + 0.8f * deepClick;
             samples[i + 1] = samples[i + 1] * music + loud + 0.8f * click + deepClick;
             footsteps.addTo(samples[i], samples[i + 1]);
+            float left = 0.0f;
+            float right = 0.0f;
+            groupSnap.next(left, right);
+            samples[i] += left;
+            samples[i + 1] += right;
+            snapEcho.addTo(samples[i], samples[i + 1], left + right);
         }
         {
             const std::lock_guard<std::mutex> lock(captureMutex);

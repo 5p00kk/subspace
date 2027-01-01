@@ -21,6 +21,8 @@ add_engine_part(music
   music/lab_room.cpp
   music/music.cpp
   music/music_synth.cpp
+  music/snap_echo.cpp
+  music/group_snap.cpp
 )
 target_link_libraries(engine_music PUBLIC Threads::Threads PRIVATE ${CMAKE_DL_LIBS})
 

@@ -24,7 +24,7 @@ public:
     // Call once per frame. Follows the settings, and chooses the look and the space of the
     // picture: those of a tree, or the dark for mold, which slowly begins to glow. Tells the
     // settings how far F goes, if that was to be chosen. A finished plant waits while "hold" is
-    // true.
+    // true, and is made ready to be shown at once after that.
     void update(Settings& settings, bool hold, double seconds, engine::Renderer& renderer, engine::RenderSettings& picture);
 
     // The plant that stands there now.
@@ -36,7 +36,8 @@ public:
 
 private:
     void enterTheDark(engine::Renderer& renderer, engine::RenderSettings& picture);
-    void harvest(Settings& settings, engine::Renderer& renderer, engine::RenderSettings& picture);
+    void harvest(Settings& settings, engine::Renderer& renderer);
+    void show(const Settings& settings, engine::Renderer& renderer, engine::RenderSettings& picture);
 
     // What to make of the rules.
     struct Kind
@@ -60,7 +61,9 @@ private:
     static Harvest growNow(engine::LSystem system, Kind kind);
     std::future<Harvest> growing;
     Kind growingAs;
+    bool ready = false;  // the renderer has the next plant, but does not show it yet
     PlantRecord standing;
+    PlantRecord next;
 
     bool moldIsThere = false;
     double sinceDark = 0.0;  // seconds since the light went off

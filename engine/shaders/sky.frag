@@ -5,7 +5,7 @@ in vec2 screen;
 uniform vec2 halfView;  // tangents of half the field of view, across and up
 uniform vec3 cameraUp;
 uniform vec3 cameraSun;
-uniform bool dunes;
+uniform float dunes;
 
 out vec4 outColor;
 

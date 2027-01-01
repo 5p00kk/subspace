@@ -26,16 +26,40 @@ vec4 directionTo(vec4 from, vec4 to)
 // Goes along the floor first, and then straight up, like placeOnFloor() in geometry.cpp. So
 // distances from the middle and heights stay what they are. Far from the middle there is more
 // room all around than in flat space, and things get wider there.
-vec4 intoSpace(vec3 place)
+vec4 intoCurved(vec3 place, float radius)
 {
-    if (!hyperbolic)
-    {
-        return vec4(place, 1.0);
-    }
-    place /= unitsPerRadius;
+    place /= radius;
     float r = max(length(place.xz), 1e-6);
     vec2 along = place.xz * sinh(r) / r;
     return vec4(cosh(place.y) * along.x, sinh(place.y), cosh(place.y) * along.y, cosh(place.y) * cosh(r));
+}
+
+vec4 intoSpace(vec3 place)
+{
+    return hyperbolic ? intoCurved(place, unitsPerRadius) : vec4(place, 1.0);
+}
+
+// On the way from flat to hyperbolic space everything is still built and lit in flat space, but it
+// is seen where it belongs in a space that curves more and more. Only used in vertex shaders.
+uniform float bentRadius;  // the curvature radius by now, in units, or 0 without any of this
+uniform mat4 bentView;     // world -> camera in that space
+
+// What the projection of flat space needs to show a point of the curved one.
+vec4 flatten(vec4 inCamera)
+{
+    return vec4(bentRadius * inCamera.xyz, inCamera.w);
+}
+
+// The same for something at a place in flat coordinates.
+vec4 bend(vec3 place)
+{
+    return flatten(bentView * intoCurved(place, bentRadius));
+}
+
+// The camera's frame as far as light and mist care: where it is seen, but as far away as in flat space.
+vec4 bentPlace(vec4 seen, vec4 inCamera)
+{
+    return vec4(normalize(seen.xyz) * length(inCamera.xyz), 1.0);
 }
 
 // Straight up from a point on the floor, by a height in units.

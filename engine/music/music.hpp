@@ -36,6 +36,13 @@ public:
     // The same, but deeper, and it sounds as if something breaks.
     void playDeepSnap(float volume);
 
+    // A snap on the way into another space, see GroupSnap, and what comes back of it, see SnapEcho.
+    // "stage" goes from 1 to 3.
+    void playGroupSnap(int stage, float volume);
+
+    // Stops the music and the sound of the room at once, and lets them come back slowly.
+    void hush(bool quiet);
+
     // A loud click that cuts the music off. After a moment of silence a ringing rises, for
     // "timeToWhite" seconds in all. Then it fades, and the music slowly comes back.
     void playPassage(float volume);
@@ -80,6 +87,9 @@ private:
     std::atomic<float> wantedPress{0.0f};
     std::atomic<Ground> wantedGround{Ground::Tiles};
     std::atomic<float> wantedSnap{0.0f};  // how loud, or 0 for none
+    std::atomic<bool> hushed{false};
+    std::atomic<int> wantedStage{1};
+    std::atomic<float> wantedGroupSnap{0.0f};
     std::atomic<float> wantedDeepSnap{0.0f};
     std::atomic<float> wantedPassage{0.0f};
     std::atomic<float> wantedSwitch{0.0f};

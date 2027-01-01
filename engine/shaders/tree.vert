@@ -6,6 +6,8 @@ layout(location = 1) in vec4 inNormal;
 
 uniform samplerBuffer treeLight;  // see trees.glsl
 uniform int firstLight;
+uniform bool rigid;           // it keeps its shape while space bends, unlike a plant
+uniform mat4 bentModelView;   // its place -> camera in bent space
 
 out vec3 local;
 out vec2 uv;
@@ -35,4 +37,10 @@ void main()
     worldNormal = model * direction;
     cameraPosition = modelView * point;
     gl_Position = projection * cameraPosition;
+    if (bentRadius > 0.0)
+    {
+        vec4 seen = rigid ? flatten(bentModelView * vec4(position / bentRadius, 1.0)) : bend(worldPosition.xyz);
+        cameraPosition = bentPlace(seen, cameraPosition);
+        gl_Position = projection * seen;
+    }
 }

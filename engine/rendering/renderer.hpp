@@ -16,6 +16,7 @@
 #include <array>
 #include <future>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace engine
@@ -44,6 +45,12 @@ public:
     // choose from the same ones as before. The light on the trees is worked out anew, so this
     // is for now and then, not for every frame.
     void setTrees(std::vector<Tree> trees, std::vector<TreeModel> models = {});
+
+    // The same for a change that we see coming: these trees are made ready over the next frames, for
+    // one look and space, while the old ones are still shown. Call showNextTrees() for the change. If
+    // they are not ready by then, that takes as long as setTrees().
+    void prepareTrees(std::vector<Tree> trees, std::vector<TreeModel> models, Look look, Space space);
+    void showNextTrees();
 
     // The picture on the screens of terminals, see terminal.hpp. Stays yours; it needs mipmaps.
     // They are switched off if it is 0.
@@ -89,6 +96,18 @@ private:
 
     std::unique_ptr<GroundTextures> ground;
     std::array<std::unique_ptr<Nature>, lookCount> natures;  // made once a look needs them
+    std::unique_ptr<Nature>& natureOf(Look look);
+
+    // See prepareTrees().
+    struct Next
+    {
+        std::vector<Tree> trees;
+        std::vector<TreeModel> models;
+        Look look = Look::Simple;
+        Space space = Space::Flat;
+        std::unique_ptr<Nature> nature;
+    };
+    std::optional<Next> next;
     MoldPainter moldPainter;
     RasterRenderer rasterRenderer;
     RayRenderer rayRenderer;

@@ -201,8 +201,8 @@ vec3 addMoon(vec3 color, vec3 direction, vec3 up, vec3 moon)
     return mix(color, blood, 1.0 - smoothstep(1.0 - edge, 1.0 + edge, r));
 }
 
-// Everything far away: the glow, the sun, thin clouds and, on request, a row of dunes.
-vec3 skyView(vec3 direction, vec3 up, vec3 sun, bool dunes)
+// Everything far away: the glow, the sun, thin clouds and, from 0 to 1, a row of dunes.
+vec3 skyView(vec3 direction, vec3 up, vec3 sun, float dunes)
 {
     vec3 color = skyLight(direction, up, sun);
     if (dark)
@@ -255,7 +255,7 @@ vec3 skyView(vec3 direction, vec3 up, vec3 sun, bool dunes)
     }
     color = mix(color, cloudColor, (ugly ? 0.85 : 0.65) * cloud);
 
-    if (dunes)
+    if (dunes > 0.0)
     {
         // Two rows. The far one is paler, because more haze lies in front of it.
         vec2 around = normalize(compass) * 3.0 + 20.0;
@@ -268,7 +268,7 @@ vec3 skyView(vec3 direction, vec3 up, vec3 sun, bool dunes)
             float soft = max(fwidth(height), 1e-4);
             vec3 hill = ugly ? vec3(0.004, 0.004, 0.005) : (jungle ? vec3(0.075, 0.105, 0.075) : vec3(0.115, 0.050, 0.050));
             vec3 dune = mix(haze, hill, (row == 0 ? 0.35 : 0.62) * smoothstep(-0.01, 0.05, height));
-            color = mix(color, dune, smoothstep(-soft, soft, top - height));
+            color = mix(color, dune, dunes * smoothstep(-soft, soft, top - height));
         }
     }
     return color;

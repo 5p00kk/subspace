@@ -23,6 +23,7 @@
 #include "engine/objects/moon.hpp"
 #include "engine/objects/terminal.hpp"
 #include "cinema_visit.hpp"
+#include "crossing.hpp"
 #include "design.hpp"
 #include "gardener.hpp"
 #include "panel.hpp"
@@ -244,15 +245,15 @@ public:
         }
         if (left < Music::delay)
         {
-            if (leftHand)
+            if (leftHand && !silent)
             {
                 music.playSnap(volume);
             }
-            if (rightHand)
+            if (rightHand && !silent)
             {
                 music.playDeepSnap(volume);
             }
-            leftHand = rightHand = decided = false;
+            leftHand = rightHand = decided = silent = false;
         }
         return Magic::None;
     }
@@ -260,6 +261,18 @@ public:
     bool isWaiting() const
     {
         return left > 0.0;
+    }
+
+    // Something else makes the sound of this one.
+    void beSilent()
+    {
+        silent = true;
+    }
+
+    // Seconds until it is heard and takes effect.
+    double timeLeft() const
+    {
+        return left;
     }
 
 private:
@@ -270,6 +283,7 @@ private:
     bool leftHand = false;  // these snap, and are not heard yet
     bool rightHand = false;
     bool decided = false;
+    bool silent = false;
 };
 
 // The way to the next place: a click, and the terminal and the music are dead. Then white light
@@ -579,6 +593,7 @@ static void run(GLFWwindow* window, const LSystem& start)
     gardener.plant(design.plant());  // to find out how long F is
     Panel panel(window, design);
     Gesture gesture;
+    Crossing crossing;
     Passage passage;
     Lights lights;
     Vanishing vanishing;
@@ -599,6 +614,10 @@ static void run(GLFWwindow* window, const LSystem& start)
         glfwPollEvents();
         const FrameStart::Input input = frameStart.update(app.settings, app.controls);
 
+        if (crossing.isUnderWay())
+        {
+            app.leftSnap = app.rightSnap = app.travel = app.flip = app.shoot = app.unplug = false;  // one thing at a time
+        }
         // In the cinema everything else stands still, and waits for us.
         if (app.unplug && !passage.isUnderWay() && !gesture.isWaiting())
         {
@@ -650,6 +669,11 @@ static void run(GLFWwindow* window, const LSystem& start)
         {
             gardener.plant(design.plant());
             app.screen.changed = false;
+            if (magic == Magic::ChangeSpace && app.settings.space != picture.space)
+            {
+                crossing.start(app.settings.space, gesture.timeLeft());
+                gesture.beSilent();
+            }
         }
         app.photos.update();
         if (app.screen.again)
@@ -697,8 +721,9 @@ static void run(GLFWwindow* window, const LSystem& start)
         {
             // Without power nothing changes here, so the way to the cinema stays in the flat lab. What
             // was chosen in the menu meanwhile comes with the light.
-            gardener.update(app.settings, gesture.isWaiting() || app.shooting, input.seconds, renderer, picture);
+            gardener.update(app.settings, gesture.isWaiting() || app.shooting || crossing.holdsPlant(), input.seconds, renderer, picture);
         }
+        crossing.update(input.seconds, gardener.failed(), renderer, music, app.settings.musicVolume, picture);
         if (camera.geometry() != geometryOf(picture.space))
         {
             camera.setGeometry(geometryOf(picture.space));

@@ -45,8 +45,15 @@ public:
     // Both in units.
     bool looksAt(const glm::dvec4& point, double size, double reach) const;
 
+    // Which way we look, whatever the space: turns directions of the camera into those at the origin.
+    glm::dmat3 turning() const;
+
     // world -> camera
     glm::dmat4 view() const;
+
+    // The same as if our flat space was curved this much already, from 0 to 1 for hyperbolic space or
+    // even beyond. Lengths there are in curvature radii.
+    glm::dmat4 bentView(double bend) const;
 
 private:
     // The body stays on the floor; height and pitch are added on top. In curved

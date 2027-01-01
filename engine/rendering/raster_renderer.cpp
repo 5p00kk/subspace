@@ -83,7 +83,7 @@ RasterRenderer::RasterRenderer(const std::vector<Box>& boxes, MoldPainter& paint
       treePrograms({"project.glsl", "plant_place.glsl", "tree.vert"}, natureShader({"space.glsl", "tree.frag"})),
       skyPrograms({"fullscreen.vert"}, {"look.glsl", "sky.frag"}),
       rockPrograms({"project.glsl", "rock.vert"}, natureShader({"moss.glsl", "space.glsl", "rock.frag"})),
-      roomPrograms({"lab_size.glsl", "lab.vert"},
+      roomPrograms({"project.glsl", "lab_size.glsl", "lab.vert"},
                    natureShader({"moss.glsl", "lab_size.glsl", "lab.glsl", "lab_room.frag"})),
       curvedRoomPrograms({"curved_lab.vert"},
                          natureShader({"moss.glsl", "lab_size.glsl", "lab.glsl", "curved_lab.glsl", "curved_lab_room.frag"})),
@@ -129,8 +129,17 @@ void RasterRenderer::draw(const Camera& camera, const Nature* nature, const Rend
         return;
     }
 
-    const Frame frame{*nature, settings, geometry, view, projection, viewInWorld(geometry, view, settings.look),
-                      aspect, height};
+    const bool bends = geometry == Geometry::Flat && settings.bend > 0.002f;
+    Frame frame{*nature, settings, geometry, view, projection, viewInWorld(geometry, view, settings.look),
+                aspect, height, bends ? camera.bentView(static_cast<double>(settings.bend)) : view,
+                bends ? unitsPerRadius(Geometry::Hyperbolic) / settings.bend : 0.0f};
+    if (bends)
+    {
+        // Far away the sky has to bend too.
+        const ViewInWorld bent = viewInWorld(Geometry::Hyperbolic, frame.bentView, settings.look);
+        frame.world.cameraSun = bent.cameraSun;
+        frame.world.cameraUp = bent.cameraUp;
+    }
     drawWorld(frame, world);
     if (settings.curtain)
     {
@@ -209,6 +218,8 @@ GLuint RasterRenderer::prepare(LookProgram& programs, const Frame& frame)
     setUniform(program, "sun", frame.world.sun);
     setUniform(program, "cameraUp", frame.world.cameraUp);
     setUniform(program, "cameraSun", frame.world.cameraSun);
+    setUniform(program, "bentRadius", frame.bentRadius);
+    setUniform(program, "bentView", glm::mat4(frame.bentView));
     return program;
 }
 
@@ -216,6 +227,10 @@ GLuint RasterRenderer::prepare(LookProgram& programs, const Frame& frame)
 // beyond the same edge of the screen.
 bool RasterRenderer::isVisible(const Frame& frame, std::size_t index)
 {
+    if (frame.bentRadius > 0.0f)
+    {
+        return true;  // it is seen elsewhere than where it is
+    }
     const Tree& tree = frame.nature.trees()[index];
     const glm::mat4 toCamera(frame.view * frame.nature.treeModels(frame.geometry)[index]);
     const glm::mat4 toScreen = frame.projection * toCamera *
@@ -270,6 +285,9 @@ void RasterRenderer::drawTrees(const Frame& frame)
             const glm::dmat4& model = frame.nature.treeModels(frame.geometry)[i];
             setUniform(program, "model", glm::mat4(model));
             setUniform(program, "modelView", glm::mat4(frame.view * model));
+            setUniform(program, "rigid", frame.nature.kind(i) != TreeKind::Plant);
+            const glm::dvec3 bentPosition = static_cast<double>(frame.settings.bend) * glm::dvec3(tree.position);
+            setUniform(program, "bentModelView", glm::mat4(frame.bentView * placeOnFloor(Geometry::Hyperbolic, bentPosition)));
             setUniform(program, "scale", tree.scale);
             setUniform(program, "yaw", tree.yaw);
             setUniform(program, "tree", static_cast<int>(i));
@@ -328,7 +346,7 @@ void RasterRenderer::drawSky(const Frame& frame)
     setUniform(program, "cameraSun", frame.world.cameraSun);
     setUniform(program, "moldGlow", frame.settings.moldGlow);
     setUniform(program, "outage", frame.settings.outage);
-    setUniform(program, "dunes", frame.geometry == Geometry::Flat);
+    setUniform(program, "dunes", frame.geometry == Geometry::Flat ? std::clamp(1.0f - 2.0f * frame.settings.bend, 0.0f, 1.0f) : 0.0f);
     drawBackground();
 }
 
@@ -378,16 +396,23 @@ void RasterRenderer::drawMoonLand(const Frame& frame)
     land.useNoise(stones, noiseUnit);
     setUniform(stones, "view", view);
     setUniform(stones, "mostAway", 42.0f);
+    setUniform(stones, "bentUnits", unitsPerRadius(Geometry::Hyperbolic));
     setUniform(stones, "stands", true);
     for (const MoonLand::Stone& stone : land.stones())
     {
         const glm::dmat4& model = stone.model[frame.geometry == Geometry::Flat ? 0 : 1];
         const glm::dvec4 middle = frame.view * model * glm::dvec4(0.0, 0.5 * stone.height / unitsPerRadius(frame.geometry), 0.0, 1.0);
-        if (!isBallVisible(glm::vec3(middle / middle.w), stone.size / unitsPerRadius(frame.geometry), frame.aspect))
+        if (frame.bentRadius <= 0.0f && !isBallVisible(glm::vec3(middle / middle.w), stone.size / unitsPerRadius(frame.geometry), frame.aspect))
         {
             continue;
         }
         setUniform(stones, "model", glm::mat4(model));
+        if (frame.bentRadius > 0.0f)
+        {
+            const glm::dmat4 turned = glm::dmat4(glm::dmat3(model));
+            const glm::dvec3 position = static_cast<double>(frame.settings.bend) * glm::dvec3(model[3]);
+            setUniform(stones, "bentModelView", glm::mat4(frame.bentView * placeOnFloor(Geometry::Hyperbolic, position) * turned));
+        }
         setUniform(stones, "shift", 3.7f * static_cast<float>(stone.seed % 16) * glm::vec3(1.0f, 0.6f, 0.3f));
         stone.mesh.draw();
     }
@@ -399,6 +424,7 @@ void RasterRenderer::drawMoonLand(const Frame& frame)
     land.useNoise(ground, noiseUnit);
     setUniform(ground, "view", view);
     setUniform(ground, "mostAway", 42.0f);
+    setUniform(ground, "bentUnits", unitsPerRadius(Geometry::Hyperbolic));
     setUniform(ground, "stands", false);
     land.ground().draw();
 }
@@ -415,6 +441,7 @@ void RasterRenderer::drawBackground()
 
 void RasterRenderer::drawLab(const Frame& frame)
 {
+    curvedRoomPrograms.use(frame.settings.look);  // takes long the first time, so not in the middle of the way there
     if (frame.geometry == Geometry::Hyperbolic)
     {
         drawCurvedLab(frame);
@@ -427,12 +454,15 @@ void RasterRenderer::drawLab(const Frame& frame)
     setUniform(program, "pixelAngle", pixelSize(frame.height));
     setUniform(program, "switchGlow", frame.settings.switchGlow);
 
+    const int pieces = frame.bentRadius > 0.0f ? 32 : 1;
+    setUniform(program, "pieces", pieces);
+
     // Which box to draw, and which of its sides to leave out; must match lab_size.glsl.
     const auto drawBox = [&](int box, GLenum hidden)
     {
         setUniform(program, "box", box);
         glCullFace(hidden);
-        emptyVertices.draw(36);
+        emptyVertices.draw(36 * pieces * pieces);
     };
     const int room = 0;
     const int planter = 1;
@@ -458,13 +488,43 @@ void RasterRenderer::drawCurvedLab(const Frame& frame)
     glDisable(GL_CULL_FACE);
 }
 
-void RasterRenderer::drawCave(const Frame& frame, World& world)
+void RasterRenderer::makeCaveMeshes(World& world, Geometry geometry)
 {
     if (world.caveRock.vertexArray == 0)
     {
-        world.caveRock = uploadMesh(makeCave(frame.geometry));
-        world.caveLights = uploadMesh(makeCaveLights(frame.geometry));
+        world.caveRock = uploadMesh(makeCave(geometry));
+        world.caveLights = uploadMesh(makeCaveLights(geometry));
     }
+}
+
+void RasterRenderer::prepare(Look look, Geometry geometry)
+{
+    World& world = geometry == Geometry::Flat ? flatWorld : hyperbolicWorld;
+    if (look == Look::Cave)
+    {
+        makeCaveMeshes(world, geometry);
+    }
+    if (look == Look::Lab)
+    {
+        (geometry == Geometry::Flat ? roomPrograms : curvedRoomPrograms).use(look);
+        if (geometry == Geometry::Hyperbolic && curvedRoom.vertexArray == 0)
+        {
+            curvedRoom = uploadMesh(makeCurvedLab());
+        }
+    }
+    if (look == Look::Moon)
+    {
+        moonLand().sunMap(geometry);
+    }
+    if (look == Look::Jungle && world.rocks.empty())
+    {
+        world.rocks = makeRockObjects(geometry);
+    }
+}
+
+void RasterRenderer::drawCave(const Frame& frame, World& world)
+{
+    makeCaveMeshes(world, frame.geometry);
     const glm::mat4 view(frame.view);
     const GLuint program = prepare(cavePrograms, frame);
     setUniform(program, "view", view);
@@ -487,6 +547,8 @@ void RasterRenderer::drawCave(const Frame& frame, World& world)
     const GLuint lights = caveLightPrograms.use(Look::Cave);
     setUniform(lights, "view", view);
     setUniform(lights, "outage", frame.settings.outage);
+    setUniform(lights, "bentRadius", frame.bentRadius);
+    setUniform(lights, "bentView", glm::mat4(frame.bentView));
     setUniform(lights, "hyperbolic", frame.geometry == Geometry::Hyperbolic);
     setUniform(lights, "unitsPerRadius", unitsPerRadius(frame.geometry));
     setUniform(lights, "projection", frame.projection);
