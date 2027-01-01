@@ -70,7 +70,7 @@ void main()
         color = mix(vec3(0.060, 0.036, 0.022), vec3(0.200, 0.130, 0.080), bark);
     }
 
-    float lit = cave ? caveBeam((worldFromCamera * vec4(inCamera, 1.0)).xyz) : 0.85;
+    float lit = cave ? caveBeam(placeFromCamera(worldFromCamera, inCamera)) : 0.85;
     float facingSun = dot(normal, cameraSun);
     vec3 halfway = normalize(cameraSun - direction);
     float shine = gloss * pow(max(dot(normal, halfway), 0.0), 40.0) * step(0.0, facingSun);

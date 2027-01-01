@@ -16,7 +16,7 @@ namespace engine
 
 std::vector<std::string> natureShader(const std::vector<std::string>& files)
 {
-    std::vector<std::string> all = {"look.glsl", "cave_shape.glsl", "ground.glsl", "sand.glsl", "terminal.glsl", "trees.glsl", "cave.glsl"};
+    std::vector<std::string> all = {"look.glsl", "project.glsl", "cave_shape.glsl", "ground.glsl", "sand.glsl", "terminal.glsl", "trees.glsl", "cave.glsl"};
     all.insert(all.end(), files.begin(), files.end());
     return all;
 }

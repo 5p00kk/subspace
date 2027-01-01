@@ -140,7 +140,7 @@ void main()
 
     if (cave)
     {
-        lit *= caveBeam((worldFromCamera * vec4(p, 1.0)).xyz);
+        lit *= caveBeam(placeFromCamera(worldFromCamera, p));
     }
 
     float facingSun = dot(normal, cameraSun);

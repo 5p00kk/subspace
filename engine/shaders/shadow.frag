@@ -20,7 +20,7 @@ void main()
     float height = groundAt(position).x + 0.01;
 
     // In the cave only this spot is ever in the sun.
-    if (cave && holeAt(throughHole(vec3(position.x, height, position.y)), 1.0) <= 0.0)
+    if (cave && holeAt(throughHole(intoSpace(vec3(position.x, height, position.y))), 1.0) <= 0.0)
     {
         outLight = vec4(share);
         return;
@@ -40,15 +40,6 @@ void main()
         }
     }
 
-    vec4 point = vec4(from, 1.0);
-    if (hyperbolic)
-    {
-        // Go "position" along the floor and then straight up.
-        float r = max(length(position), 1e-6);
-        height /= unitsPerRadius;
-        point = cosh(height) * vec4(sinh(r / unitsPerRadius) / r * vec3(position.x, 0.0, position.y),
-                                    cosh(r / unitsPerRadius));
-        point.y = sinh(height);
-    }
+    vec4 point = intoSpace(from);
     outLight = vec4(share * lit * sunlightAt(point, vec4(sun, hyperbolic ? 1.0 : 0.0)));
 }

@@ -8,10 +8,9 @@ uniform float floorEdge;
 out vec4 outColor;
 
 // Wet rock and dirt, with puddles in the dips.
-vec3 caveFloor(vec3 p, float lit, float open)
+vec3 caveFloor(vec3 p, vec4 point, float away, float lit, float open)
 {
-    vec3 direction = normalize(p - eye.xyz);
-    float away = length(p - eye.xyz);
+    vec3 direction = -turnIntoFlat(point, directionTo(point, eye));
     vec3 ground = groundAt(p.xz);
     vec3 smoothed = normalize(vec3(-ground.y, 1.0, -ground.z));
     float bumps = 0.55 * caveNoise(0.8 * p.xz + 20.0) + 0.30 * caveNoise(2.3 * p.xz) + 0.15 * caveNoise(7.0 * p.xz);
@@ -40,7 +39,7 @@ vec3 caveFloor(vec3 p, float lit, float open)
     {
         // Still water shows the hole and the rays of light once more.
         vec3 bounced = reflect(direction, surface);
-        water = (0.04 + share) * caveAir(2.0 * caveMirror(p, bounced, 0.0), p, p + 25.0 * bounced);
+        water = (0.04 + share) * caveAir(2.0 * caveMirror(p, bounced, 0.0), point, turnIntoSpace(point, bounced), 25.0);
     }
     return light + mix(wetShine(p, normal, direction, lit, (0.35 + 0.65 * shore) * (1.0 - 0.7 * moss)), water, puddle);
 }
@@ -74,7 +73,9 @@ void main()
 
     if (cave)
     {
-        outColor = vec4(toScreen(caveAir(caveFloor(point.xyz, lit, open), eye.xyz, point.xyz)), 1.0);
+        float away = unitsPerRadius * distanceBetween(eye, point);
+        color = caveFloor(vec3(place.x, groundAt(place).x, place.y), point, away, lit, open);
+        outColor = vec4(toScreen(caveAir(color, eye, directionTo(eye, point), away)), 1.0);
         return;
     }
 
