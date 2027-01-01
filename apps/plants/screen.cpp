@@ -401,6 +401,19 @@ void Screen::drawBoot() const
     }
 }
 
+void Screen::drawLoading() const
+{
+    const float part = static_cast<float>(std::clamp(*loading, 0.0, 1.0));
+    const ImVec2 half(55.0f, 3.5f);
+    const ImVec2 middle(0.5f * width, 0.5f * height);
+    const float left = middle.x - half.x;
+    ImDrawList* list = ImGui::GetWindowDrawList();
+    list->AddRect(ImVec2(left, middle.y - half.y), ImVec2(middle.x + half.x, middle.y + half.y), bright(dim));
+    list->AddRectFilled(ImVec2(left + 2.0f, middle.y - half.y + 2.0f), ImVec2(left + 2.0f + part * (2.0f * half.x - 4.0f), middle.y + half.y - 2.0f), bright(normal));
+    const std::string number = std::to_string(static_cast<int>(std::ceil(100.0f * part)));
+    write(middle.x - 0.5f * letter * static_cast<float>(number.size()), middle.y + 9.0f, dim, number.c_str());
+}
+
 void Screen::drawPhotos()
 {
     const std::vector<Photos::Photo>& all = photos.all();
@@ -500,7 +513,7 @@ void Screen::draw(Design& design, Settings& settings, const std::optional<glm::v
 {
     const UseContext use(context);
     ImGuiIO& io = ImGui::GetIO();
-    onPaper = paper;
+    onPaper = paper && !loading;
     ImGuiStyle& style = ImGui::GetStyle();
     style.Colors[ImGuiCol_WindowBg] = shade(0.0f);
     style.Colors[ImGuiCol_Text] = shade(normal);
@@ -532,7 +545,11 @@ void Screen::draw(Design& design, Settings& settings, const std::optional<glm::v
     ImGui::SetNextWindowSize(io.DisplaySize);
     ImGui::Begin("terminal", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                                           ImGuiWindowFlags_NoNav);
-    if (boot)
+    if (loading)
+    {
+        drawLoading();
+    }
+    else if (boot)
     {
         drawBoot();
     }

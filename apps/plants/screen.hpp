@@ -47,6 +47,9 @@ public:
     };
     std::optional<Boot> boot;
 
+    // Nothing but a bar on a black screen: how far it is, from 0 to 1.
+    std::optional<double> loading;
+
     // Dark letters on a light screen, instead of the other way around.
     bool paper = false;
 
@@ -65,6 +68,7 @@ public:
 private:
     void drawPhotos();
     void drawBoot() const;
+    void drawLoading() const;
     void drawContents(Design& design, Settings& settings, const std::string& message, bool failed);
 
     Photos& photos;

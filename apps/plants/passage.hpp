@@ -10,7 +10,7 @@
 
 // The way to another place, through the computer. After a key was pressed we lean in to its screen, and
 // it gets dark around it. The picture and the music are disturbed twice, and then they are gone. Only
-// the dark screen is still to be seen while the place changes behind it. Then the computer starts
+// a bar on the black screen is still to be seen while the place changes behind it. Then the computer starts
 // again and says where we are, and when it lets go of us we are there.
 class Passage
 {
@@ -37,15 +37,18 @@ private:
     static constexpr double timeToCut = engine::Music::timeToCut + engine::Music::delay;
     static constexpr double timeToCollapse = 0.22;
     static constexpr double timeToChange = timeToCut + 0.40;
+    static constexpr double timeToLoad = 1.8;  // a bit more than the slowest place needs
     static constexpr double timeToRead = 1.40;
     static constexpr double timeToLeave = 1.00;
 
     bool isOn = false;
     bool changed = false;
-    bool arrived = false;
+    bool there = false;    // the new place is behind the black screen
+    bool arrived = false;  // the computer starts again
     int goal = 0;
     double step = 0.0;
     double time = 0.0;
+    double loaded = 0.0;   // since the new place is there
     double sinceStart = 0.0;
     engine::Look before = engine::Look::Lab;
     engine::Camera outside{engine::Geometry::Flat, glm::dvec3(0.0), 0.0};  // where we stand meanwhile

@@ -753,7 +753,7 @@ static void run(GLFWwindow* window, const LSystem& start)
         // The cord is there before the mold glows, so that you know the way out.
         const float cordGlow = dark ? (app.onSwitch ? 1.0f : 0.35f) * picture.terminalGlow : 0.0f;
         picture.cordGlow += (cordGlow - picture.cordGlow) * quickly;
-        app.screen.paper = picture.look == Look::Mountain;
+        app.screen.paper = picture.look == Look::Mountain || picture.look == Look::Pretty;
         app.screen.draw(design, app.settings, aim, input.seconds, gardener.message(), gardener.failed());
         terminals.screen = app.cinema.hasPower() ? app.screen.picture() : 0;
         renderer.setTerminals(terminals);

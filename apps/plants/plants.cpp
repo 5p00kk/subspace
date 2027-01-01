@@ -166,7 +166,8 @@ Tree terminalPlace(Look look)
 {
     const glm::vec2 beside(3.9f, 2.2f);  // it faces where we start
     const float floor = isRoom(look) ? 0.0f : groundIn(look)(beside.x, beside.y) - 0.03f;
-    return {{beside.x, floor, beside.y}, -0.68f, 1.0f, look == Look::Dark ? 2 : 1, glm::vec3(0.075f, 0.150f, 0.028f)};
+    const glm::vec3 leaves = look == Look::Pretty ? glm::vec3(0.300f, 0.205f, 0.085f) : glm::vec3(0.075f, 0.150f, 0.028f);  // dry in the desert
+    return {{beside.x, floor, beside.y}, -0.68f, 1.0f, look == Look::Dark ? 2 : 1, leaves};
 }
 
 Tree cordPlace()
