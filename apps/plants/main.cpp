@@ -28,6 +28,7 @@
 #include "panel.hpp"
 #include "plants.hpp"
 #include "screen.hpp"
+#include "steps.hpp"
 #include "settings.hpp"
 #include "shared/draw_timer.hpp"
 #include "shared/program.hpp"
@@ -97,6 +98,11 @@ static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int
     if (typing || action == GLFW_RELEASE)
     {
         app.screen.onKey(key, action != GLFW_RELEASE, mods);
+        if (typing && action == GLFW_PRESS)
+        {
+            const bool wide = key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_SPACE || key == GLFW_KEY_BACKSPACE;
+            app.screen.pressed = wide ? Key::Wide : Key::Letter;
+        }
     }
     if (typing || action != GLFW_PRESS || Menu::wantsKeyboard())
     {
@@ -466,7 +472,7 @@ public:
         }
         if (left <= 0.0)
         {
-            music.playRocks(volume);
+            music.playBeep(wanted, volume);
             left = Music::delay;
         }
         left -= seconds;
@@ -511,12 +517,31 @@ static bool apply(Magic magic, Design& design, Screen& screen, Settings& setting
     return true;
 }
 
+static Ground groundOf(Look look)
+{
+    switch (look)
+    {
+    case Look::Lab:
+        return Ground::Tiles;
+    case Look::Jungle:
+        return Ground::Moss;
+    case Look::Cave:
+        return Ground::Stone;
+    case Look::Moon:
+        return Ground::Dust;
+    case Look::Dark:
+        return Ground::Soft;
+    default:
+        return Ground::Sand;
+    }
+}
+
 static Mood moodOf(Look look)
 {
     switch (look)
     {
     case Look::Lab:
-        return Mood::Synthetic;
+        return Mood::Room;
     case Look::Jungle:
         return Mood::Rainy;
     case Look::Cave:
@@ -527,6 +552,12 @@ static Mood moodOf(Look look)
     default:
         return Mood::Calm;
     }
+}
+
+// The moon is a quiet place, so its music stays farther away than that of the others.
+static float musicShareOf(Look look)
+{
+    return look == Look::Moon ? 0.6f : 1.0f;
 }
 
 static void run(GLFWwindow* window, const LSystem& start)
@@ -559,6 +590,7 @@ static void run(GLFWwindow* window, const LSystem& start)
     const glm::dvec3 entrance(0.0, 0.0, 7.0);
     Camera camera(Geometry::Flat, entrance, 0.0);
     Walker walker;
+    Steps footsteps;
     walker.stand(camera, groundIn(picture.look));
 
     FrameStart frameStart(window);
@@ -673,7 +705,7 @@ static void run(GLFWwindow* window, const LSystem& start)
         }
         // Without power it is quiet.
         music.setMood(unplugged ? Mood::Velvet : moodOf(picture.look));
-        music.setVolume(app.settings.music ? app.settings.musicVolume * (unplugged ? app.cinema.loudness() : 1.0f) : 0.0f);
+        music.setVolume(app.settings.music ? app.settings.musicVolume * (unplugged ? app.cinema.loudness() : musicShareOf(picture.look)) : 0.0f);
 
         const bool held = app.shooting || app.cinema.holdsUs();
         const glm::dvec2 look = held ? glm::dvec2(0.0) : input.look;
@@ -697,6 +729,7 @@ static void run(GLFWwindow* window, const LSystem& start)
         app.controls.jump = false;
         app.cinema.showIn(picture, camera, input.seconds);
         Motion motion = walker.motion();
+        footsteps.update(motion, input.seconds, groundOf(picture.look), music, app.settings.musicVolume);
         motion.lowered = app.nearKeys ? 1.0f : 0.0f;
         renderer.moveHands(motion, glm::vec2(look), static_cast<float>(input.seconds));
 
@@ -723,6 +756,11 @@ static void run(GLFWwindow* window, const LSystem& start)
         picture.cordGlow += (cordGlow - picture.cordGlow) * quickly;
         renderer.setScreen(passage.hasPower() && app.cinema.hasPower() ? app.screen.picture() : 0, buttonLight, cableLight);
         app.screen.draw(design, app.settings, aim, input.seconds, gardener.message(), gardener.failed(), app.onButton);
+        if (app.screen.pressed)
+        {
+            music.playKey(*app.screen.pressed, app.settings.musicVolume);
+            app.screen.pressed.reset();
+        }
 
         int width, height;
         glfwGetFramebufferSize(window, &width, &height);

@@ -251,6 +251,7 @@ void CinemaVisit::showIn(RenderSettings& picture, const Camera& worldCamera, dou
     if (stage == Stage::Dark && !holdsUs() && std::abs(eye.x) < 1.3f && eye.z < 0.75f)
     {
         stage = Stage::Entering;
+        touched = false;
         time = 0.0;
     }
     if (stage == Stage::Entering)
@@ -287,6 +288,11 @@ void CinemaVisit::update(const Input& input, double seconds, Music& music, float
     {
         enter(Stage::Dark);
         curtainOpen = 0.0f;
+    }
+    else if (stage == Stage::Entering && !touched)
+    {
+        touched = true;
+        music.playCloth(volume);
     }
     else if (stage == Stage::Entering && time > timeToEnter)
     {
@@ -374,6 +380,7 @@ void CinemaVisit::update(const Input& input, double seconds, Music& music, float
     {
         body = Body::SittingDown;
         sitting = 0.0;
+        seated = false;
         locked = true;
     }
     // Nobody has to hit the gap exactly: beside it we slip in, too.
@@ -383,18 +390,14 @@ void CinemaVisit::update(const Input& input, double seconds, Music& music, float
     {
         enter(Stage::Leaving);
         switched = false;
+        music.playCloth(volume);
     }
 }
 
 void CinemaVisit::walk(const Input& input, double seconds, Music& music, float volume)
 {
     walker.update(camera, input.steps, Cinema::floorHeight, seconds);
-    const double stride = walker.motion().stride / 3.14159265;  // two steps in each
-    if (std::floor(stride) != std::floor(lastStride) && walker.motion().walking > 0.3f)
-    {
-        music.playStep(volume);
-    }
-    lastStride = stride;
+    footsteps.update(walker.motion(), seconds, Ground::Carpet, music, volume);
 
     const glm::dvec3 place = camera.floorOffset();
     const glm::dvec2 allowed = Cinema::walkable({place.x, place.z});
@@ -412,6 +415,11 @@ void CinemaVisit::sit(const Input& input, double seconds, Music& music, float vo
     sitting += seconds;
     if (body == Body::SittingDown)
     {
+        if (!seated && sitting > 0.45 * timeToSit)
+        {
+            seated = true;
+            music.playSeat(volume);
+        }
         if (!screenOn && sitting > 0.8 * timeToSit)
         {
             screenOn = true;
@@ -446,6 +454,7 @@ void CinemaVisit::sit(const Input& input, double seconds, Music& music, float vo
         camera.setFloorPlace(0.0, static_cast<double>(Cinema::seatZ) - 1.1);
         walker.stand(camera, Cinema::floorHeight);
         body = Body::Walking;
+        music.playSeat(0.6f * volume);
     }
 }
 

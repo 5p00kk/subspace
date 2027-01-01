@@ -8,6 +8,7 @@
 #include <imgui_stdlib.h>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cfloat>
 #include <cmath>
@@ -477,6 +478,12 @@ void Screen::draw(Design& design, Settings& settings, const std::optional<glm::v
     {
         ImGui::SetWindowFocus(nullptr);
     }
+    const auto values = [&]()
+    {
+        return std::array<float, 6>{static_cast<float>(design.system.steps), settings.step.units, design.system.angle,
+                                    design.system.thickness, design.system.leafSize, static_cast<float>(design.variety)};
+    };
+    const auto before = values();
     ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
     ImGui::SetNextWindowSize(io.DisplaySize);
     ImGui::Begin("terminal", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
@@ -488,6 +495,18 @@ void Screen::draw(Design& design, Settings& settings, const std::optional<glm::v
     else
     {
         drawContents(design, settings, message, failed, onButton);
+    }
+
+    // A click is one key. While a slider moves, somebody types very fast.
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && ImGui::IsAnyItemHovered())
+    {
+        pressed = Key::Wide;
+        nextPatter = ImGui::GetTime() + 0.12;
+    }
+    else if (io.MouseDown[0] && values() != before && ImGui::GetTime() >= nextPatter)
+    {
+        pressed = Key::Light;
+        nextPatter = ImGui::GetTime() + 0.065 + 0.03 * std::fmod(7.3 * ImGui::GetTime(), 1.0);  // never quite even
     }
     ImGui::End();
     if (inside)

@@ -2,6 +2,7 @@
 
 #include "design.hpp"
 #include "engine/core/gl.hpp"
+#include "engine/music/keyboard.hpp"
 #include "photos.hpp"
 #include "settings.hpp"
 
@@ -47,6 +48,9 @@ public:
     // The plant on a photo that is to grow once more. Whoever does that empties this.
     std::optional<PlantRecord> again;
 
+    // A key of the computer that is to be heard. Whoever plays it empties this.
+    std::optional<engine::Key> pressed;
+
 private:
     void drawPhotos(bool onButton);
     void drawContents(Design& design, Settings& settings, const std::string& message, bool failed, bool onButton);
@@ -59,4 +63,5 @@ private:
     GLuint texture = 0;
     GLuint framebuffer = 0;
     bool typing = false;
+    double nextPatter = 0.0;  // when a slider may be heard again
 };

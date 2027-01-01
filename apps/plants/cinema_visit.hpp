@@ -9,6 +9,7 @@
 #include "engine/rendering/render_settings.hpp"
 #include "caption.hpp"
 #include "photos.hpp"
+#include "steps.hpp"
 
 #include <future>
 #include <memory>
@@ -138,7 +139,9 @@ private:
     int ready = 0;             // how many of the steps are done that make the cinema
     bool screenOn = false;     // from when we sit down for the first time
     float spot = 0.0f;         // from 0 to 1, the lamp above the seat
-    double lastStride = 0.0;
+    Steps footsteps;
+    bool seated = false;  // whether we were heard to
     bool switched = false;  // whether the lamps of the lab were switched on again as we leave
     bool cameBack = false;
+    bool touched = false;  // whether the curtain was heard on the way in
 };

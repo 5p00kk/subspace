@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/music/footsteps.hpp"
+#include "engine/music/keyboard.hpp"
 #include "engine/music/music_synth.hpp"
 
 #include <atomic>
@@ -29,7 +31,7 @@ public:
     // The snap of two fingers, "volume" loud. It is heard this many seconds later, because some
     // sound is always prepared in advance.
     void playSnap(float volume);
-    static constexpr double delay = 0.15;
+    static constexpr double delay = 0.07;
 
     // The same, but deeper, and it sounds as if something breaks.
     void playDeepSnap(float volume);
@@ -40,8 +42,8 @@ public:
     static constexpr double timeToWhite = 1.4;
     static constexpr double timeToRing = 0.3;  // after the click
 
-    // Rocks that fall and tumble.
-    void playRocks(float volume);
+    // The computer comes on, or goes off.
+    void playBeep(bool on, float volume);
 
     // The shutter of an old camera.
     void playShutter(float volume);
@@ -49,11 +51,20 @@ public:
     // The power fails: a clunk, and a hum that sinks and stops.
     void playPowerCut(float volume);
 
-    // A step on a thick carpet.
-    void playStep(float volume);
+    // A heavy curtain that we slip through.
+    void playCloth(float volume);
+
+    // An old, soft seat takes our weight.
+    void playSeat(float volume);
 
     // The click of a light switch.
     void playSwitch(float volume);
+
+    // One of our own feet comes down.
+    void playStep(Ground ground, float volume);
+
+    // A key of the computer.
+    void playKey(Key key, float volume);
 
     // Also write what is played to a file, as plain 32-bit left and right samples.
     void startCapture(const std::string& path);
@@ -65,14 +76,20 @@ private:
     std::atomic<bool> stopping{false};
     std::atomic<float> wantedVolume{0.0f};
     std::atomic<Mood> wantedMood{Mood::Calm};
+    std::atomic<Key> wantedKey{Key::Letter};
+    std::atomic<float> wantedPress{0.0f};
+    std::atomic<Ground> wantedGround{Ground::Tiles};
     std::atomic<float> wantedSnap{0.0f};  // how loud, or 0 for none
     std::atomic<float> wantedDeepSnap{0.0f};
     std::atomic<float> wantedPassage{0.0f};
     std::atomic<float> wantedSwitch{0.0f};
     std::atomic<float> wantedPowerCut{0.0f};
+    std::atomic<float> wantedCloth{0.0f};
+    std::atomic<float> wantedSeat{0.0f};
     std::atomic<float> wantedStep{0.0f};
     std::atomic<float> wantedShutter{0.0f};
-    std::atomic<float> wantedRocks{0.0f};
+    std::atomic<bool> beepsUp{false};
+    std::atomic<float> wantedBeep{0.0f};
     std::mutex captureMutex;
     std::ofstream capture;
     std::thread thread;

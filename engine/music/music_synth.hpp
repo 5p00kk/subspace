@@ -15,7 +15,8 @@ enum class Mood
     Rainy,    // rain, dripping leaves, and now and then a bird or a frog
     Synthetic,  // the chords of the calm mood, on restless synthesizers
     Deep,       // slow and dark: a bubbling synthesizer, a deep bass, soft drums and drops of water
-    Velvet      // a slow swing for the cinema: a trembling guitar and strings, and then a lonely trumpet
+    Velvet,     // a slow swing for the cinema: a trembling guitar and strings, and then a lonely trumpet
+    Room        // no music, only a fan and small glitches, see LabRoom
 };
 
 // Composes and plays slow ambient music, one sample at a time: warm chords over a
