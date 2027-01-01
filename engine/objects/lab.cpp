@@ -89,6 +89,12 @@ std::vector<Vertex> makeCurvedLab()
     return vertices;
 }
 
+float labDoorDistance(Geometry geometry)
+{
+    const double toWall = std::acosh(std::cos(glm::quarter_pi<double>()) / std::sin(glm::pi<double>() / wallCount));
+    return geometry == Geometry::Hyperbolic ? static_cast<float>(toWall / radiiPerUnit()) : 8.0f;  // must match lab_size.glsl
+}
+
 static const double switchReach = 3.5;  // units
 
 bool aimsAtSwitch(const Camera& camera)

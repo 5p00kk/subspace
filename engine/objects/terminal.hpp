@@ -30,4 +30,15 @@ std::optional<glm::vec2> aimAtTerminal(const Camera& camera, const Tree& termina
 // Whether that is the violet button on its keyboard.
 bool aimsAtButton(const Camera& camera, const Tree& terminal);
 
+// Whether that is the cable at its back, which only works from behind.
+bool aimsAtCable(const Camera& camera, const Tree& terminal);
+
+// How to have a good look at the cable and its plug.
+struct CableView
+{
+    glm::dvec3 place;  // on the floor, where to stand, in units
+    glm::dvec3 way;    // from our eye to the plug, in the camera's own frame
+};
+CableView beforeCable(const Camera& camera, const Tree& terminal);
+
 } // namespace engine

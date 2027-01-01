@@ -71,6 +71,7 @@ void main()
     vec3 color = groundColor(sand, place, fwidth(place), tilePosition, fwidth(tilePosition),
                              vec3(compass.x, height, compass.y), lit, open);
 
+    curtainShine = 2.0 * min(color, 0.5) * curtainGlow(vec3(place.x, groundAt(place).x, place.y), vec3(0.0, 1.0, 0.0));
     if (cave)
     {
         float away = unitsPerRadius * distanceBetween(eye, point);

@@ -20,6 +20,9 @@ public:
     // Goes back to at most this far from the origin along the floor, in units.
     void stayWithin(double reach);
 
+    // Moves us somewhere else on the floor, in units. The view stays as it is.
+    void setFloorPlace(double x, double z);
+
     // Radians. Positive yaw turns left, positive pitch looks up.
     void turn(double yaw, double pitch);
 

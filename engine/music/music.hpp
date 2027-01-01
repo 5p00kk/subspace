@@ -46,6 +46,12 @@ public:
     // The shutter of an old camera.
     void playShutter(float volume);
 
+    // The power fails: a clunk, and a hum that sinks and stops.
+    void playPowerCut(float volume);
+
+    // A step on a thick carpet.
+    void playStep(float volume);
+
     // The click of a light switch.
     void playSwitch(float volume);
 
@@ -63,6 +69,8 @@ private:
     std::atomic<float> wantedDeepSnap{0.0f};
     std::atomic<float> wantedPassage{0.0f};
     std::atomic<float> wantedSwitch{0.0f};
+    std::atomic<float> wantedPowerCut{0.0f};
+    std::atomic<float> wantedStep{0.0f};
     std::atomic<float> wantedShutter{0.0f};
     std::atomic<float> wantedRocks{0.0f};
     std::mutex captureMutex;

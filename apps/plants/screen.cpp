@@ -1,6 +1,7 @@
 #include "screen.hpp"
 
 #include "engine/objects/terminal.hpp"
+#include "own_imgui.hpp"
 
 #include <imgui.h>
 #include <imgui_impl_opengl3.h>
@@ -32,38 +33,9 @@ static ImU32 bright(float part)
 static const float dim = 0.42f;
 static const float normal = 0.80f;
 
-// While one of these exists, Dear ImGui's functions are about the terminal.
-class UseContext
-{
-public:
-    explicit UseContext(ImGuiContext* context)
-        : before(ImGui::GetCurrentContext())
-    {
-        ImGui::SetCurrentContext(context);
-    }
-    ~UseContext()
-    {
-        ImGui::SetCurrentContext(before);
-    }
-    UseContext(const UseContext&) = delete;
-    UseContext& operator=(const UseContext&) = delete;
-
-private:
-    ImGuiContext* before;
-};
-
-// The first context ever made would also become the current one, which belongs to the menu.
-static ImGuiContext* makeContext()
-{
-    ImGuiContext* before = ImGui::GetCurrentContext();
-    ImGuiContext* context = ImGui::CreateContext();
-    ImGui::SetCurrentContext(before);
-    return context;
-}
-
 Screen::Screen(Photos& album)
     : photos(album),
-      context(makeContext())
+      context(makeOwnContext())
 {
     const UseContext use(context);
     ImGuiIO& io = ImGui::GetIO();

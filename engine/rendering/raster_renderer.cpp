@@ -90,6 +90,8 @@ RasterRenderer::RasterRenderer(const std::vector<Box>& boxes, MoldPainter& paint
       cavePrograms({"project.glsl", "cave_rock.vert"}, natureShader({"cave_rock.frag"})),
       caveSkyPrograms({"fullscreen.vert"}, natureShader({"cave_sky.frag"})),
       caveLightPrograms({"project.glsl", "cave_lights.vert"}, {"cave_lights.frag"}),
+      curtainPrograms({"project.glsl", "plant_place.glsl", "cloth.glsl", "curtain.vert"},
+                      {"look.glsl", "cloth.glsl", "curtain.frag"}),
       moldPainter(painter),
       flatWorld(makeWorld(Geometry::Flat, boxes)),
       hyperbolicWorld(makeWorld(Geometry::Hyperbolic, boxes))
@@ -124,6 +126,16 @@ void RasterRenderer::draw(const Camera& camera, const Nature* nature, const Rend
 
     const Frame frame{*nature, settings, geometry, view, projection, viewInWorld(geometry, view, settings.look),
                       aspect, height};
+    drawWorld(frame, world);
+    if (settings.curtain)
+    {
+        drawCurtain(frame, camera);
+    }
+}
+
+void RasterRenderer::drawWorld(const Frame& frame, World& world)
+{
+    const RenderSettings& settings = frame.settings;
     drawTrees(frame);
     if (settings.look == Look::Lab)
     {
@@ -305,6 +317,7 @@ void RasterRenderer::drawSky(const Frame& frame)
     setUniform(program, "cameraUp", frame.world.cameraUp);
     setUniform(program, "cameraSun", frame.world.cameraSun);
     setUniform(program, "moldGlow", frame.settings.moldGlow);
+    setUniform(program, "outage", frame.settings.outage);
     setUniform(program, "dunes", frame.geometry == Geometry::Flat);
     glDepthRange(1.0, 1.0);
     glDepthFunc(GL_LEQUAL);
@@ -386,6 +399,7 @@ void RasterRenderer::drawCave(const Frame& frame, World& world)
 
     const GLuint lights = caveLightPrograms.use(Look::Cave);
     setUniform(lights, "view", view);
+    setUniform(lights, "outage", frame.settings.outage);
     setUniform(lights, "hyperbolic", frame.geometry == Geometry::Hyperbolic);
     setUniform(lights, "unitsPerRadius", unitsPerRadius(frame.geometry));
     setUniform(lights, "projection", frame.projection);
@@ -396,6 +410,31 @@ void RasterRenderer::drawCave(const Frame& frame, World& world)
     world.caveLights.draw();
     glDisable(GL_BLEND);
     glDepthMask(GL_TRUE);
+}
+
+void RasterRenderer::drawCurtain(const Frame& frame, const Camera& camera)
+{
+    const Curtain& curtain = *frame.settings.curtain;
+    const glm::dmat4 model = placeOnFloor(frame.geometry, glm::dvec3(curtain.position));
+    const GLuint program = curtainPrograms.use(Look::Simple);  // the same for all of them
+    setUniform(program, "hyperbolic", frame.geometry == Geometry::Hyperbolic);
+    setUniform(program, "unitsPerRadius", unitsPerRadius(frame.geometry));
+    setUniform(program, "modelView", glm::mat4(frame.view * model));
+    setUniform(program, "projection", frame.projection);
+    setUniform(program, "scale", 1.0f);
+    setUniform(program, "yaw", curtain.yaw);
+    setUniform(program, "halfOpen", curtain.open);
+    setUniform(program, "light", curtain.light);
+
+    setUniform(program, "eye", eyeBefore(curtain, camera));
+
+    // What is behind it, the cloth and its rail; must match curtain.vert.
+    const int corners[] = {6, 6 * 2 * 90 * 16, 6};
+    for (int part = 0; part < 3; ++part)
+    {
+        setUniform(program, "part", part);
+        emptyVertices.draw(corners[part]);
+    }
 }
 
 void RasterRenderer::drawMold(const Frame& frame)

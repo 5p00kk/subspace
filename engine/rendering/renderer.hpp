@@ -44,8 +44,9 @@ public:
 
     // The picture on the screens of terminals, see terminal.hpp. Stays yours; it needs mipmaps.
     // They are switched off if it is 0.
-    // "button" is how brightly their violet buttons shine, from 0 to 1.
-    void setScreen(GLuint picture, float button = 0.0f);
+    // "button" is how brightly their violet buttons shine, from 0 to 1, and "cable" the same for
+    // the cables at their backs.
+    void setScreen(GLuint picture, float button = 0.0f, float cable = 0.0f);
 
     // Snaps the fingers of one hand. The click comes Hands::timeToClick seconds later.
     void snapFingers(bool left = false);
@@ -65,6 +66,7 @@ private:
     Scene scene;
     GLuint screen = 0;
     float buttonLight = 0.0f;
+    float cableLight = 0.0f;
 
     // Being made on other threads.
     std::future<SandTexture> ripples;

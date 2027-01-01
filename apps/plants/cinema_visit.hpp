@@ -1,0 +1,144 @@
+#pragma once
+
+#include "engine/core/camera.hpp"
+#include "engine/core/screenshot.hpp"
+#include "engine/core/walker.hpp"
+#include "engine/music/music.hpp"
+#include "engine/objects/curtain.hpp"
+#include "engine/rendering/cinema.hpp"
+#include "engine/rendering/render_settings.hpp"
+#include "caption.hpp"
+#include "photos.hpp"
+
+#include <future>
+#include <memory>
+#include <string>
+
+// Throws one photo after the other onto a screen, in all of their colours. The light goes out
+// while it changes them.
+class Projector
+{
+public:
+    Projector() = default;
+    ~Projector();
+    Projector(const Projector&) = delete;
+    Projector& operator=(const Projector&) = delete;
+
+    // Call once per frame. An empty path is for no photo at all. It gets everything ready even while
+    // it is not "on".
+    void update(const std::string& path, bool on, double seconds);
+
+    GLuint picture() const;  // 0 if there is none
+    float shape() const;
+    float brightness() const;
+
+private:
+    void upload(const engine::Picture& photo);
+
+    std::future<engine::Picture> loading;
+    std::string loadingPath;
+    std::string shown;
+    bool somethingShown = false;  // even if that is the empty screen
+    GLuint texture = 0;
+    bool usable = false;
+    float pictureShape = 1.0f;
+    float light = 0.0f;
+};
+
+// Behind the cable of the computer: a cinema that shows our photos. When the cable is pulled, the
+// lamps fail, and a curtain hangs where the door of the lab was. Behind it is nothing but the dark,
+// until a lamp goes on above a seat. Once we sit there the screen comes on, and we control it. The
+// gap in the curtain at the back leads out again, and then the power comes back.
+class CinemaVisit
+{
+public:
+    explicit CinemaVisit(Photos& photos);
+
+    // Turns everything off, or on again as long as we have not gone through the curtain.
+    void pullCable(engine::Music& music, float volume);
+
+    // From then until the power is back.
+    bool isUnderWay() const;
+
+    // Whether we see the cinema, and not the world.
+    bool isAway() const;
+
+    // Whether the computer is on.
+    bool hasPower() const;
+
+    // True once after we went back through the curtain. We should stand before it then.
+    bool hasComeBack();
+
+    // Where the curtain hangs: before the door of the lab.
+    static engine::Curtain curtainIn(engine::Geometry geometry);
+
+    // While the power fails we cannot move, and look at the cable that we pulled. That way we do not
+    // see where the curtain comes from.
+    bool holdsUs() const;
+    void turnUs(engine::Camera& camera, const engine::Tree& terminal, double seconds) const;
+
+    // Call once per frame while we are in the world. Takes the light away, hangs the curtain up, and
+    // notices when we go through it.
+    void showIn(engine::RenderSettings& picture, const engine::Camera& camera, double seconds);
+
+    // Of the cinema's music, from 0 to 1, as it is heard in the world.
+    float loudness() const;
+
+    struct Input
+    {
+        glm::dvec2 look{0.0};
+        engine::Walker::Input steps;
+        bool leftClick = false;
+        bool rightClick = false;
+        bool middleClick = false;
+        int wheel = 0;  // how many clicks it was turned
+    };
+    void update(const Input& input, double seconds, engine::Music& music, float volume);
+    void draw(int width, int height);
+
+private:
+    enum class Stage
+    {
+        Outside,
+        Pulling,  // but not heard yet
+        Dark,     // we are still in the world
+        Entering,
+        Void,     // all black: we walk, but get nowhere, until the cinema is ready
+        Inside,
+        Leaving,
+        PowerOn   // in the world again, or still
+    };
+    enum class Body
+    {
+        Walking,
+        SittingDown,
+        Sitting
+    };
+    void getReady();
+    void walk(const Input& input, double seconds, engine::Music& music, float volume);
+    void sit(const Input& input, double seconds, engine::Music& music, float volume);
+    void holdView(const glm::dvec2& look, double seconds);
+    void change(int step, engine::Music& music, float volume);
+
+    Photos& photos;
+    Projector projector;
+    std::unique_ptr<Caption> caption;        // these two are made once we go there
+    std::unique_ptr<engine::Cinema> cinema;
+    engine::Camera camera;
+    engine::Walker walker;
+    Stage stage = Stage::Outside;
+    Body body = Body::Walking;
+    double time = 0.0;  // seconds since the stage began
+    double sitting = 0.0;
+    bool locked = false;    // our view rests on the photo, whatever the mouse does
+    float straight = 0.0f;  // from 0 to 1, how much the view is straightened
+    std::size_t index = 0;
+    float seatGlow = 0.0f;
+    float curtainOpen = 0.0f;  // half of the gap's width, in units
+    int ready = 0;             // how many of the steps are done that make the cinema
+    bool screenOn = false;     // from when we sit down for the first time
+    float spot = 0.0f;         // from 0 to 1, the lamp above the seat
+    double lastStride = 0.0;
+    bool switched = false;  // whether the lamps of the lab were switched on again as we leave
+    bool cameBack = false;
+};

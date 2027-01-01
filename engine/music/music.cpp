@@ -320,6 +320,72 @@ private:
     int sample = 0;
 };
 
+// A step on a thick carpet: a dull thump, and the fibres that give way.
+class Step
+{
+public:
+    void start(float volume)
+    {
+        loudness = volume * std::uniform_real_distribution<float>(0.75f, 1.0f)(random);
+        pitch = std::uniform_real_distribution<float>(62.0f, 76.0f)(random);
+        sample = 0;
+    }
+
+    float next()
+    {
+        const float seconds = static_cast<float>(sample) / static_cast<float>(MusicSynth::sampleRate);
+        if (loudness <= 0.0f || seconds > 0.3f)
+        {
+            return 0.0f;
+        }
+        ++sample;
+        low += 0.06f * (std::uniform_real_distribution<float>(-1.0f, 1.0f)(random) - low);
+        const float attack = std::min(seconds / 0.008f, 1.0f);
+        return loudness * attack * (0.22f * std::sin(6.2832f * pitch * seconds) * std::exp(-26.0f * seconds) + 0.30f * low * std::exp(-19.0f * seconds));
+    }
+
+private:
+    std::minstd_rand random;
+    float loudness = 0.0f;
+    float pitch = 70.0f;
+    float low = 0.0f;
+    int sample = 0;
+};
+
+// The power fails: a heavy clunk, and everything that hummed winds down.
+class PowerCut
+{
+public:
+    void start(float volume)
+    {
+        loudness = volume;
+        sample = 0;
+        turn = 0.0;
+    }
+
+    float next()
+    {
+        const float seconds = static_cast<float>(sample) / static_cast<float>(MusicSynth::sampleRate);
+        const float length = 1.9f;
+        if (loudness <= 0.0f || seconds > length)
+        {
+            return 0.0f;
+        }
+        ++sample;
+        const float click = 0.7f * knock(random, seconds, 150.0f) + 0.4f * knock(random, seconds - 0.07f, 90.0f);
+        const float left = 1.0f - seconds / length;
+        turn += 6.283185307 * static_cast<double>(24.0f + 96.0f * left * left) / static_cast<double>(MusicSynth::sampleRate);
+        const float hum = static_cast<float>(std::sin(turn) + 0.45 * std::sin(2.0 * turn) + 0.25 * std::sin(3.0 * turn) + 0.10 * std::sin(7.0 * turn));
+        return loudness * (click + 0.20f * left * std::min(seconds / 0.02f, 1.0f) * hum);
+    }
+
+private:
+    std::minstd_rand random;
+    float loudness = 0.0f;
+    double turn = 0.0;
+    int sample = 0;
+};
+
 struct CloseLibrary
 {
     void operator()(void* library) const
@@ -374,6 +440,16 @@ void Music::playShutter(float volume)
 void Music::playSwitch(float volume)
 {
     wantedSwitch = volume;
+}
+
+void Music::playPowerCut(float volume)
+{
+    wantedPowerCut = volume;
+}
+
+void Music::playStep(float volume)
+{
+    wantedStep = volume;
 }
 
 void Music::playRocks(float volume)
@@ -432,6 +508,8 @@ void Music::play()
     Switch lightSwitch;
     Shutter shutter;
     Rocks rocks;
+    PowerCut powerCut;
+    Step step;
     while (!stopping)
     {
         synth.setMood(wantedMood);
@@ -452,6 +530,16 @@ void Music::play()
         {
             rocks.start(falling);
         }
+        const float failing = wantedPowerCut.exchange(0.0f);
+        if (failing > 0.0f)
+        {
+            powerCut.start(failing);
+        }
+        const float walking = wantedStep.exchange(0.0f);
+        if (walking > 0.0f)
+        {
+            step.start(walking);
+        }
         const float shooting = wantedShutter.exchange(0.0f);
         if (shooting > 0.0f)
         {
@@ -470,7 +558,7 @@ void Music::play()
         for (std::size_t i = 0; i < samples.size(); i += 2)
         {
             volume += 0.0002f * (goal - volume);
-            const float loud = passage.next() + lightSwitch.next() + shutter.next() + rocks.next();
+            const float loud = passage.next() + lightSwitch.next() + shutter.next() + rocks.next() + powerCut.next() + step.next();
             const float music = volume * passage.musicShare();
             const float click = snap.next();          // the left hand
             const float deepClick = deepSnap.next();  // the right one
