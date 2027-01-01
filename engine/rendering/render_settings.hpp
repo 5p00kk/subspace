@@ -5,6 +5,9 @@
 #include "engine/core/whirlpool.hpp"
 #include "engine/objects/curtain.hpp"
 
+#include <glm/glm.hpp>
+
+#include <array>
 #include <optional>
 
 namespace engine
@@ -46,8 +49,9 @@ struct RenderSettings
     bool autoResolution = true;  // choose it so that movement stays smooth
 
     // Laid over the finished picture
-    float white = 0.0f;     // from 0 to 1, how much of it is lost in white light
-    float black = 0.0f;     // the same for the dark
+    float black = 0.0f;     // from 0 to 1, how much of it is lost in the dark
+    float blackAround = 0.0f;  // the same, but leaves out the area between these corners
+    std::array<glm::vec2, 4> brightCorners{};  // counterclockwise from the lower left, from -1 to 1 across the picture
     bool blackout = false;  // nothing is seen at all
 
     // While we change to another space, see warp.frag. "warping" has to be on since before "remains"

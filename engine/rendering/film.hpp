@@ -20,8 +20,8 @@ public:
 
     void draw(Look look, int width, int height);
 
-    // See RenderSettings::white and black. For all looks.
-    void whiten(float white, float black, int width, int height);
+    // See RenderSettings::black. For all looks.
+    void darken(const RenderSettings& settings, int width, int height);
 
     // While RenderSettings::warping is on: keeps the picture of the world, and later shows it as much
     // as it "remains". Before the hands are drawn, as they come along.
@@ -34,7 +34,7 @@ private:
     void makePictures(int width, int height);
 
     LookProgram programs;
-    LookProgram whitePrograms;
+    LookProgram blackPrograms;
     LookProgram warpPrograms;
     LookProgram remainPrograms;
     GLuint pictures[3] = {};  // the last one of the world, the one that remains, and one for the wave

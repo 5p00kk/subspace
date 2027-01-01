@@ -1,22 +1,34 @@
 #pragma once
 
 #include "engine/core/camera.hpp"
+#include "engine/core/gl.hpp"
 #include "engine/objects/tree_model.hpp"
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <optional>
 
 namespace engine
 {
 
+// What the screens of all terminals show, and how brightly the things on them shine.
+struct TerminalState
+{
+    GLuint screen = 0;      // a picture with mipmaps, or 0 while it is off
+    glm::vec4 keys{0.0f};   // from 0 to 1, see aimsAtKey()
+    float cable = 0.0f;     // the same for the cable
+    float glitch = 0.0f;    // from 0 to 1, how badly the picture is torn apart
+    float power = 1.0f;     // below 1 the picture shrinks to a line and then to a dot, until it is gone at 0
+};
+
 // An old computer on a post, overgrown with moss. It is placed like a tree, so it throws
-// shadows and shows up in mirrors as well. Its screen shows Renderer::setScreen(), and faces
+// shadows and shows up in mirrors as well. Its screen shows Renderer::setTerminals(), and faces
 // along z.
 TreeModel makeTerminal();
 
 // The same one for the dark look: overgrown with mold instead of moss, with violet letters and
-// without the button.
+// without the coloured keys.
 TreeModel makeMoldyTerminal();
 
 // How wide the screen is compared to its height.
@@ -27,8 +39,21 @@ constexpr float terminalScreenShape = 340.0f / 267.0f;
 // use it.
 std::optional<glm::vec2> aimAtTerminal(const Camera& camera, const Tree& terminal);
 
-// Whether that is the violet button on its keyboard.
-bool aimsAtButton(const Camera& camera, const Tree& terminal);
+// Which of the small coloured keys on its keyboard that is, if any: 0 white, 1 yellow, 2 green, 3 blue.
+std::optional<int> aimsAtKey(const Camera& camera, const Tree& terminal);
+
+// Where our eye has to be for the screen to fill this "share" of the height of our view. "aspect" is
+// the width of the view compared to its height.
+struct ScreenView
+{
+    glm::dvec3 place;    // on the floor, in units
+    double eyeHeight;
+    glm::dvec4 middle;   // of the screen, in the world
+};
+ScreenView beforeScreen(Geometry geometry, const Tree& terminal, double share, double aspect);
+
+// Where the corners of the screen are in the picture, see RenderSettings::brightCorners. Only if it is ahead of us.
+std::array<glm::vec2, 4> screenCorners(const Camera& camera, const Tree& terminal, double aspect);
 
 // Whether that is the cable at its back, which only works from behind.
 bool aimsAtCable(const Camera& camera, const Tree& terminal);

@@ -1,6 +1,7 @@
 #include "engine/objects/terminal.hpp"
 
 #include "engine/core/geometry.hpp"
+#include "engine/core/view.hpp"
 #include "engine/objects/leaf.hpp"
 
 #include <glm/gtc/constants.hpp>
@@ -31,7 +32,7 @@ const float bezel = 21.0f;
 const float keys = 22.0f;
 const float steel = 23.0f;
 const float rubber = 24.0f;
-const float violet = 25.0f;
+const float coloured = 25.0f;  // plus the number of the key
 const float glass = 30.0f;  // plus the way across, and v is the way up
 
 // From the screen's own frame, with its middle at the origin, to the terminal's.
@@ -50,8 +51,20 @@ glm::vec3 onHead(const glm::vec3& place)
 // The same for the shelf with the keyboard. Its z points out of the keys.
 const glm::vec3 shelfCenter(0.0f, 0.955f, 0.40f);
 const float shelfSlope = 1.12f;  // radians from upright
-const glm::vec3 buttonCenter(0.33f, -0.099f, 0.040f);
-const glm::vec3 buttonSize(0.060f, 0.027f, 0.012f);  // half of it
+const glm::vec3 keySize(0.027f, 0.027f, 0.012f);  // half of it
+
+glm::vec3 middleOfKey(int row, int number)
+{
+    return {0.064f * static_cast<float>(number - 6) + 0.012f * static_cast<float>(row - 2), 0.066f * (static_cast<float>(row) - 1.5f), 0.040f};
+}
+
+// The coloured ones are spread among the others, in this order: see aimsAtKey().
+struct KeyPlace
+{
+    int row;
+    int number;
+};
+const std::array<KeyPlace, 4> colouredKeys = {{{3, 1}, {1, 4}, {3, 8}, {1, 11}}};
 
 glm::vec3 onShelf(const glm::vec3& v)
 {
@@ -221,7 +234,7 @@ void addWeeds(MeshData& mesh)
 
 } // namespace
 
-static MeshData makeCase(bool withButton)
+static MeshData makeCase(bool withColouredKeys)
 {
     Builder builder;
     using Rectangle = Builder::Rectangle;
@@ -258,19 +271,14 @@ static MeshData makeCase(bool withButton)
         const int count = row == 0 ? 1 : 13;
         for (int i = 0; i < count; ++i)
         {
-            const float x = row == 0 ? 0.0f : 0.064f * (static_cast<float>(i) - 6.0f) + 0.012f * static_cast<float>(row - 2);
-            const glm::vec3 middleOfKey(x, 0.066f * (static_cast<float>(row) - 1.5f), 0.040f);
-            const auto onKey = [&](const glm::vec3& v)
+            const glm::vec3 middle = row == 0 ? glm::vec3(0.0f, -0.099f, 0.040f) : middleOfKey(row, i);
+            float kind = keys;
+            for (std::size_t k = 0; withColouredKeys && k < colouredKeys.size(); ++k)
             {
-                return onShelf(middleOfKey + v);
-            };
-            builder.addBox({row == 0 ? 0.20f : 0.027f, 0.027f, 0.012f}, 0.006f, keys, onKey);
+                kind = colouredKeys[k].row == row && colouredKeys[k].number == i ? coloured + static_cast<float>(k) : kind;
+            }
+            builder.addBox({row == 0 ? 0.20f : keySize.x, keySize.y, keySize.z}, 0.006f, kind, [&](const glm::vec3& v) { return onShelf(middle + v); });
         }
-    }
-
-    if (withButton)
-    {
-        builder.addBox(buttonSize, 0.006f, violet, [](const glm::vec3& v) { return onShelf(buttonCenter + v); });
     }
 
     // The socket and the plug in it.
@@ -390,21 +398,34 @@ std::optional<glm::vec2> aimAtTerminal(const Camera& camera, const Tree& termina
     return glm::vec2(0.5f + 0.5f * way.x, 0.5f - 0.5f * way.y);
 }
 
-bool aimsAtButton(const Camera& camera, const Tree& terminal)
+std::optional<int> aimsAtKey(const Camera& camera, const Tree& terminal)
 {
     const auto [eye, ahead] = gazeAt(camera, terminal);
-    const glm::vec3 middle = onShelf(buttonCenter + glm::vec3(0.0f, 0.0f, buttonSize.z));
+    const glm::vec3 middle = onShelf(glm::vec3(0.0f, 0.0f, 0.040f + keySize.z));
     const glm::vec3 up = onShelf(glm::vec3(0.0f, 1.0f, 0.0f)) - shelfCenter;
     const glm::vec3 out = onShelf(glm::vec3(0.0f, 0.0f, 1.0f)) - shelfCenter;
     const float distance = glm::dot(eye - middle, out);
     const float approach = -glm::dot(ahead, out);
     if (distance <= 0.0f || approach <= 1e-6f || glm::distance(eye, middle) > reach)
     {
-        return false;
+        return {};
     }
     const glm::vec3 hit = eye + distance / approach * ahead - middle;
-    const float margin = 0.10f;  // nothing shows where exactly we look, so near it is enough
-    return std::abs(hit.x) < buttonSize.x + margin && std::abs(glm::dot(hit, up)) < buttonSize.y + margin;
+    const glm::vec2 place(hit.x, glm::dot(hit, up));
+
+    // Nothing shows where exactly we look, so the nearest one counts, even from some way off.
+    std::optional<int> nearest;
+    float shortest = 0.14f;
+    for (std::size_t k = 0; k < colouredKeys.size(); ++k)
+    {
+        const float away = glm::distance(place, glm::vec2(middleOfKey(colouredKeys[k].row, colouredKeys[k].number)));
+        if (away < shortest)
+        {
+            shortest = away;
+            nearest = static_cast<int>(k);
+        }
+    }
+    return nearest;
 }
 
 bool aimsAtCable(const Camera& camera, const Tree& terminal)
@@ -426,26 +447,55 @@ bool aimsAtCable(const Camera& camera, const Tree& terminal)
     return false;
 }
 
+// The other way around than in gazeAt(): from the terminal's own frame into the world.
+static glm::dvec4 inWorld(Geometry geometry, const Tree& terminal, const glm::vec3& v)
+{
+    const float c = std::cos(terminal.yaw);
+    const float s = std::sin(terminal.yaw);
+    const glm::dvec3 turned = glm::dvec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z) * static_cast<double>(terminal.scale / unitsPerRadius(geometry));
+    const double size = geometry == Geometry::Hyperbolic ? std::sqrt(1.0 - glm::dot(turned, turned)) : 1.0;
+    return placeOnFloor(geometry, glm::dvec3(terminal.position)) * glm::dvec4(turned, 1.0) / size;
+}
+
 CableView beforeCable(const Camera& camera, const Tree& terminal)
 {
     const Geometry geometry = camera.geometry();
-    const auto inWorld = [&](const glm::vec3& v)
-    {
-        // The other way around than in gazeAt().
-        const float c = std::cos(terminal.yaw);
-        const float s = std::sin(terminal.yaw);
-        const glm::dvec3 turned = glm::dvec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z) * static_cast<double>(terminal.scale / unitsPerRadius(geometry));
-        const double size = geometry == Geometry::Hyperbolic ? std::sqrt(1.0 - glm::dot(turned, turned)) : 1.0;
-        return placeOnFloor(geometry, glm::dvec3(terminal.position)) * glm::dvec4(turned, 1.0) / size;
-    };
-
     // Right behind it, but no farther from where we are than necessary.
     const glm::vec3 plug = onHead(socketCenter - glm::vec3(0.0f, 0.0f, 0.09f));
     const glm::vec3 away = gazeAt(camera, terminal).eye - plug;
     const float angle = std::clamp(std::atan2(away.x, -away.z), -0.45f, 0.45f);
     const float distance = std::clamp(glm::length(glm::vec2(away.x, away.z)), 1.25f, 1.7f);
     const glm::vec3 stand(plug.x + distance * std::sin(angle), 0.0f, plug.z - distance * std::cos(angle));
-    return {offsetOf(geometry, inWorld(stand)), offsetOf(geometry, camera.view() * inWorld(plug - glm::vec3(0.03f, 0.12f, 0.08f)))};
+    return {offsetOf(geometry, inWorld(geometry, terminal, stand)), offsetOf(geometry, camera.view() * inWorld(geometry, terminal, plug - glm::vec3(0.03f, 0.12f, 0.08f)))};
+}
+
+ScreenView beforeScreen(Geometry geometry, const Tree& terminal, double share, double aspect)
+{
+    const double distance = std::max(static_cast<double>(screenWidth) / aspect, static_cast<double>(screenHeight)) / (share * static_cast<double>(tanHalfView));
+    const glm::dvec4 eye = inWorld(geometry, terminal, onHead({0.0f, 0.0f, static_cast<float>(distance)}));
+
+    // Down to the floor, the reverse of placeOnFloor().
+    glm::dvec4 below(eye.x, 0.0, eye.z, eye.w);
+    double height = eye.y;
+    if (geometry == Geometry::Hyperbolic)
+    {
+        below /= std::sqrt(below.w * below.w - below.x * below.x - below.z * below.z);
+        height = std::asinh(eye.y) * static_cast<double>(unitsPerRadius(geometry));
+    }
+    return {offsetOf(geometry, below), height, inWorld(geometry, terminal, screenCenter)};
+}
+
+std::array<glm::vec2, 4> screenCorners(const Camera& camera, const Tree& terminal, double aspect)
+{
+    const glm::vec2 ways[] = {{-1.0f, -1.0f}, {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}};
+    std::array<glm::vec2, 4> corners{};
+    for (std::size_t i = 0; i < corners.size(); ++i)
+    {
+        const glm::vec3 corner = onHead({ways[i].x * screenWidth, ways[i].y * screenHeight, 0.0f});
+        const glm::dvec4 seen = camera.view() * inWorld(camera.geometry(), terminal, corner);
+        corners[i] = glm::vec2(glm::dvec2(seen.x / aspect, seen.y) / (-seen.z * static_cast<double>(tanHalfView)));
+    }
+    return corners;
 }
 
 } // namespace engine

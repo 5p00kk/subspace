@@ -8,7 +8,7 @@
 // S and D walk, and C makes the terminal vanish. Tab opens a menu with everything there is, for
 // debugging. The mouse wheel or Print Screen takes a photo, which the terminal can show later on.
 //
-// A violet key on the terminal leads to the next place. The switch beside the lab's door turns
+// The small coloured keys on the terminal lead to other places. The switch beside the lab's door turns
 // the light off, and a cord in the dark turns it on again.
 //
 // In the lab, and only in flat space, pulling the cable at the back of the terminal turns everything off, and then there is a
@@ -27,6 +27,7 @@
 #include "design.hpp"
 #include "gardener.hpp"
 #include "panel.hpp"
+#include "passage.hpp"
 #include "plants.hpp"
 #include "screen.hpp"
 #include "steps.hpp"
@@ -59,14 +60,15 @@ struct App
     Screen screen{photos};
     bool aiming = false;         // we look at the terminal's screen
     bool nearKeys = false;       // or anywhere at the terminal
-    bool onButton = false;       // or at its violet button
+    std::optional<int> onKey;    // or at one of its coloured keys, see keyPlaces
     bool onSwitch = false;       // or at the light switch in the lab, or the cord in the dark
     bool onCable = false;        // or at the cable behind the terminal
     bool unplug = false;         // which was pulled since the last frame
     CinemaVisit cinema{photos};
     int wheel = 0;               // how far it was turned since the last frame, only for the cinema
     bool flip = false;           // which was pressed since the last frame
-    bool travel = false;         // we want to go to the next place
+    std::optional<int> travel;   // to one of placeLooks
+    bool travelling = false;     // and nothing else can be done meanwhile
     bool leftSnap = false;       // a mouse button went down for the plant since the last frame
     bool rightSnap = false;
     bool middleClick = false;    // the same, but only for the cinema
@@ -85,7 +87,7 @@ static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int
         }
         return;
     }
-    const bool busy = app.shooting || (app.cinema.isUnderWay() && key != GLFW_KEY_TAB);
+    const bool busy = app.shooting || app.travelling || (app.cinema.isUnderWay() && key != GLFW_KEY_TAB);
     if (busy && action != GLFW_RELEASE && key != GLFW_KEY_ESCAPE)
     {
         return;
@@ -168,9 +170,9 @@ static void onMouseButton(GLFWwindow* window, int button, int action, int /*mods
         {
             app.screen.onMouseButton(true);
         }
-        else if (left && app.onButton)
+        else if (left && app.onKey)
         {
-            app.travel = true;
+            app.travel = keyPlaces[*app.onKey];
         }
         else if (left && app.onCable)
         {
@@ -180,7 +182,7 @@ static void onMouseButton(GLFWwindow* window, int button, int action, int /*mods
         {
             app.flip = true;
         }
-        else if (!app.nearKeys && !app.onSwitch && !app.onButton && !app.onCable && (left || button == GLFW_MOUSE_BUTTON_RIGHT))
+        else if (!app.nearKeys && !app.onSwitch && !app.onKey && !app.onCable && (left || button == GLFW_MOUSE_BUTTON_RIGHT))
         {
             // Not at anything, so it is for the plant.
             (left ? app.leftSnap : app.rightSnap) = true;
@@ -284,72 +286,6 @@ private:
     bool rightHand = false;
     bool decided = false;
     bool silent = false;
-};
-
-// The way to the next place: a click, and the terminal and the music are dead. Then white light
-// closes in until nothing else is left, and behind it the place changes.
-class Passage
-{
-public:
-    void start(Music& music, float volume)
-    {
-        if (!isOn)
-        {
-            music.playPassage(volume);
-            isOn = true;
-            changed = false;
-            time = 0.0;
-        }
-    }
-
-    // Returns whether to change the place now.
-    bool update(double seconds)
-    {
-        if (!isOn)
-        {
-            return false;
-        }
-
-        // Making the new place can take a moment, so the first picture of it does not count.
-        time += std::min(seconds, 0.05);
-        isOn = time < allWhite + stayWhite + timeToClear;
-        const bool now = !changed && time > allWhite + 0.05;
-        changed = changed || now;
-        return now;
-    }
-
-    // The terminal is off from the click until we can see it in the new place.
-    bool hasPower() const
-    {
-        return !isOn || time < Music::delay || time > allWhite + stayWhite + 0.7 * timeToClear;
-    }
-
-    bool isUnderWay() const
-    {
-        return isOn;
-    }
-
-    float white() const
-    {
-        if (!isOn)
-        {
-            return 0.0f;
-        }
-        const double rise = std::clamp((time - silence) / (allWhite - silence), 0.0, 1.0);
-        const double clear = std::clamp((time - allWhite - stayWhite) / timeToClear, 0.0, 1.0);
-        return static_cast<float>(rise * rise * (1.0 - glm::smoothstep(0.0, 1.0, clear)));
-    }
-
-private:
-    // Seconds.
-    static constexpr double silence = Music::timeToRing + Music::delay;
-    static constexpr double allWhite = Music::timeToWhite + Music::delay;
-    static constexpr double stayWhite = 0.20;
-    static constexpr double timeToClear = 1.0;
-
-    bool isOn = false;
-    bool changed = false;
-    double time = 0.0;
 };
 
 // The light in the lab. Its switch leads into the dark, where the plant is mold, and the cord
@@ -598,8 +534,7 @@ static void run(GLFWwindow* window, const LSystem& start)
     Lights lights;
     Vanishing vanishing;
     Shoot shoot;
-    float buttonLight = 0.0f;
-    float cableLight = 0.0f;
+    TerminalState terminals;
     DrawTimer drawTimer;
     Music music;
     const glm::dvec3 entrance(0.0, 0.0, 7.0);
@@ -614,9 +549,10 @@ static void run(GLFWwindow* window, const LSystem& start)
         glfwPollEvents();
         const FrameStart::Input input = frameStart.update(app.settings, app.controls);
 
-        if (crossing.isUnderWay())
+        if (crossing.isUnderWay() || passage.isUnderWay())
         {
-            app.leftSnap = app.rightSnap = app.travel = app.flip = app.shoot = app.unplug = false;  // one thing at a time
+            app.leftSnap = app.rightSnap = app.flip = app.shoot = app.unplug = false;  // one thing at a time
+            app.travel.reset();
         }
         // In the cinema everything else stands still, and waits for us.
         if (app.unplug && !passage.isUnderWay() && !gesture.isWaiting())
@@ -690,21 +626,24 @@ static void run(GLFWwindow* window, const LSystem& start)
         app.shooting = shoot.update(input.seconds, renderer, music, app.settings.musicVolume);
         if (app.travel)
         {
-            app.travel = false;
-            passage.start(music, app.settings.musicVolume);
+            if (placeLooks[*app.travel] != picture.look && !gesture.isWaiting() && !app.cinema.isUnderWay())
+            {
+                passage.start(*app.travel, camera, picture, music, app.settings.musicVolume);
+                renderer.prepare(placeLooks[*app.travel]);
+                walker.stand(camera, groundIn(picture.look));
+            }
+            app.travel.reset();
         }
-        if (passage.update(input.seconds))
+        if (const std::optional<int> place = passage.update(input.seconds, music))
         {
-            app.settings.place = placeAfter(app.settings.place);
+            app.settings.place = *place;
         }
-        renderer.prepare(placeLooks[placeAfter(app.settings.place)]);  // where the violet key leads
         if (app.cinema.hasComeBack())
         {
             camera = leavingCurtain(CinemaVisit::curtainIn(camera.geometry()), camera.geometry(), 1.3);
             walker.stand(camera, groundIn(picture.look));
         }
         const bool unplugged = app.cinema.isUnderWay();
-        picture.white = passage.white();
         if (app.flip && !passage.isUnderWay())
         {
             lights.flip(music, app.settings.musicVolume);
@@ -732,13 +671,16 @@ static void run(GLFWwindow* window, const LSystem& start)
         music.setMood(unplugged ? Mood::Velvet : moodOf(picture.look));
         music.setVolume(app.settings.music ? app.settings.musicVolume * (unplugged ? app.cinema.loudness() : musicShareOf(picture.look)) : 0.0f);
 
-        const bool held = app.shooting || app.cinema.holdsUs();
+        const bool held = app.shooting || app.cinema.holdsUs() || passage.isUnderWay();
         const glm::dvec2 look = held ? glm::dvec2(0.0) : input.look;
         camera.turn(look.x, look.y);
         app.cinema.turnUs(camera, terminalPlace(picture.look), input.seconds);
         Walker::Input steps = app.screen.isTyping() || held ? Walker::Input() : readWalkKeys(window, app.controls.jump);
         steps.run = false;  // only walking here
-        walker.update(camera, steps, groundIn(picture.look), input.seconds);
+        if (!passage.isUnderWay())
+        {
+            walker.update(camera, steps, groundIn(picture.look), input.seconds);
+        }
         if (picture.look == Look::Cave)
         {
             camera.stayWithin(static_cast<double>(caveReach));  // farther in it is too dark
@@ -753,44 +695,60 @@ static void run(GLFWwindow* window, const LSystem& start)
         }
         app.controls.jump = false;
         app.cinema.showIn(picture, camera, input.seconds);
+        int width, height;
+        glfwGetFramebufferSize(window, &width, &height);
+        width = std::max(width, 1);
+        height = std::max(height, 1);
+        passage.show(camera, static_cast<double>(width) / static_cast<double>(height), picture, terminals, app.screen, music, app.settings.musicVolume);
+        if (app.travelling && !passage.isUnderWay())
+        {
+            walker.stand(camera, groundIn(picture.look));  // the ground is not as high as where we came from
+        }
+        app.travelling = passage.isUnderWay();
         Motion motion = walker.motion();
         footsteps.update(motion, input.seconds, groundOf(picture.look), music, app.settings.musicVolume);
-        motion.lowered = app.nearKeys ? 1.0f : 0.0f;
+        motion.lowered = app.nearKeys || passage.isUnderWay() ? 1.0f : 0.0f;
         renderer.moveHands(motion, glm::vec2(look), static_cast<float>(input.seconds));
 
         std::optional<glm::vec2> aim;
-        app.onButton = app.onCable = false;
+        app.onKey.reset();
+        app.onCable = false;
         const bool dark = picture.look == Look::Dark;
         app.onSwitch = unplugged ? false : dark ? aimsAtCord(camera, cordPlace()) : picture.look == Look::Lab && aimsAtSwitch(camera);
-        if (passage.hasPower() && picture.showTerminals && !app.shooting)
+        if (!passage.isUnderWay() && picture.showTerminals && !app.shooting)
         {
             const Tree terminal = terminalPlace(picture.look);
             aim = unplugged ? std::nullopt : aimAtTerminal(camera, terminal);
-            app.onButton = !dark && !unplugged && aimsAtButton(camera, terminal);  // in the dark it has none
+            app.onKey = dark || unplugged ? std::nullopt : aimsAtKey(camera, terminal);  // in the dark it has none
+            const bool onScreen = aim && aim->x > 0.0f && aim->x < 1.0f && aim->y > 0.0f && aim->y < 1.0f;
+            if (app.onKey && (onScreen || placeLooks[keyPlaces[*app.onKey]] == picture.look))
+            {
+                app.onKey.reset();  // the screen comes first, or we are there already
+            }
             app.onCable = picture.look == Look::Lab && picture.space == Space::Flat && aimsAtCable(camera, terminal);  // the cinema is only in flat space
         }
         app.nearKeys = aim && aim->x > -0.1f && aim->x < 1.1f && aim->y > -0.1f && aim->y < 2.2f;
-        app.aiming = aim && aim->x > -0.1f && aim->x < 1.1f && aim->y > -0.1f && aim->y < 1.1f;
+        app.aiming = aim && aim->x > -0.1f && aim->x < 1.1f && aim->y > -0.1f && aim->y < 1.1f && !app.onKey;
         const float quickly = 1.0f - std::exp(-14.0f * static_cast<float>(input.seconds));
-        buttonLight += ((app.onButton ? 1.0f : 0.0f) - buttonLight) * quickly;
-        cableLight += ((!app.onCable ? 0.0f : unplugged ? 0.2f : 1.0f) - cableLight) * quickly;
+        for (int i = 0; i < terminals.keys.length(); ++i)
+        {
+            terminals.keys[i] += ((app.onKey == i ? 1.0f : 0.0f) - terminals.keys[i]) * quickly;
+        }
+        terminals.cable += ((!app.onCable ? 0.0f : unplugged ? 0.2f : 1.0f) - terminals.cable) * quickly;
         picture.switchGlow += ((app.onSwitch ? 1.0f : 0.0f) - picture.switchGlow) * quickly;
 
         // The cord is there before the mold glows, so that you know the way out.
         const float cordGlow = dark ? (app.onSwitch ? 1.0f : 0.35f) * picture.terminalGlow : 0.0f;
         picture.cordGlow += (cordGlow - picture.cordGlow) * quickly;
-        renderer.setScreen(passage.hasPower() && app.cinema.hasPower() ? app.screen.picture() : 0, buttonLight, cableLight);
-        app.screen.draw(design, app.settings, aim, input.seconds, gardener.message(), gardener.failed(), app.onButton);
+        app.screen.draw(design, app.settings, aim, input.seconds, gardener.message(), gardener.failed());
+        terminals.screen = app.cinema.hasPower() ? app.screen.picture() : 0;
+        renderer.setTerminals(terminals);
         if (app.screen.pressed)
         {
             music.playKey(*app.screen.pressed, app.settings.musicVolume);
             app.screen.pressed.reset();
         }
 
-        int width, height;
-        glfwGetFramebufferSize(window, &width, &height);
-        width = std::max(width, 1);
-        height = std::max(height, 1);
         if (app.shoot && !passage.isUnderWay())
         {
             // The world as we see it now, but without our hands. The camera comes out afterwards.

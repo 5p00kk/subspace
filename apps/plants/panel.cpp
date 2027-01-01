@@ -3,6 +3,7 @@
 #include "shared/widgets.hpp"
 
 #include <iterator>
+#include <span>
 
 using namespace engine;
 
@@ -113,13 +114,18 @@ bool Panel::draw(Settings& settings, bool mouseCaptured, double drawingTime, con
         const bool onlyDark = settings.growth == Growth::Mold;
         ImGui::BeginDisabled(onlyDark);
         widgets::heading("Place");
-        const char* places[] = {"Lab", "Beach", "Jungle", "Cave", "Moon"};
-        static_assert(std::size(places) == placeCount);
         const int none = -1;  // the choice for trees is kept, but does not count now
         int place = onlyDark ? none : settings.place;
-        if (widgets::choice("place", places, place))
+        const std::span<const char* const> names(placeNames);
+        const int inFirstRow = 2;  // the names are long
+        int placeBelow = place - inFirstRow;
+        if (widgets::choice("place", names.first(inFirstRow), place))
         {
             settings.place = place;
+        }
+        else if (widgets::choice("place below", names.subspan(inFirstRow), placeBelow))
+        {
+            settings.place = placeBelow + inFirstRow;
         }
         widgets::gap();
 

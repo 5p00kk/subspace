@@ -370,11 +370,9 @@ Nature::~Nature()
     }
 }
 
-void Nature::setScreen(GLuint picture, float button, float cable)
+void Nature::setTerminals(const TerminalState& state)
 {
-    screen = picture;
-    buttonLight = button;
-    cableLight = cable;
+    terminals = state;
 }
 
 void Nature::setOutage(float amount, const std::optional<Curtain>& behind)
@@ -400,16 +398,18 @@ void Nature::use(GLuint program, Geometry geometry) const
     setTexture(program, "treeEdges", unit++, GL_TEXTURE_BUFFER, textures[2]);
     setTexture(program, "sandShadow", unit++, GL_TEXTURE_2D, light.shadow);
     setTexture(program, "treeLight", unit++, GL_TEXTURE_BUFFER, light.treeLight);
-    setTexture(program, "screenPicture", unit++, GL_TEXTURE_2D, screen);
+    setTexture(program, "screenPicture", unit++, GL_TEXTURE_2D, terminals.screen);
     if (sunMap.texture != 0)
     {
         setTexture(program, "sunMap", unit++, GL_TEXTURE_2D, sunMap.texture);
         setUniform(program, "sunFrame", sunMap.frame);
         setTexture(program, "moonNoiseCube", unit++, GL_TEXTURE_3D, sunMap.noise);
     }
-    setUniform(program, "screenIsOn", screen != 0);
-    setUniform(program, "buttonLight", buttonLight);
-    setUniform(program, "cableLight", cableLight);
+    setUniform(program, "screenIsOn", terminals.screen != 0 && terminals.power > 0.0f);
+    setUniform(program, "screenGlitch", terminals.glitch);
+    setUniform(program, "screenPower", terminals.power);
+    setUniform(program, "keyLights", terminals.keys);
+    setUniform(program, "cableLight", terminals.cable);
     setUniform(program, "outage", outage);
     setUniform(program, "curtainLight", curtain ? curtain->light : 0.0f);
     if (curtain)

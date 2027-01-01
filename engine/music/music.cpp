@@ -248,7 +248,9 @@ private:
     int sample = 0;
 };
 
-class Passage
+// Bzzzt, and again bzzzt, and then the tube goes out. While it buzzes the music is stuck: the same
+// short piece of it comes again and again.
+class Breakdown
 {
 public:
     void start(float volume)
@@ -256,45 +258,80 @@ public:
         loudness = volume;
         sample = 0;
         turn = 0.0;
-        music = 0.0f;
+        stuck = 0.0f;
     }
 
-    // How much of the music is left.
-    float musicShare() const
+    void addTo(float& one, float& other)
     {
-        return music;
-    }
-
-    float next()
-    {
-        const float seconds = static_cast<float>(sample) / static_cast<float>(MusicSynth::sampleRate);
-        const float white = static_cast<float>(Music::timeToWhite);
-        if (loudness <= 0.0f || seconds > white)
+        if (loudness <= 0.0f)
         {
-            music += (1.0f - music) / (0.7f * static_cast<float>(MusicSynth::sampleRate));
+            return;
         }
-        if (loudness <= 0.0f || seconds > white + 2.0f)
-        {
-            return 0.0f;
-        }
+        const float rate = static_cast<float>(MusicSynth::sampleRate);
+        const double seconds = static_cast<double>(sample) / static_cast<double>(MusicSynth::sampleRate);
         ++sample;
-
-        // A heavy switch: it snaps over, and hits its stop a little later.
-        const float click = 0.55f * knock(random, seconds, 190.0f) + 0.75f * knock(random, seconds - 0.055f, 120.0f);
-
-        // The ringing in the ears: two high tones close together.
-        const float silence = static_cast<float>(Music::timeToRing);
-        const float rise = std::clamp((seconds - silence) / (white - silence), 0.0f, 1.0f);
-        const float fade = std::exp(-3.5f * std::max(seconds - white, 0.0f)) * std::min((white + 2.0f - seconds) / 0.2f, 1.0f);
-        turn += 6.283185307 * (1500.0 + 1500.0 * static_cast<double>(rise)) / static_cast<double>(MusicSynth::sampleRate);
-        const float ringing = static_cast<float>(std::sin(turn) + 0.6 * std::sin(1.004 * turn) + 0.25 * std::sin(0.5 * turn));
-        return loudness * (click + 0.16f * rise * rise * fade * ringing);
+        if (seconds > Music::timeToCut + 0.6)
+        {
+            loudness = 0.0f;
+            return;
+        }
+        float own = 0.4f * knock(random, static_cast<float>(seconds), 260.0f);  // the key
+        if (seconds < Music::timeToCut)
+        {
+            const bool buzzes = (seconds > Music::firstBuzz && seconds < Music::firstBuzzEnd) || seconds > Music::secondBuzz;
+            if (buzzes && stuck <= 0.0f)
+            {
+                at = 0;
+                filled = 0;
+            }
+            stuck = std::clamp(stuck + (buzzes ? 1.0f : -1.0f) / (0.008f * rate), 0.0f, 1.0f);
+            if (stuck > 0.0f)
+            {
+                // The first time round it is still the music itself.
+                if (filled < piece.size())
+                {
+                    piece[filled] = {one, other};
+                    ++filled;
+                }
+                const float edge = std::min({static_cast<float>(at), static_cast<float>(piece.size() - at), 100.0f}) / 100.0f;
+                one += stuck * (edge * piece[at][0] - one);
+                other += stuck * (edge * piece[at][1] - other);
+                at = (at + 1) % piece.size();
+                own += stuck * hum(rate);
+            }
+        }
+        else
+        {
+            // A clunk, and a faint whistle that falls as the picture shrinks.
+            const float after = static_cast<float>(seconds - Music::timeToCut);
+            one = other = 0.0f;
+            turn += 6.283185307 * static_cast<double>(300.0f + 3200.0f * std::exp(-9.0f * after)) / static_cast<double>(rate);
+            own += 0.8f * knock(random, after, 75.0f) + 0.03f * std::min(after / 0.005f, 1.0f) * std::exp(-7.0f * after) * static_cast<float>(std::sin(turn));
+        }
+        one += loudness * own;
+        other += loudness * own;
     }
 
 private:
+    // Electricity where it should not be, like a loose contact.
+    float hum(float rate)
+    {
+        turn += 6.283185307 * 100.0 / static_cast<double>(rate);
+        float sum = 0.0f;
+        for (const int part : {1, 2, 3, 5, 8, 12})
+        {
+            sum += static_cast<float>(std::sin(static_cast<double>(part) * turn)) / std::sqrt(static_cast<float>(part));
+        }
+        const float trembling = 0.75f + 0.25f * static_cast<float>(std::sin(0.23 * turn));
+        return 0.13f * trembling * sum;
+    }
+
     std::minstd_rand random;
+    std::vector<std::array<float, 2>> piece = std::vector<std::array<float, 2>>(static_cast<std::size_t>(MusicSynth::sampleRate) * 7 / 100);
+    std::size_t filled = 0;
+    std::size_t at = 0;
+    float stuck = 0.0f;  // from 0 to 1
     float loudness = 0.0f;
-    float music = 1.0f;
     double turn = 0.0;
     int sample = 0;
 };
@@ -455,9 +492,9 @@ void Music::playDeepSnap(float volume)
     wantedDeepSnap = volume;
 }
 
-void Music::playPassage(float volume)
+void Music::playBreakdown(float volume)
 {
-    wantedPassage = volume;
+    wantedBreakdown = volume;
 }
 
 void Music::playShutter(float volume)
@@ -581,7 +618,7 @@ void Music::play()
     float volume = 0.0f;
     Snap snap;
     DeepSnap deepSnap;
-    Passage passage;
+    Breakdown breakdown;
     Switch lightSwitch;
     Shutter shutter;
     PowerCut powerCut;
@@ -617,10 +654,10 @@ void Music::play()
         {
             snap.start(loudness);
         }
-        const float passing = wantedPassage.exchange(0.0f);
-        if (passing > 0.0f)
+        const float breaking = wantedBreakdown.exchange(0.0f);
+        if (breaking > 0.0f)
         {
-            passage.start(passing);
+            breakdown.start(breaking);
         }
         const float beeping = wantedBeep.exchange(0.0f);
         if (beeping > 0.0f)
@@ -688,15 +725,18 @@ void Music::play()
             {
                 samples[i + ear] = (1.0f - roomShare) * musicLoudness * samples[i + ear] + roomShare * loudnessOf(Mood::Room) * roomSamples[i + ear];
             }
-            const float loud = passage.next() + lightSwitch.next() + shutter.next() + beep.next() + powerCut.next() + cloth.next() + seat.next() + keyboard.next();
+            const float loud = lightSwitch.next() + shutter.next() + beep.next() + powerCut.next() + cloth.next() + seat.next() + keyboard.next();
             const float goingDown = 1.0f / (0.03f * static_cast<float>(MusicSynth::sampleRate));
             const float comingBack = 1.0f / (2.0f * static_cast<float>(MusicSynth::sampleRate));
             heardShare = std::clamp(heardShare + (hushed ? -goingDown : comingBack), 0.0f, 1.0f);
-            const float music = volume * passage.musicShare() * heardShare * heardShare;
+            const float music = volume * heardShare * heardShare;
+            samples[i] *= music;
+            samples[i + 1] *= music;
+            breakdown.addTo(samples[i], samples[i + 1]);
             const float click = snap.next();          // the left hand
             const float deepClick = deepSnap.next();  // the right one
-            samples[i] = samples[i] * music + loud + click + 0.8f * deepClick;
-            samples[i + 1] = samples[i + 1] * music + loud + 0.8f * click + deepClick;
+            samples[i] += loud + click + 0.8f * deepClick;
+            samples[i + 1] += loud + 0.8f * click + deepClick;
             footsteps.addTo(samples[i], samples[i + 1]);
             float left = 0.0f;
             float right = 0.0f;

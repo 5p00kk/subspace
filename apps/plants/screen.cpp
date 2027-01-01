@@ -252,7 +252,7 @@ static bool field(const char* id, std::string& text, float size)
     return different;
 }
 
-void Screen::drawContents(Design& design, Settings& settings, const std::string& message, bool failed, bool onButton)
+void Screen::drawContents(Design& design, Settings& settings, const std::string& message, bool failed)
 {
     const ImVec2 top = ImGui::GetCursorScreenPos();
     write(top.x, top.y, 1.0f, "FLORA-83");
@@ -341,8 +341,7 @@ void Screen::drawContents(Design& design, Settings& settings, const std::string&
 
     ImGui::SetCursorScreenPos(ImVec2(margin, height - below));
     line();
-    std::string text = onButton                  ? "CLICK TO GO SOMEWHERE ELSE"
-                       : !design.mistake.empty() ? design.mistake
+    std::string text = !design.mistake.empty() ? design.mistake
                        : changed               ? "CHANGED. LMB TO GROW IT"
                        : failed                ? message
                        : surprise              ? design.randomKind == RandomKind::Wild ? "LMB FOR A WILD PLANT" : "LMB FOR A RANDOM PLANT"
@@ -364,7 +363,43 @@ static void writeStatus(std::string text, const char* help)
     write(corner.x, corner.y + 1.2f * row, dim, help);
 }
 
-void Screen::drawPhotos(bool onButton)
+void Screen::drawBoot() const
+{
+    const double since = boot->seconds;
+    const struct
+    {
+        double when;
+        const char* text;
+    } lines[] = {{0.08, "FLORA-83"}, {0.18, "64K OK"}, {0.30, "SIGNAL FOUND"}};
+    float y = 56.0f;
+    for (const auto& [when, text] : lines)
+    {
+        if (since > when)
+        {
+            write(28.0f, y, normal, text);
+        }
+        y += row;
+    }
+
+    // The name is typed, as large as it fits.
+    const std::string name = upper(boot->place);
+    const auto typed = static_cast<std::size_t>(std::clamp((since - 0.45) / 0.028, 0.0, static_cast<double>(name.size())));
+    ImFont* font = ImGui::GetFont();
+    const float usual = ImGui::GetFontSize();
+    const float size = std::min(usual * (width - 56.0f) / ImGui::CalcTextSize(name.c_str()).x, 3.4f * usual);
+    const float wide = ImGui::CalcTextSize(name.c_str()).x * size / usual;
+    const ImVec2 corner(0.5f * (width - wide), 0.5f * height - 0.5f * size + 8.0f);
+    const std::string shown = name.substr(0, typed);
+    ImDrawList* list = ImGui::GetWindowDrawList();
+    list->AddText(font, size, corner, bright(1.0f), shown.c_str());
+    if (since > 0.42 && std::fmod(since, 0.5) < 0.3)
+    {
+        const float x = corner.x + ImGui::CalcTextSize(shown.c_str()).x * size / usual + 2.0f;
+        list->AddRectFilled(ImVec2(x, corner.y + 0.12f * size), ImVec2(x + 0.45f * size, corner.y + 0.92f * size), bright(1.0f));
+    }
+}
+
+void Screen::drawPhotos()
 {
     const std::vector<Photos::Photo>& all = photos.all();
     photo = std::min(photo, all.size() - 1);
@@ -448,7 +483,7 @@ void Screen::drawPhotos(bool onButton)
     }
     const bool failed = !photos.mistake().empty();
     write(top.x, y, asking || failed ? 1.0f : dim,
-          onButton ? "> CLICK TO GO SOMEWHERE ELSE" : asking ? "> CLICK AGAIN TO DELETE IT FOR GOOD" : failed ? upper(photos.mistake()).c_str() : line.c_str());
+          asking ? "> CLICK AGAIN TO DELETE IT FOR GOOD" : failed ? upper(photos.mistake()).c_str() : line.c_str());
 
     // Only now, because everything above is about this photo.
     if (gone)
@@ -459,7 +494,7 @@ void Screen::drawPhotos(bool onButton)
 }
 
 void Screen::draw(Design& design, Settings& settings, const std::optional<glm::vec2>& pointer, double seconds,
-                  const std::string& message, bool failed, bool onButton)
+                  const std::string& message, bool failed)
 {
     const UseContext use(context);
     ImGuiIO& io = ImGui::GetIO();
@@ -488,13 +523,17 @@ void Screen::draw(Design& design, Settings& settings, const std::optional<glm::v
     ImGui::SetNextWindowSize(io.DisplaySize);
     ImGui::Begin("terminal", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                                           ImGuiWindowFlags_NoNav);
-    if (onPhotos && !photos.all().empty())
+    if (boot)
     {
-        drawPhotos(onButton);
+        drawBoot();
+    }
+    else if (onPhotos && !photos.all().empty())
+    {
+        drawPhotos();
     }
     else
     {
-        drawContents(design, settings, message, failed, onButton);
+        drawContents(design, settings, message, failed);
     }
 
     // A click is one key. While a slider moves, somebody types very fast.

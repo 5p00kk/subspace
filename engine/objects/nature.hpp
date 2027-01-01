@@ -7,6 +7,7 @@
 #include "engine/objects/ground_textures.hpp"
 #include "engine/objects/mold_mesh.hpp"
 #include "engine/objects/moon_land.hpp"
+#include "engine/objects/terminal.hpp"
 #include "engine/objects/tree_model.hpp"
 
 #include <optional>
@@ -42,8 +43,7 @@ public:
     // by bit in the next few calls of prepare(). Call this before it.
     void showTerminals(bool show);
 
-    // What is on the screens of terminals, and how brightly their buttons and cables shine.
-    void setScreen(GLuint picture, float button, float cable);
+    void setTerminals(const TerminalState& state);
 
     // See RenderSettings.
     void setOutage(float amount, const std::optional<Curtain>& behind);
@@ -133,10 +133,8 @@ private:
     GLuint textures[3] = {};  // triangles, nodes, edges
     GLuint buffers[3] = {};
     GLuint vertexArray = 0;
-    GLuint screen = 0;
+    TerminalState terminals;
     SunMap sunMap;
-    float buttonLight = 0.0f;
-    float cableLight = 0.0f;
     float outage = 0.0f;
     std::optional<Curtain> curtain;
 };

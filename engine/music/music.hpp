@@ -43,11 +43,14 @@ public:
     // Stops the music and the sound of the room at once, and lets them come back slowly.
     void hush(bool quiet);
 
-    // A loud click that cuts the music off. After a moment of silence a ringing rises, for
-    // "timeToWhite" seconds in all. Then it fades, and the music slowly comes back.
-    void playPassage(float volume);
-    static constexpr double timeToWhite = 1.4;
-    static constexpr double timeToRing = 0.3;  // after the click
+    // The computer breaks down, and what we hear with it: a buzz in which the music gets stuck, a short
+    // break, another buzz, and then it all stops with a clunk. What comes then is silence, if the
+    // music is hushed by then.
+    void playBreakdown(float volume);
+    static constexpr double firstBuzz = 0.76;  // seconds after the start
+    static constexpr double firstBuzzEnd = 1.08;
+    static constexpr double secondBuzz = 1.52;
+    static constexpr double timeToCut = 1.88;
 
     // The computer comes on, or goes off.
     void playBeep(bool on, float volume);
@@ -91,7 +94,7 @@ private:
     std::atomic<int> wantedStage{1};
     std::atomic<float> wantedGroupSnap{0.0f};
     std::atomic<float> wantedDeepSnap{0.0f};
-    std::atomic<float> wantedPassage{0.0f};
+    std::atomic<float> wantedBreakdown{0.0f};
     std::atomic<float> wantedSwitch{0.0f};
     std::atomic<float> wantedPowerCut{0.0f};
     std::atomic<float> wantedCloth{0.0f};
