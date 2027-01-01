@@ -28,7 +28,7 @@ struct PhotoNotes
     std::vector<std::pair<std::string, std::string>> facts;
 };
 
-// Photos of plants and of other things. Each one is a PNG in a folder, next to a text file of the same name with
+// Photos of plants and of other things, and videos of the slime mold. Each one is a PNG or MP4 in a folder, next to a text file of the same name with
 // what is known about it. Those from earlier are there from the start.
 class Photos
 {
@@ -41,6 +41,9 @@ public:
     // Adds one. It is written on another thread.
     void take(const PhotoNotes& notes, engine::Picture picture);
 
+    // Adds a video that is in the folder already.
+    void addVideo(const std::string& path, const PhotoNotes& notes);
+
     // Call once per frame. Whatever other threads have finished arrives here.
     void update();
 
@@ -51,6 +54,8 @@ public:
         PhotoNotes notes;
     };
     const std::vector<Photo>& all() const;  // the oldest one first
+
+    std::vector<std::size_t> plants() const;  // which of them show a plant that can grow again
 
     // Deletes both of its files for good.
     void remove(std::size_t index);

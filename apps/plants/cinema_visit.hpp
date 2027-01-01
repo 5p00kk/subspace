@@ -2,6 +2,7 @@
 
 #include "engine/core/camera.hpp"
 #include "engine/core/screenshot.hpp"
+#include "engine/core/video_player.hpp"
 #include "engine/core/walker.hpp"
 #include "engine/music/music.hpp"
 #include "engine/objects/curtain.hpp"
@@ -15,7 +16,7 @@
 #include <optional>
 #include <string>
 
-// Throws one photo after the other onto a screen, in all of their colours. The light goes out
+// Throws one photo after the other onto a screen, in all of their colours. Videos run over and over. The light goes out
 // while it changes them.
 class Projector
 {
@@ -29,6 +30,9 @@ public:
     // it is not "on".
     void update(const std::string& path, bool on, double seconds);
 
+    // Lets go of what is shown, as nobody watches.
+    void stop();
+
     GLuint picture() const;  // 0 if there is none
     float shape() const;
     float brightness() const;
@@ -38,10 +42,15 @@ private:
 
     std::future<engine::Picture> loading;
     std::string loadingPath;
+    std::unique_ptr<engine::VideoPlayer> nextVideo;
+    std::string nextVideoPath;
+    std::unique_ptr<engine::VideoPlayer> video;  // if that is shown
     std::string shown;
     bool somethingShown = false;  // even if that is the empty screen
     GLuint texture = 0;
     bool usable = false;
+    int textureWidth = 0;
+    int textureHeight = 0;
     float pictureShape = 1.0f;
     float light = 0.0f;
 };
@@ -98,9 +107,16 @@ public:
         bool leftClick = false;
         bool rightClick = false;
         bool lock = false;
-        int wheel = 0;  // how many clicks it was turned
+        bool askToDelete = false;  // what we see, which only works while the view is locked
+        bool yes = false;          // the answers to that
+        bool no = false;
+        int wheel = 0;  // how many clicks it was turned, or how often an arrow was pressed
     };
     void update(const Input& input, double seconds, engine::Music& music, float volume);
+
+    // Whether our view rests on the screen. Letters do not make us walk then.
+    bool isLocked() const;
+    bool isAsking() const;  // whether it shall really be deleted
     void draw(int width, int height);
 
 private:
@@ -126,6 +142,7 @@ private:
     void sit(const Input& input, double seconds, engine::Music& music, float volume);
     void holdView(const glm::dvec2& look, double seconds);
     void change(int step, engine::Music& music, float volume);
+    void deleteShown(engine::Music& music, float volume);
 
     Photos& photos;
     Projector projector;
@@ -137,6 +154,8 @@ private:
     Body body = Body::Walking;
     double time = 0.0;  // seconds since the stage began
     double sitting = 0.0;
+    std::unique_ptr<Overlay> overlay;
+    bool asking = false;    // see isAsking()
     bool locked = false;    // our view rests on the photo, whatever the mouse does
     float straight = 0.0f;  // from 0 to 1, how much the view is straightened
     std::size_t index = 0;

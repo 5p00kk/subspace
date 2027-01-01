@@ -66,6 +66,9 @@ public:
     // What to tell the user: progress, the finished file, or what went wrong.
     std::string status(double now) const;
 
+    // The path of a video, once after it is finished. Otherwise empty.
+    std::string takeSaved();
+
 private:
     using Pixels = std::shared_ptr<std::vector<std::uint8_t>>;
 
@@ -106,6 +109,7 @@ private:
     std::deque<Pixels> queue;
     bool complete = false;  // no more pictures will come
     std::string message;
+    std::string saved;
 };
 
 } // namespace engine

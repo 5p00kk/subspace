@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <string>
 
 // What the computer beside the slime mold shows: the mold itself, and how to control it.
 class PhysarumComputer
@@ -30,6 +31,15 @@ public:
     void restart();
     void startOrPause();
     void startOrStopFilm();  // a video of the mold, in the folder of the photos
+    void stopFilm();
+
+    struct Film
+    {
+        std::string path;
+        PhotoNotes notes;
+    };
+    std::optional<Film> takeFilm();  // once after it is saved
+
     engine::Picture photo();  // of the mold alone
     PhotoNotes notes() const;
     bool waits() const;  // for us to let it grow
@@ -54,6 +64,7 @@ private:
 
     engine::Physarum& mold;
     engine::MoldFilm film{PROJECT_FOLDER "/recordings"};
+    PhotoNotes filmNotes;  // of the last one
     engine::PhysarumRules rules;
     std::optional<std::size_t> preset;  // unless a rule was changed since
     std::size_t colorNumber = 0;

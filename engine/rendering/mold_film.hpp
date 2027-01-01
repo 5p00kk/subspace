@@ -35,6 +35,8 @@ public:
 
     // How long the video is, or for some seconds what has become of it. Otherwise empty.
     std::string news() const;
+    double length() const;  // of the video so far, in seconds
+    std::string takeSaved();  // see Recorder
 
 private:
     void paint(const Physarum& mold, const MoldColor& color, const glm::ivec2& size);

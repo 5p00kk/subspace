@@ -136,4 +136,14 @@ std::string MoldFilm::news() const
     return messageAge < 10.0 ? message.substr(0, message.find('\n')) : std::string();
 }
 
+double MoldFilm::length() const
+{
+    return recorder.length();
+}
+
+std::string MoldFilm::takeSaved()
+{
+    return recorder.takeSaved();
+}
+
 } // namespace engine

@@ -11,7 +11,7 @@ static const double twoPi = 6.283185307179586;
 static const double secondsPerSample = 1.0 / LabRoom::sampleRate;
 static const float passed = static_cast<float>(secondsPerSample);
 
-static const float fanLevel = 0.35f;  // it sounds about half as loud as at 1, and the glitches stay as they are
+static const float fanLevel = 1.0f;  // at 0.35 it can hardly be heard; the glitches stay as they are
 
 static float sine(double phase)
 {

@@ -32,3 +32,21 @@ private:
     GLuint framebuffer = 0;
     std::string shown = "nothing yet";
 };
+
+// Text over the finished picture, in the window: a small, dim note in the lower right corner, and maybe a question in the lower
+// middle with the keys that answer it.
+class Overlay
+{
+public:
+    Overlay();
+    ~Overlay();
+    Overlay(const Overlay&) = delete;
+    Overlay& operator=(const Overlay&) = delete;
+
+    // An empty question is for none.
+    void draw(const std::string& note, const std::string& question, const std::string& keys, int windowWidth, int windowHeight);
+
+private:
+    ImGuiContext* context;
+    ImFont* font = nullptr;
+};

@@ -104,14 +104,14 @@ void Screen::drawContents(Design& design, Settings& settings, const std::string&
 {
     const ImVec2 top = ImGui::GetCursorScreenPos();
     write(top.x, top.y, 1.0f, "FLORA-83");
-    if (!photos.all().empty())
+    if (const std::size_t count = photos.plants().size(); count > 0)
     {
-        const std::string name = "PHOTOS " + std::to_string(photos.all().size());
+        const std::string name = "PHOTOS " + std::to_string(count);
         ImGui::SetCursorScreenPos(ImVec2(width - margin - ImGui::CalcTextSize(name.c_str()).x - 2.0f * letter, top.y - 2.0f));
         if (word(name.c_str(), false, true))
         {
             onPhotos = true;
-            photo = photos.all().size() - 1;
+            photo = count - 1;
         }
         ImGui::SetCursorScreenPos(top);
     }
@@ -248,9 +248,12 @@ void Screen::drawLoading() const
 
 void Screen::drawPhotos()
 {
-    const std::vector<Photos::Photo>& all = photos.all();
+    const std::vector<std::size_t> all = photos.plants();
     photo = std::min(photo, all.size() - 1);
-    const Photos::Photo& shown = all[photo];
+    const std::size_t number = all[photo];  // in all photos
+    const Photos::Photo& shown = photos.all()[number];
+    const PlantRecord& plant = *shown.notes.plant;
+    const LSystem& system = plant.system;
 
     // Which one, and where to go from here.
     const ImVec2 top = ImGui::GetCursorScreenPos();
@@ -265,9 +268,9 @@ void Screen::drawPhotos()
         ++photo;
         sureUntil = 0.0;
     }
-    if (shown.notes.plant && word("GROW THIS"))
+    if (word("GROW THIS"))
     {
-        again = shown.notes.plant;
+        again = plant;
         onPhotos = false;
     }
     bool gone = false;
@@ -282,15 +285,15 @@ void Screen::drawPhotos()
         onPhotos = false;
         sureUntil = 0.0;
     }
-    const std::string number = std::to_string(photo + 1) + "/" + std::to_string(all.size());
-    write(width - margin - ImGui::CalcTextSize(number.c_str()).x, top.y - 1.0f, normal, number.c_str());
+    const std::string place = std::to_string(photo + 1) + "/" + std::to_string(all.size());
+    write(width - margin - ImGui::CalcTextSize(place.c_str()).x, top.y - 1.0f, normal, place.c_str());
 
     const float most = 148.0f;  // of its height
     const float left = 0.5f * (width - most * 16.0f / 9.0f);
     const ImVec2 corner(left, top.y + 1.2f * row);
     const ImVec2 end(width - left, corner.y + most);
     ImDrawList* list = ImGui::GetWindowDrawList();
-    if (const GLuint picture = photos.picture(photo))
+    if (const GLuint picture = photos.picture(number))
     {
         const float wide = std::min(most * photos.shape(), end.x - corner.x);
         const float high = wide / photos.shape();
@@ -310,38 +313,22 @@ void Screen::drawPhotos()
         write(top.x, y, light, upper(text).c_str());
         y += 13.0f;
     };
-    std::string line;
-    if (shown.notes.plant)
-    {
-        const PlantRecord& plant = *shown.notes.plant;
-        const LSystem& system = plant.system;
-        std::snprintf(text, sizeof(text), "%s  %s %s", shown.date.c_str(), plant.growth == Growth::Mold ? "dark" : placeNames[plant.place],
-                      plant.space == Space::Hyperbolic ? "hyperbolic" : "flat");
-        next(normal);
-        std::snprintf(text, sizeof(text), "steps %d  angle %.1f  F %.2f", system.steps, static_cast<double>(system.angle), static_cast<double>(system.step));
-        next(normal);
-        std::snprintf(text, sizeof(text), "thickness %.2f  leaf %.2f  vary %d", static_cast<double>(system.thickness / usualThickness),
-                      static_cast<double>(system.leafSize / usualLeafSize), varietyOf(system.variation));
-        next(normal);
+    std::snprintf(text, sizeof(text), "%s  %s %s", shown.date.c_str(), plant.growth == Growth::Mold ? "dark" : placeNames[plant.place],
+                  plant.space == Space::Hyperbolic ? "hyperbolic" : "flat");
+    next(normal);
+    std::snprintf(text, sizeof(text), "steps %d  angle %.1f  F %.2f", system.steps, static_cast<double>(system.angle), static_cast<double>(system.step));
+    next(normal);
+    std::snprintf(text, sizeof(text), "thickness %.2f  leaf %.2f  vary %d", static_cast<double>(system.thickness / usualThickness),
+                  static_cast<double>(system.leafSize / usualLeafSize), varietyOf(system.variation));
+    next(normal);
 
-        // As much of the main rule as fits.
-        const auto rule = system.rules.find('X');
-        line = rule != system.rules.end() ? "X = " + rule->second : "";
-        const std::size_t letters = static_cast<std::size_t>((width - 2.0f * margin) / letter);
-        if (line.size() > letters)
-        {
-            line = line.substr(0, letters - 3) + "...";
-        }
-    }
-    else
+    // As much of the main rule as fits.
+    const auto rule = system.rules.find('X');
+    std::string line = rule != system.rules.end() ? "X = " + rule->second : "";
+    const std::size_t letters = static_cast<std::size_t>((width - 2.0f * margin) / letter);
+    if (line.size() > letters)
     {
-        std::snprintf(text, sizeof(text), "%s", shown.date.c_str());
-        next(normal);
-        for (std::size_t i = 0; i < shown.notes.facts.size() && i < 2; ++i)
-        {
-            std::snprintf(text, sizeof(text), "%s: %s", shown.notes.facts[i].first.c_str(), shown.notes.facts[i].second.c_str());
-            next(normal);
-        }
+        line = line.substr(0, letters - 3) + "...";
     }
     const bool failed = !photos.mistake().empty();
     write(top.x, y, asking || failed ? 1.0f : dim,
@@ -350,8 +337,8 @@ void Screen::drawPhotos()
     // Only now, because everything above is about this photo.
     if (gone)
     {
-        photos.remove(photo);
-        onPhotos = !photos.all().empty();
+        photos.remove(number);
+        onPhotos = !photos.plants().empty();
     }
 }
 
@@ -379,7 +366,7 @@ void Screen::draw(Design& design, Settings& settings, const std::optional<glm::v
     {
         drawBoot();
     }
-    else if (onPhotos && !photos.all().empty())
+    else if (onPhotos && !photos.plants().empty())
     {
         drawPhotos();
     }

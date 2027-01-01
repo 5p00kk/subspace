@@ -12,9 +12,9 @@
 // everything slows down and the lamps go out. A cord in the dark turns the light on again.
 //
 // Somewhere on the walls of the corridor is a light switch. It turns everything off, and then there is a
-// curtain at the far end. It leads to a cinema that shows all photos. Click the seat under the
-// lamp to sit down. Our view then rests on the photo, and L frees it or
-// brings it back. The left and right buttons and the wheel change the photo, and walking
+// curtain at the far end. It leads to a cinema that shows all photos and videos of the mold. Click the seat under the
+// lamp to sit down. L rests our view on the screen, or frees it again. Then D deletes what we see, after a question.
+// The left and right buttons, the arrows and the wheel change the photo. Walking, while the view is free,
 // stands up again. The gap in the curtain behind you leads back.
 //
 // The slime mold grows on a big screen. Choose one on the computer there. The left
@@ -85,6 +85,9 @@ struct App
     bool failing = false;        // the same while the lamps of the lab go out
     bool leftSnap = false;       // a mouse button went down for the plant since the last frame
     bool rightSnap = false;
+    bool askToDelete = false;    // see CinemaVisit::Input
+    bool yes = false;
+    bool no = false;
     bool lock = false;           // the same for L, which rests our view on the screen of the cinema or the mold
     bool shoot = false;          // so did the wheel, or Print Screen, for a photo
     bool shooting = false;       // the camera is out, and nothing else can be done
@@ -105,6 +108,20 @@ static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int
     {
         app.lock = true;
         return;
+    }
+    if (app.cinema.isAway() && action == GLFW_PRESS && !Menu::wantsKeyboard())
+    {
+        const bool enter = key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER;
+        if (key == GLFW_KEY_LEFT || key == GLFW_KEY_RIGHT)
+        {
+            app.wheel += key == GLFW_KEY_LEFT ? 1 : -1;
+        }
+        app.askToDelete = app.askToDelete || (key == GLFW_KEY_D && app.cinema.isLocked());
+        if (app.cinema.isAsking() && (enter || key == GLFW_KEY_ESCAPE))
+        {
+            (enter ? app.yes : app.no) = true;
+            return;
+        }
     }
     const bool busy = app.shooting || app.travelling || app.failing || (app.cinema.isUnderWay() && key != GLFW_KEY_TAB);
     if (busy && action != GLFW_RELEASE && key != GLFW_KEY_ESCAPE)
@@ -785,6 +802,10 @@ static void run(GLFWwindow* window, const LSystem& start)
         glfwPollEvents();
         const FrameStart::Input input = frameStart.update(app.settings, app.controls);
 
+        if (const auto film = app.physarum ? app.physarum->takeFilm() : std::nullopt)
+        {
+            app.photos.addVideo(film->path, film->notes);
+        }
         app.failing = lights.isFailing();
         if (crossing.isUnderWay() || passage.isUnderWay() || app.failing)
         {
@@ -808,7 +829,10 @@ static void run(GLFWwindow* window, const LSystem& start)
             visit.rightClick = app.rightSnap;
             visit.lock = app.lock;
             visit.wheel = app.wheel;
-            app.leftSnap = app.rightSnap = app.lock = false;
+            visit.askToDelete = app.askToDelete;
+            visit.yes = app.yes;
+            visit.no = app.no;
+            app.leftSnap = app.rightSnap = app.lock = app.askToDelete = app.yes = app.no = false;
             app.photos.update();
             app.cinema.update(visit, input.seconds, music, app.settings.musicVolume);
         }
@@ -850,6 +874,10 @@ static void run(GLFWwindow* window, const LSystem& start)
         {
             const Room before = app.room;
             app.room = app.settings.room;
+            if (before == Room::Physarum)
+            {
+                app.physarum->leave();
+            }
             if (isThroughLabDoor(camera))
             {
                 camera = enteringLab();  // for when the menu leads back there

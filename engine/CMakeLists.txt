@@ -30,6 +30,7 @@ target_link_libraries(engine_music PUBLIC Threads::Threads PRIVATE ${CMAKE_DL_LI
 
 add_engine_part(core
   core/camera.cpp
+  core/child_program.cpp
   core/floor.cpp
   core/geometry.cpp
   core/look.cpp
@@ -41,6 +42,7 @@ add_engine_part(core
   core/shader.cpp
   core/shape_mesh.cpp
   core/uniforms.cpp
+  core/video_player.cpp
   core/view.cpp
   core/walker.cpp
   core/whirlpool.cpp

@@ -1,5 +1,7 @@
 #include "engine/core/recorder.hpp"
 
+#include "engine/core/child_program.hpp"
+
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
@@ -12,69 +14,12 @@
 #include <utility>
 
 #include <fcntl.h>
-#include <spawn.h>
-#include <sys/wait.h>
 #include <unistd.h>
-
-extern char** environ;
 
 namespace engine
 {
 
 static const int framesPerSecond = 30;
-
-static bool isInstalled(const std::string& program)
-{
-    const char* path = std::getenv("PATH");
-    std::istringstream folders(path != nullptr ? path : "");
-    for (std::string folder; std::getline(folders, folder, ':');)
-    {
-        if (access((folder + "/" + program).c_str(), X_OK) == 0)
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
-// Starts a program that reads "input" as its standard input. Returns -1 if that fails.
-static pid_t startProgram(const std::vector<std::string>& words, int input)
-{
-    std::vector<char*> arguments;
-    for (const std::string& word : words)
-    {
-        arguments.push_back(const_cast<char*>(word.c_str()));
-    }
-    arguments.push_back(nullptr);
-
-    posix_spawn_file_actions_t actions;
-    posix_spawn_file_actions_init(&actions);
-    if (input >= 0)
-    {
-        posix_spawn_file_actions_adddup2(&actions, input, STDIN_FILENO);
-    }
-    else
-    {
-        posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
-    }
-    pid_t process = -1;
-    const int error = posix_spawnp(&process, arguments[0], &actions, nullptr, arguments.data(), environ);
-    posix_spawn_file_actions_destroy(&actions);
-    return error == 0 ? process : -1;
-}
-
-static bool succeeds(pid_t process)
-{
-    int result = 0;
-    while (process > 0 && waitpid(process, &result, 0) < 0)
-    {
-        if (errno != EINTR)
-        {
-            return false;
-        }
-    }
-    return process > 0 && WIFEXITED(result) && WEXITSTATUS(result) == 0;
-}
 
 static bool writeAll(int file, const std::vector<std::uint8_t>& bytes)
 {
@@ -145,6 +90,12 @@ std::string Recorder::status(double now) const
     }
     const std::lock_guard<std::mutex> lock(mutex);
     return message;
+}
+
+std::string Recorder::takeSaved()
+{
+    const std::lock_guard<std::mutex> lock(mutex);
+    return std::exchange(saved, std::string());
 }
 
 void Recorder::start(int width, int height, double now)
@@ -420,6 +371,8 @@ void Recorder::encode(std::string name)
         const std::string file = std::filesystem::path(videoFile).filename().string();
         setMessage("Saved " + file + "\nin recordings/, " + size + (hasSound ? "" : ", no sound"));
         std::printf("saved %s (%s)\n", videoFile.c_str(), size);
+        const std::lock_guard<std::mutex> lock(mutex);
+        saved = videoFile;
     }
     else
     {

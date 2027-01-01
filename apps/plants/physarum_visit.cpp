@@ -39,6 +39,16 @@ void PhysarumVisit::onMouseButton(bool down)
     computer.onMouseButton(down);
 }
 
+void PhysarumVisit::leave()
+{
+    computer.stopFilm();
+}
+
+std::optional<PhysarumComputer::Film> PhysarumVisit::takeFilm()
+{
+    return computer.takeFilm();
+}
+
 void PhysarumVisit::startOrStopFilm()
 {
     computer.startOrStopFilm();

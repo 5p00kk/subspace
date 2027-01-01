@@ -74,12 +74,32 @@ void PhysarumComputer::startOrStopFilm()
 {
     if (film.isRunning())
     {
-        film.stop();
+        stopFilm();
     }
     else
     {
         film.start(mold);
     }
+}
+
+void PhysarumComputer::stopFilm()
+{
+    if (!film.isRunning())
+    {
+        return;
+    }
+    const int length = static_cast<int>(std::lround(film.length()));
+    char text[32];
+    std::snprintf(text, sizeof(text), "%d:%02d", length / 60, length % 60);
+    filmNotes = notes();
+    filmNotes.facts.emplace_back("Film", text);
+    film.stop();
+}
+
+std::optional<PhysarumComputer::Film> PhysarumComputer::takeFilm()
+{
+    const std::string path = film.takeSaved();
+    return path.empty() ? std::nullopt : std::optional(Film{path, filmNotes});
 }
 
 Picture PhysarumComputer::photo()

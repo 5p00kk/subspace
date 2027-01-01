@@ -13,6 +13,8 @@
 
 #include <glm/glm.hpp>
 
+#include <optional>
+
 // The other lab, where a slime mold grows on a big screen. The plants stand still while we are here, and the
 // mold does while we are not.
 class PhysarumVisit
@@ -47,7 +49,9 @@ public:
     bool aims() const;
     void onMouseButton(bool down);
 
+    void leave();  // finishes the film, if there is one
     void startOrStopFilm();
+    std::optional<PhysarumComputer::Film> takeFilm();  // also call this while we are elsewhere
 
 private:
     engine::Physarum mold{{64, 40}};
