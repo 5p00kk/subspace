@@ -595,6 +595,8 @@ static float loudnessOf(Mood mood)
         return 2.14f;
     case Mood::Deep:
         return 1.23f;
+    case Mood::Rainy:
+        return 0.58f;
     default:
         return 0.67f;
     }

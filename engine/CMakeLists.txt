@@ -16,6 +16,7 @@ function(add_engine_part name)
 endfunction()
 
 add_engine_part(music
+  music/break_beat.cpp
   music/camera_sound.cpp
   music/footsteps.cpp
   music/keyboard.cpp

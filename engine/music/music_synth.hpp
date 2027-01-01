@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/music/break_beat.hpp"
+
 #include <array>
 #include <cstddef>
 #include <random>
@@ -12,7 +14,7 @@ enum class Mood
 {
     Calm,
     Gloomy,   // half steps that never settle
-    Rainy,    // rain, dripping leaves, and now and then a bird or a frog
+    Rainy,    // steady, fast drums and a slow bass under soft chords, in a little rain: good to think to
     Synthetic,  // the chords of the calm mood, on restless synthesizers
     Deep,       // slow and dark: a bubbling synthesizer, a deep bass, soft drums and drops of water
     Velvet,     // a slow swing for the cinema: a trembling guitar and strings, and then a lonely trumpet
@@ -113,6 +115,8 @@ private:
     Stereo playPlucks();
     Stereo playWind();
     Stereo playRain();
+    void startJungleStep();
+    Stereo playDrums();
     Stereo playSynthesizers();
     Stereo playPings();
     Stereo playDeep();
@@ -151,6 +155,24 @@ private:
     bool frog = false;
     float callPitch = 0.0f;
     float callPan = 0.5f;
+
+    // The drum break in the rain, and its bass. They share the steps and the notes of the synthesizers.
+    BreakBeat breakBeat;
+    float breakLevel = 0.0f;
+    float breakGoal = 0.0f;
+    float breakOpen = 0.02f;     // how much of its high tones is heard
+    float breakOpenGoal = 0.02f;
+    float breakState[2] = {};
+    float breakLoud = 0.0f;      // follows it, so that the chords make room
+    float chordGate = 1.0f;      // cuts the chords up
+    float chordGateGoal = 1.0f;
+    double rootPhase = 0.0;
+    double rootStep = 0.0;
+    double rootGoal = 0.0;
+    float rootTime = 9.0f;
+    float rootLasts = 0.5f;
+    float rootLevel = 0.0f;
+    float rootState = 0.0f;
 
     // The synthesizers. Times are in seconds since the last note started.
     float synthetic = 0.0f;  // from 0 to 1, how much of them is heard
