@@ -80,6 +80,7 @@ target_link_libraries(engine_objects PUBLIC engine_core)
 
 add_engine_part(rendering
   rendering/cinema.cpp
+  rendering/cloud_breaks.cpp
   rendering/film.cpp
   rendering/raster_renderer.cpp
   rendering/ray_renderer.cpp

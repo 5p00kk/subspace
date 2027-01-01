@@ -30,6 +30,7 @@ struct ViewInWorld
     glm::vec4 sun{0.0f, 1.0f, 0.0f, 0.0f};  // in the world: a direction, or a point at infinity in hyperbolic space
     glm::vec3 cameraSun{0.0f, 1.0f, 0.0f};
     glm::vec3 cameraUp{0.0f, 1.0f, 0.0f};
+    glm::vec3 eyePlace{0.0f};  // where the camera is, in units, as far and in the direction as in the real space
 };
 ViewInWorld viewInWorld(Geometry geometry, const glm::dmat4& view, Look look);
 

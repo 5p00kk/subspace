@@ -386,6 +386,21 @@ void Nature::setSunMap(const SunMap& map)
     sunMap = map;
 }
 
+void Nature::setBreaks(GLuint map, const glm::vec3& eye)
+{
+    breakMap = map;
+    eyePlace = eye;
+}
+
+void Nature::useBreaks(GLuint program, int unit) const
+{
+    if (breakMap != 0)
+    {
+        setTexture(program, "breakMap", unit, GL_TEXTURE_2D, breakMap);
+        setUniform(program, "breakEye", eyePlace);
+    }
+}
+
 void Nature::use(GLuint program, Geometry geometry) const
 {
     const Sunlight& light = sunlightIn(geometry);
@@ -399,6 +414,10 @@ void Nature::use(GLuint program, Geometry geometry) const
     setTexture(program, "sandShadow", unit++, GL_TEXTURE_2D, light.shadow);
     setTexture(program, "treeLight", unit++, GL_TEXTURE_BUFFER, light.treeLight);
     setTexture(program, "screenPicture", unit++, GL_TEXTURE_2D, terminals.screen);
+    if (breakMap != 0)
+    {
+        useBreaks(program, unit++);
+    }
     if (sunMap.texture != 0)
     {
         setTexture(program, "sunMap", unit++, GL_TEXTURE_2D, sunMap.texture);

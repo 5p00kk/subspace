@@ -12,6 +12,14 @@ uniform vec3 curtainPlace;    // the middle of its foot
 uniform vec2 curtainFacing;   // along x and z, towards us
 vec3 curtainShine = vec3(0.0);   // set this before toScreen()
 
+// The jungle has no sun, but its clouds break open here and there. Places are flat, like those of the curtain.
+uniform vec3 breakEye;
+uniform sampler2D breakMap;       // see cloud_breaks.frag
+const float breakMapSize = 96.0;  // units
+float breakLight = -1.0;  // how much light falls through on what we draw; below 0 it is the same as where we stand
+const vec3 breakWay = normalize(vec3(-0.30, 0.80, -1.0));  // where it comes from; must match view.cpp
+const vec3 breakColor = vec3(1.00, 0.88, 0.56);
+
 const vec3 curtainRed = vec3(1.0, 0.045, 0.030);
 
 const float tileSize = 6.0;  // must match geometry.hpp
@@ -115,9 +123,11 @@ vec3 skyLight(vec3 direction, vec3 up, vec3 sun)
     }
     if (jungle)
     {
-        // An overcast sky: pale, greenish mist below and darker clouds above.
-        vec3 gray = mix(vec3(0.215, 0.255, 0.205), vec3(0.100, 0.125, 0.112), smoothstep(0.0, 0.65, height));
-        return gray * (1.0 + 0.45 * pow(towardSun, 5.0));
+        // Heavy weather: cool mist below and darker clouds above, paler where the light comes from.
+        float side = pow(0.5 + 0.5 * dot(direction, sun), 2.0);
+        vec3 mist = mix(vec3(0.062, 0.092, 0.092), vec3(0.185, 0.205, 0.150), side);
+        vec3 above = mix(vec3(0.026, 0.038, 0.043), vec3(0.105, 0.118, 0.098), side);
+        return mix(mist, above, smoothstep(0.0, 0.50, height));
     }
 
     if (onMountain)
@@ -183,6 +193,78 @@ float softNoise(vec3 position)
     return mix(mix(both.x, both.y, part.x), mix(both.z, both.w, part.x), part.y);
 }
 
+// The same for every place on one ray of light.
+vec2 underClouds(vec3 place)
+{
+    return place.xz - breakWay.xz / breakWay.y * place.y;
+}
+
+// How much light falls through the clouds on a place, from 0 to 1.
+float breakAt(vec3 place)
+{
+    return textureLod(breakMap, (underClouds(place) - underClouds(breakEye)) / breakMapSize + 0.5, 0.0).r;
+}
+
+// The light that the mist sends to us from these gaps, along a line of sight that is "distance" long.
+// Everything is as the camera sees it, like in addMist().
+vec3 shafts(vec3 direction, float distance, vec3 up, vec3 sun)
+{
+    if (!jungle)
+    {
+        return vec3(0.0);
+    }
+    vec3 side = normalize(cross(up, sun));
+    vec3 sideThere = normalize(cross(vec3(0.0, 1.0, 0.0), breakWay));
+    vec3 way = dot(direction, side) * sideThere + dot(direction, cross(side, up)) * cross(sideThere, vec3(0.0, 1.0, 0.0));
+    way.y = dot(direction, up);
+
+    const int steps = 16;
+    float end = min(distance, 34.0);
+    float before = 0.0;
+    float sum = 0.0;
+    float random = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    for (int i = 0; i < steps; ++i)
+    {
+        // Shorter steps near us.
+        float part = (float(i) + 1.0) / float(steps);
+        float next = end * part * part;
+        vec3 place = breakEye + mix(before, next, random) * way;
+        float thick = exp(-max(place.y, 0.0) / 5.5) * exp(-0.035 * next);
+        sum += (next - before) * thick * breakAt(place);
+        before = next;
+    }
+    float toward = 0.5 + 0.5 * dot(direction, sun);
+    return breakColor * sum * (0.010 + 0.040 * toward * toward * toward);
+}
+
+// The sky of the jungle: torn rain clouds in two layers, with light behind the thin places.
+vec3 rainClouds(vec3 color, vec3 direction, vec3 up, vec3 sun)
+{
+    float height = dot(direction, up);
+    vec3 side = normalize(cross(up, sun));
+    vec2 place = vec2(dot(direction, side), dot(direction, cross(side, up))) / (height + 0.16);
+    vec2 wind = vec2(0.012, 0.005) * lookTime;
+    vec2 p = place * 0.85 + wind + 40.0;
+    p += 0.45 * vec2(softNoise(p * 1.3 + 3.0), softNoise(p * 1.3 + 17.0));
+    float cloud = 0.0;
+    float lower = 0.0;
+    float weight = 0.5;
+    for (int i = 0; i < 6; ++i)
+    {
+        cloud += weight * softNoise(p);
+        lower += weight * softNoise(p * 0.8 + 2.5 * wind + 60.0);
+        p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.3;
+        weight *= 0.5;
+    }
+    float toward = max(dot(direction, sun), 0.0);
+    float thin = smoothstep(0.52, 0.30, cloud);
+    vec3 light = mix(vec3(0.085, 0.110, 0.112), vec3(0.95, 0.86, 0.62), pow(toward, 5.0));
+    vec3 result = color * mix(1.25, 0.55, smoothstep(0.35, 0.68, cloud));
+    result += light * thin * (0.35 + 1.1 * pow(toward, 3.0));
+    result = mix(result, color * 0.50, 0.75 * smoothstep(0.50, 0.68, lower));  // dark rags that hang below
+    return mix(color, result, smoothstep(0.02, 0.22, height));
+}
+
 // The blood moon. "color" is the sky behind it.
 vec3 addMoon(vec3 color, vec3 direction, vec3 up, vec3 moon)
 {
@@ -237,19 +319,24 @@ vec3 skyView(vec3 direction, vec3 up, vec3 sun, float dunes)
         return color;
     }
 
+    if (jungle)
+    {
+        color = rainClouds(color, direction, up, sun);
+    }
+
     // Measure compass directions from the sun, so this works in any frame.
     vec3 side = normalize(cross(up, sun));
     vec2 compass = vec2(dot(direction, side), dot(direction, cross(side, up)));
 
     // Clouds lie in a flat layer, stretched into streaks by the wind.
     vec2 place = compass / (height + 0.10) * vec2(0.55, 1.7) + 40.0;
-    if (ugly || jungle)
+    if (ugly)
     {
         place += vec2(0.020, 0.006) * lookTime;
     }
     float cloud = 0.0;
     float weight = 0.5;
-    for (int i = 0; i < 5; ++i)
+    for (int i = 0; i < (jungle ? 0 : 5); ++i)
     {
         cloud += weight * softNoise(place);
         place = mat2(1.6, 1.2, -1.2, 1.6) * place + 7.3;
@@ -261,11 +348,7 @@ vec3 skyView(vec3 direction, vec3 up, vec3 sun, float dunes)
     {
         cloudColor = mix(vec3(0.0030, 0.0032, 0.0036), vec3(0.040, 0.0085, 0.0065), pow(towardSun, 16.0));
     }
-    if (jungle)
-    {
-        cloudColor = vec3(0.070, 0.088, 0.080);
-    }
-    color = mix(color, cloudColor, (ugly ? 0.85 : 0.65) * cloud);
+    color = mix(color, cloudColor, (ugly ? 0.85 : jungle ? 0.0 : 0.65) * cloud);
 
     if (dunes > 0.0)
     {
@@ -278,7 +361,7 @@ vec3 skyView(vec3 direction, vec3 up, vec3 sun, float dunes)
             float ridge = abs(2.0 * softNoise(around * 2.1 + 5.0 * float(row)) - 1.0);
             float top = (row == 0 ? 0.030 : 0.006) + 0.050 * shape + 0.012 * (1.0 - ridge);
             float soft = max(fwidth(height), 1e-4);
-            vec3 hill = ugly ? vec3(0.004, 0.004, 0.005) : (jungle ? vec3(0.075, 0.105, 0.075) : vec3(0.115, 0.050, 0.050));
+            vec3 hill = ugly ? vec3(0.004, 0.004, 0.005) : (jungle ? vec3(0.022, 0.036, 0.034) : vec3(0.115, 0.050, 0.050));
             vec3 dune = mix(haze, hill, (row == 0 ? 0.35 : 0.62) * smoothstep(-0.01, 0.05, height));
             color = mix(color, dune, dunes * smoothstep(-soft, soft, top - height));
         }
@@ -300,9 +383,9 @@ vec3 lightSurface(vec3 color, float facingSun, float facingUp, float lit, float 
     }
     if (jungle)
     {
-        // Clouds spread the light, so most of it comes from above.
-        sun = vec3(0.52, 0.58, 0.44) * lit;
-        sky = mix(vec3(0.13, 0.16, 0.12), vec3(0.64, 0.73, 0.65), 0.5 + 0.5 * facingUp);
+        // Cool and dim under the clouds, and warm where they break open.
+        sun = 3.1 * breakColor * lit * (0.04 + 0.96 * (breakLight < 0.0 ? breakAt(breakEye) : breakLight));
+        sky = mix(vec3(0.085, 0.115, 0.105), vec3(0.270, 0.360, 0.360), 0.5 + 0.5 * facingUp);
     }
     if (onMoon)
     {

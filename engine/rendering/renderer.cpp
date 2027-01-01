@@ -70,8 +70,7 @@ void Renderer::setTrees(std::vector<Tree> trees, std::vector<TreeModel> models)
 
 std::unique_ptr<Nature>& Renderer::natureOf(Look look)
 {
-    // The jungle has the same trees in the same light as the pretty look.
-    return natures[static_cast<std::size_t>(look == Look::Jungle ? Look::Pretty : look)];
+    return natures[static_cast<std::size_t>(look)];
 }
 
 void Renderer::prepareTrees(std::vector<Tree> trees, std::vector<TreeModel> models, Look look, Space space)
@@ -98,7 +97,6 @@ const Nature& Renderer::natureFor(const RenderSettings& settings, Geometry geome
         ground = std::make_unique<GroundTextures>(ripples.get(), grains.get(), dunes.get(), craters.get(), mountain.get());
     }
 
-    const Look own = look == Look::Jungle ? Look::Pretty : look;
     std::unique_ptr<Nature>& nature = natureOf(look);
     if (!nature)
     {
@@ -111,7 +109,7 @@ const Nature& Renderer::natureFor(const RenderSettings& settings, Geometry geome
                 tree.leafColor = glm::vec3(0.055f, 0.048f, 0.045f);
             }
         }
-        nature = std::make_unique<Nature>(trees, modelsFor(own), *ground, own);
+        nature = std::make_unique<Nature>(trees, modelsFor(look), *ground, look);
     }
     nature->showTerminals(settings.showTerminals);
     nature->prepare(geometry);
@@ -189,6 +187,16 @@ void Renderer::draw(const Camera& camera, const RenderSettings& settings, int wi
 
     // The simple look needs no trees, so do not wait for them.
     const Nature* nature = settings.look == Look::Simple ? nullptr : &natureFor(settings, geometry);
+    if (settings.look == Look::Jungle)
+    {
+        if (!cloudBreaks)
+        {
+            cloudBreaks = std::make_unique<CloudBreaks>();
+        }
+        const glm::vec3 eyePlace = viewInWorld(geometry, camera.view(), settings.look).eyePlace;
+        cloudBreaks->draw(eyePlace);
+        natureOf(settings.look)->setBreaks(cloudBreaks->map(), eyePlace);
+    }
     if (settings.space == Space::Wind || settings.space == Space::Morph)
     {
         rayRenderer.draw(camera, nature, settings, width, height);
@@ -203,7 +211,7 @@ void Renderer::draw(const Camera& camera, const RenderSettings& settings, int wi
         // One small job in every frame.
         if (!next->nature)
         {
-            next->nature = std::make_unique<Nature>(next->trees, next->models, *ground, next->look == Look::Jungle ? Look::Pretty : next->look);
+            next->nature = std::make_unique<Nature>(next->trees, next->models, *ground, next->look);
             next->nature->showTerminals(settings.showTerminals);
         }
         else if (next->nature->prepareABit(geometryOf(next->space)))
