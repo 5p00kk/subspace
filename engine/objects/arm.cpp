@@ -97,6 +97,31 @@ static glm::mat4 makeBone(const glm::vec3& origin, const glm::vec3& along, const
                      glm::vec4(origin, 1.0f));
 }
 
+ArmPose tapAsh(const ArmPose& pose, float seconds)
+{
+    const float up = glm::smoothstep(0.0f, 0.35f, seconds) * (1.0f - glm::smoothstep(ashTime - 0.25f, ashTime + 0.1f, seconds));
+    if (up <= 0.0f)
+    {
+        return pose;
+    }
+
+    // The hand rolls over so that the burning end is beside it, with nothing below.
+    ArmPose tipped = pose;
+    tipped.wrist = {0.165f, -0.095f, -0.37f};
+    tipped.elbow = {0.32f, -0.35f, -0.08f};
+    tipped.pointing = {-0.30f, 0.12f, -1.0f};
+    tipped.back = {-1.0f, 0.02f, -0.25f};
+    for (const float tap : ashTaps)
+    {
+        // A quick jerk down. It starts early because the arm lags behind.
+        const float part = (seconds - tap + 0.05f) / 0.05f;
+        const float jerk = std::exp(-part * part);
+        tipped.wrist.y -= 0.060f * jerk;
+        tipped.pointing.y -= 1.0f * jerk;
+    }
+    return blend(pose, tipped, up);
+}
+
 Arm makeArm(const ArmPose& pose, double time, bool left)
 {
     // The hand's own axes. "across" points from the thumb to the little finger.

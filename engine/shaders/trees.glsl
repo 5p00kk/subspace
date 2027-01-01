@@ -16,6 +16,7 @@ uniform vec2 treeTurn[MAX_TREES];       // cosine and sine of the angle it is tu
 uniform vec3 treeLow[MAX_TREES];        // box around it, in its own frame
 uniform vec3 treeHigh[MAX_TREES];
 uniform int treeRoot[MAX_TREES];        // packed like the nodes
+uniform float treeShown[MAX_TREES];     // 0 if it is hidden below the ground, or 1
 uniform float treeGlow[MAX_TREES];      // how much light mold gives off in the dark, or 0
 
 const vec3 moldLight = vec3(0.90, 0.95, 0.93);

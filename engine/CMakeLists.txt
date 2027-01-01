@@ -47,6 +47,7 @@ add_engine_part(objects
   objects/ground.cpp
   objects/ground_textures.cpp
   objects/hand_mesh.cpp
+  objects/hand_things.cpp
   objects/hands.cpp
   objects/lab.cpp
   objects/leaf.cpp

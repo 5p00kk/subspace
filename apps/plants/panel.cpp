@@ -16,7 +16,7 @@ bool Panel::drawVariation()
 {
     // Shows at once on a plant that already varies.
     const bool changed = widgets::slider("Vary", design.variety, 0, 100);
-    if (widgets::action("Another one like this", "T"))
+    if (widgets::action("Another one like this", nullptr))
     {
         design.varyAgain();
         return true;
@@ -66,7 +66,7 @@ bool Panel::drawPlant(Settings& settings)
     {
         design.rules.push_back({});
     }
-    entered = widgets::action("Grow", "Enter", true) || entered;
+    entered = widgets::action("Grow", nullptr, true) || entered;
     if (entered && design.enter(settings))
     {
         design.followRules();
@@ -105,14 +105,14 @@ bool Panel::draw(Settings& settings, bool mouseCaptured, double drawingTime, con
     {
         widgets::title("plants", drawingTime);
 
-        widgets::heading("Grow", "N");
+        widgets::heading("Grow");
         const char* growths[] = {"Tree", "Mold"};
         widgets::choice("growth", growths, settings.growth);
         widgets::gap();
 
         const bool onlyDark = settings.growth == Growth::Mold;
         ImGui::BeginDisabled(onlyDark);
-        widgets::heading("Place", "P");
+        widgets::heading("Place");
         const char* places[] = {"Lab", "Beach", "Jungle"};
         static_assert(std::size(places) == placeCount);
         const int none = -1;  // the choice for trees is kept, but does not count now
@@ -123,7 +123,7 @@ bool Panel::draw(Settings& settings, bool mouseCaptured, double drawingTime, con
         }
         widgets::gap();
 
-        widgets::heading("Space", "H");
+        widgets::heading("Space");
         const char* spaces[] = {"Flat", "Hyperbolic"};
         Space space = onlyDark ? Space::Flat : settings.space;
         if (widgets::choice("space", spaces, space))
@@ -148,18 +148,18 @@ bool Panel::draw(Settings& settings, bool mouseCaptured, double drawingTime, con
         if (widgets::beginColumns("switches"))
         {
             widgets::nextCell();
-            widgets::toggle("Music", "M", settings.music);
+            widgets::toggle("Music", nullptr, settings.music);
             widgets::nextCell();
-            widgets::toggle("Full screen", "F11", settings.fullscreen);
+            widgets::toggle("Full screen", nullptr, settings.fullscreen);
             widgets::nextCell();
-            widgets::toggle("Computer", "C", settings.showTerminal);
+            widgets::toggle("Computer", nullptr, settings.showTerminal);
             widgets::endColumns();
         }
         widgets::volume(settings);
         widgets::gap();
 
-        const widgets::Key keys[] = {{"Grow", "Click"}, {"Vary", "Right click"}, {"Walk", "W A S D"}, {"Jump", "Space"}, {"Run", "Shift"},
-                                     {"Hide menu", "Tab"}, {"Quit", "Esc"}};
+        const widgets::Key keys[] = {{"Grow", "LMB"}, {"Vary", "RMB"}, {"Change space", "LMB + RMB"}, {"Walk", "W A S D"},
+                                     {"Hide computer", "C"}, {"Hide menu", "Tab"}, {"Quit", "Esc"}};
         widgets::keys(keys);
     }
     widgets::endMenu();

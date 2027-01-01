@@ -27,7 +27,7 @@ void main()
     {
         vec4 local = treeFromWorld[tree] * point;
         float distance = length(local.xz / local.w) * unitsPerRadius / treePlace[tree].w;
-        open *= openBeside(distance);
+        open *= mix(1.0, openBeside(distance), treeShown[tree]);
     }
 
     float lit = sunlightOnFloor(place, dFdx(place), dFdy(place));
