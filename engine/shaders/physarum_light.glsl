@@ -1,21 +1,25 @@
 // The light in the room with the slime mold. Joined after physarum_lab.glsl.
 
 uniform sampler2D trail;
+uniform vec3 moldEmpty;  // see MoldColor
+uniform vec3 moldSome;
+uniform vec3 moldMost;
 
 const float lampX = 5.2;  // two thin lamps along the ceiling, at both sides
 const float lampHalfWidth = 0.05;
 const float lampHalfLength = 5.6;
 const vec3 lampColor = vec3(0.62, 0.80, 1.0);
 
-// Real ones are yellow.
 vec3 moldColor(float amount)
 {
-    return vec3(0.0025, 0.0040, 0.0045) + vec3(1.0, 0.56, 0.035) * amount * sqrt(amount) + vec3(0.45, 0.55, 0.35) * amount * amount * amount * amount;
+    float square = amount * amount;
+    return moldEmpty * (1.0 - amount) * (1.0 - amount) + moldSome * amount * sqrt(amount) + moldMost * square * square;
 }
 
-// "place" is measured from the middle of the screen. Every level is half as sharp as the one before.
-vec3 screenAt(vec2 place, float level)
+// "place" is measured from the middle of the screen, and "blur" is how big a spot is that melts into one. Both in units.
+vec3 screenAt(vec2 place, float blur)
 {
+    float level = log2(max(blur * float(textureSize(trail, 0).x) / (2.0 * screenHalf.x), 1.0));
     return moldColor(textureLod(trail, 0.5 + 0.5 * place / screenHalf, level).r);
 }
 
@@ -30,7 +34,7 @@ vec3 screenLight(vec3 place, vec3 facing)
         vec3 way = screenMiddle + vec3(middle, 0.0) - place;
         float square = dot(way, way);
         way /= sqrt(square);
-        sum += screenAt(middle, 7.0) * max(-way.z, 0.0) * max(dot(facing, way), 0.0) / (square + 0.3);
+        sum += screenAt(middle, 1.33) * max(-way.z, 0.0) * max(dot(facing, way), 0.0) / (square + 0.3);
     }
     float area = 4.0 * screenHalf.x * screenHalf.y / float(patches.x * patches.y);
     return sum * area / 3.1416;

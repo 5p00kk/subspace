@@ -6,8 +6,6 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
-#include <stdexcept>
-
 namespace engine
 {
 
@@ -18,24 +16,11 @@ PhysarumLab::PhysarumLab()
       computerPrograms({"physarum_computer.vert"}, {"look.glsl", "physarum_lab.glsl", "physarum_light.glsl", "physarum_computer.frag"}),
       computerMesh(uploadMesh(makeCleanTerminal()))
 {
-    glGenTextures(1, &texture);
-    show(std::vector<std::uint8_t>(static_cast<std::size_t>(screenWidth * screenHeight), 0));
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_G, GL_RED);  // only green can be seen on the computer
 }
 
 PhysarumLab::~PhysarumLab()
 {
-    glDeleteTextures(1, &texture);
     destroyMesh(computerMesh);
-}
-
-GLuint PhysarumLab::picture() const
-{
-    return texture;
 }
 
 Tree PhysarumLab::computer()
@@ -43,21 +28,7 @@ Tree PhysarumLab::computer()
     return {{2.7f, 0.0f, 1.2f}, -0.55f, 1.0f, 0, glm::vec3(0.0f)};  // beside the way to the screen
 }
 
-void PhysarumLab::show(const std::vector<std::uint8_t>& picture)
-{
-    if (picture.size() != static_cast<std::size_t>(screenWidth * screenHeight))
-    {
-        throw std::runtime_error("the picture does not fit the screen of the physarum lab");
-    }
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, texture);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, screenWidth, screenHeight, 0, GL_RED, GL_UNSIGNED_BYTE, picture.data());
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    glGenerateMipmap(GL_TEXTURE_2D);  // the coarse ones are the light that it throws into the room
-}
-
-void PhysarumLab::draw(const Camera& camera, GLuint computerScreen, int width, int height)
+void PhysarumLab::draw(const Camera& camera, GLuint mold, const MoldColor& color, GLuint computerScreen, int width, int height)
 {
     glViewport(0, 0, width, height);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
@@ -75,7 +46,10 @@ void PhysarumLab::draw(const Camera& camera, GLuint computerScreen, int width, i
         setUniform(program, "view", view);
         setUniform(program, "projection", glm::perspective(verticalFieldOfView, aspect, 0.05f, 60.0f));
         setUniform(program, "eye", glm::vec3(glm::inverse(view)[3]));
-        setTexture(program, "trail", 1, GL_TEXTURE_2D, texture);
+        setTexture(program, "trail", 1, GL_TEXTURE_2D, mold);
+        setUniform(program, "moldEmpty", color.empty);
+        setUniform(program, "moldSome", color.some);
+        setUniform(program, "moldMost", color.most);
         return program;
     };
 

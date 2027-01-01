@@ -1,21 +1,51 @@
 #include "computer.hpp"
 
-#include "engine/rendering/physarum_lab.hpp"
+#include "presets.hpp"
 #include "shared/own_imgui.hpp"
 
+#include <cmath>
 #include <string>
 
 using namespace engine;
 using namespace tube;
 
-Computer::Computer(PhysarumGrowth& ownGrowth)
-    : growth(ownGrowth)
+// The height that belongs to a width, in the shape of the big screen.
+static glm::ivec2 sizeFor(int width)
 {
+    return {width, static_cast<int>(std::lround(static_cast<float>(width) / PhysarumLab::screenShape))};
+}
+
+static glm::ivec2 sizeForMillions(float millions)
+{
+    return sizeFor(64 * static_cast<int>(std::lround(std::sqrt(1e6f * millions * PhysarumLab::screenShape) / 64.0f)));
+}
+
+// A bar for a part of something.
+static bool percent(const char* name, float& share, float low, float high, bool even)
+{
+    float value = 100.0f * share;
+    const bool moved = slider(name, value, low, high, 1.0f, "%.0f%%", even);
+    if (moved)
+    {
+        share = value / 100.0f;
+    }
+    return moved;
+}
+
+Computer::Computer(Physarum& ownMold)
+    : mold(ownMold)
+{
+    choose(0);
 }
 
 GLuint Computer::picture() const
 {
     return tube.picture();
+}
+
+const MoldColor& Computer::color() const
+{
+    return moldColors()[colorNumber].color;
 }
 
 void Computer::onMouseButton(bool down)
@@ -25,59 +55,222 @@ void Computer::onMouseButton(bool down)
 
 void Computer::restart()
 {
-    growth.restart(rules);
+    mold.restart(rules);
 }
 
-void Computer::draw(GLuint mold, const std::optional<glm::vec2>& pointer, double seconds)
+void Computer::choose(std::size_t number)
+{
+    preset = number;
+    rules = presets()[number].rules;
+    const glm::ivec2 size = sizeFor(presets()[number].width);
+    millions = 1e-6f * static_cast<float>(size.x) * static_cast<float>(size.y);
+    mold.restart(rules, size);
+}
+
+void Computer::update(const std::optional<glm::vec2>& pointer, double seconds)
+{
+    draw(pointer, seconds);
+    if (!paused)
+    {
+        const double most = 1e5;  // more than there is time for
+        mold.grow(seconds, hurry ? most : static_cast<double>(speed), hurry ? 0.030 : 0.007);
+    }
+}
+
+void Computer::draw(const std::optional<glm::vec2>& pointer, double seconds)
 {
     const UseContext use(tube.context());
     tube.begin(pointer, seconds);
 
     const ImVec2 top = ImGui::GetCursorScreenPos();
     write(top.x, top.y, 1.0f, "MYXO-85");
-    const std::string age = "STEP " + std::to_string(growth.age());
-    write(width - margin - ImGui::CalcTextSize(age.c_str()).x, top.y, normal, age.c_str());
-    ImGui::Dummy(ImVec2(1.0f, row));
+    ImGui::SetCursorScreenPos(ImVec2(width - margin - 24.0f * letter, top.y - 2.0f));
+    const struct
+    {
+        const char* name;
+        Page page;
+    } pages[] = {{"PRESETS", Page::Presets}, {"RULES", Page::Rules}, {"MORE", Page::More}};
+    for (const auto& [name, other] : pages)
+    {
+        if (word(name, page == other, other == Page::More))
+        {
+            page = other;
+        }
+    }
+    ImGui::SetCursorScreenPos(ImVec2(top.x, top.y + row));
     line();
+    switch (page)
+    {
+    case Page::Presets:
+        drawPresets();
+        break;
+    case Page::Rules:
+        drawRules();
+        break;
+    case Page::More:
+        drawMore();
+        break;
+    }
 
-    // The same picture as on the wall.
-    const ImVec2 corner = ImGui::GetCursorScreenPos();
-    const float high = 124.0f;
-    const float wide = high * static_cast<float>(PhysarumLab::screenWidth) / static_cast<float>(PhysarumLab::screenHeight);
-    const ImVec2 from(0.5f * (width - wide), corner.y);
-    const ImVec2 to(from.x + wide, from.y + high);
+    ImGui::SetCursorScreenPos(ImVec2(margin, height - 2.5f * row - 12.0f));
+    line();
+    writeStatus((paused ? "PAUSED AT STEP " : "GROWING. STEP ") + std::to_string(mold.age()), page == Page::Presets ? "CLICK A WORD" : "CLICK A WORD, DRAG A BAR");
+    tube.end();
+}
+
+// The same picture as on the wall.
+void Computer::drawMold(float high) const
+{
+    const ImVec2 from = ImGui::GetCursorScreenPos();
+    const ImVec2 to(from.x + high * PhysarumLab::screenShape, from.y + high);
     ImDrawList* list = ImGui::GetWindowDrawList();
-    list->AddImage(static_cast<ImTextureID>(mold), from, to, ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
+    list->AddImage(static_cast<ImTextureID>(mold.picture()), from, to, ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
     list->AddRect(from, to, bright(dim));
-    ImGui::Dummy(ImVec2(1.0f, high + 6.0f));
+}
 
-    label("START FROM");
+void Computer::drawGrowthButtons()
+{
+    if (word("RESTART"))
+    {
+        restart();
+    }
+    if (word(paused ? "GO ON" : "PAUSE", paused))
+    {
+        paused = !paused;
+    }
+    if (word("HURRY", hurry, true))
+    {
+        hurry = !hurry;
+    }
+}
+
+void Computer::drawPresets()
+{
+    const ImVec2 corner = ImGui::GetCursorScreenPos();
+    const float high = 7.0f * row;
+    drawMold(high);
+    const float left = corner.x + high * PhysarumLab::screenShape + 2.0f * letter;
+    for (std::size_t i = 0; i < presets().size(); ++i)
+    {
+        ImGui::SetCursorScreenPos(ImVec2(left, corner.y + row * static_cast<float>(i)));
+        if (word(presets()[i].name, preset == i, true))
+        {
+            choose(i);
+        }
+    }
+
+    // In rows of three, below the picture.
+    for (std::size_t i = 0; i < moldColors().size(); ++i)
+    {
+        const auto column = static_cast<float>(i % 3);
+        const auto below = static_cast<float>(i / 3);
+        ImGui::SetCursorScreenPos(ImVec2(corner.x + 8.5f * letter * column, corner.y + high + 7.0f + row * below));
+        if (word(moldColors()[i].name, colorNumber == i, true))
+        {
+            colorNumber = i;
+        }
+    }
+    ImGui::SetCursorScreenPos(ImVec2(corner.x, corner.y + high + 12.0f + 2.0f * row));
+    drawGrowthButtons();
+}
+
+void Computer::changeRules()
+{
+    preset.reset();
+    mold.change(rules);
+    if (paused)
+    {
+        mold.paint();  // some of them only change how it is shown
+    }
+}
+
+void Computer::drawRules()
+{
+    const ImVec2 corner = ImGui::GetCursorScreenPos();
+    const float high = 3.0f * row;
+    drawMold(high);
+    const float left = corner.x + high * PhysarumLab::screenShape + letter;
+    const auto goTo = [&](int number)
+    {
+        ImGui::SetCursorScreenPos(ImVec2(left, corner.y + row * static_cast<float>(number)));
+    };
     const struct
     {
         const char* name;
         PhysarumStart start;
     } starts[] = {{"ALL OVER", PhysarumStart::Everywhere}, {"SQUARE", PhysarumStart::Square}, {"CIRCLE", PhysarumStart::Circle}};
+    goTo(0);
     for (const auto& [name, start] : starts)
     {
         if (word(name, rules.start == start, start == PhysarumStart::Circle))
         {
             rules.start = start;
+            preset.reset();
             restart();
         }
     }
-    label("GROWTH");
-    if (word(paused ? "GO ON" : "PAUSE", paused))
+    goTo(1);
+    drawGrowthButtons();
+    bool changed = false;
+    goTo(2);
+    if (word("SHARE CELLS", rules.crowded, true))  // many agents in the same one
     {
-        paused = !paused;
-        growth.pause(paused);
+        rules.crowded = !rules.crowded;
+        changed = true;
     }
-    if (word("RESTART", false, true))
+    ImGui::SetCursorScreenPos(ImVec2(margin, corner.y + high));
+    line();
+
+    // Each size begins anew, so this waits until the bar is released.
+    slider("CELLS", millions, 0.3f, 16.0f, 0.1f, "%.1fM", true);
+    if (ImGui::IsItemDeactivated() && sizeForMillions(millions) != mold.size())
     {
-        restart();
+        preset.reset();
+        mold.restart(rules, sizeForMillions(millions));
     }
 
-    ImGui::SetCursorScreenPos(ImVec2(margin, height - 2.5f * row - 12.0f));
+    // All others change the mold while it grows.
+    changed = slider("SENSOR ANGLE", rules.sensorAngle, 5.0f, 120.0f, 1.0f, "%.0f") || changed;
+    changed = slider("SENSOR REACH", rules.sensorReach, 1.0f, 100.0f, 1.0f, "%.0f", true) || changed;
+    changed = slider("VARIETY", rules.variety, 1.0f, 10.0f, 0.1f, "%.1f", true) || changed;
+    changed = slider("TURN", rules.turn, 5.0f, 120.0f, 1.0f, "%.0f") || changed;
+    changed = percent("FADE", rules.fade, 1.0f, 50.0f, true) || changed;
+    changed = percent("AGENTS", rules.agents, 1.0f, 100.0f * Physarum::mostAgents, true) || changed;
+    slider("SPEED", speed, 10.0f, 1000.0f, 1.0f, "%.0f/S", true);
+    if (changed)
+    {
+        changeRules();
+    }
+}
+
+void Computer::drawMore()
+{
+    const ImVec2 corner = ImGui::GetCursorScreenPos();
+    const float high = 3.0f * row;
+    drawMold(high);
+    const float left = corner.x + high * PhysarumLab::screenShape + letter;
+    write(left + letter, corner.y + 1.0f, dim, preset ? presets()[*preset].name : "OWN RULES");
+    ImGui::SetCursorScreenPos(ImVec2(left, corner.y + row));
+    drawGrowthButtons();
+    ImGui::SetCursorScreenPos(ImVec2(margin, corner.y + high));
     line();
-    writeStatus(paused ? "PAUSED" : "GROWING", "LOOK AT A WORD AND CLICK");
-    tube.end();
+
+    bool changed = percent("BLUR", rules.blur, 0.0f, 100.0f, false);
+
+    // Near the end of its bar there is no limit.
+    const float unlimited = 90.0f;
+    float enough = rules.enough > 0.0f ? rules.enough : unlimited;
+    if (slider("ENOUGH", enough, 1.0f, 100.0f, 1.0f, enough < unlimited ? "%.0f" : "OFF", true))
+    {
+        rules.enough = enough < unlimited ? enough : 0.0f;
+        changed = true;
+    }
+    changed = slider("LOSS", rules.loss, 0.0f, 0.5f, 0.005f, "%.3f") || changed;
+    changed = slider("STEP LENGTH", rules.speed, 0.5f, 5.0f, 0.1f, "%.1f", true) || changed;
+    changed = percent("EXPOSURE", rules.exposure, 1.0f, 50.0f, true) || changed;
+    changed = slider("CONTRAST", rules.softness, 0.3f, 1.5f, 0.05f, "%.2f") || changed;
+    if (changed)
+    {
+        changeRules();
+    }
 }

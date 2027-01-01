@@ -1,290 +1,272 @@
 #include "engine/objects/physarum.hpp"
 
-#include <glm/glm.hpp>
-#include <glm/gtc/constants.hpp>
+#include "engine/core/uniforms.hpp"
 
 #include <algorithm>
-#include <chrono>
-#include <cmath>
-#include <numeric>
+#include <stdexcept>
 
 namespace engine
 {
 
-Physarum::Physarum(int gridWidth, int gridHeight, const PhysarumRules& ownRules, std::uint32_t seed)
-    : width(gridWidth),
-      height(gridHeight),
-      rules(ownRules),
-      random(seed)
-{
-    const std::size_t cells = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
-    taken.assign(cells, 0);
-    trails.assign(cells, 0.0f);
-    rowSums.assign(cells, 0.0f);
+static const int agentsPerRow = 4096;  // must match physarum_mark.vert
 
-    // Anywhere, but never two in the same place.
-    std::vector<int> places(cells);
-    std::iota(places.begin(), places.end(), 0);
-    std::shuffle(places.begin(), places.end(), random);
-    const auto count = static_cast<std::size_t>(std::clamp(rules.agents, 0.0f, 1.0f) * static_cast<float>(cells));
-    if (rules.start != PhysarumStart::Everywhere)
+static GLuint makeTexture(GLint format, const glm::ivec2& size, GLenum filter)
+{
+    GLuint texture = 0;
+    glGenTextures(1, &texture);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, format, size.x, size.y, 0, GL_RGBA, GL_FLOAT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, static_cast<GLint>(filter));
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter == GL_NEAREST ? GL_NEAREST : GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    return texture;
+}
+
+static void makeMipmaps(GLuint texture)
+{
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glGenerateMipmap(GL_TEXTURE_2D);
+}
+
+static int rowsFor(int agentCount)
+{
+    return (agentCount + agentsPerRow - 1) / agentsPerRow;
+}
+
+Physarum::Physarum(const glm::ivec2& size)
+    : startPrograms({"fullscreen.vert"}, {"physarum_random.glsl", "physarum_start.frag"}),
+      movePrograms({"fullscreen.vert"}, {"physarum_random.glsl", "physarum_move.frag"}),
+      markPrograms({"physarum_mark.vert"}, {"physarum_mark.frag"}),
+      spreadPrograms({"fullscreen.vert"}, {"physarum_spread.frag"}),
+      levelPrograms({"fullscreen.vert"}, {"physarum_level.frag"}),
+      paintPrograms({"fullscreen.vert"}, {"physarum_paint.frag"}),
+      cells(size),
+      random(std::random_device()())
+{
+    glGenFramebuffers(1, &framebuffer);
+    glGenQueries(1, &timer);
+    allocate();
+    restart(rules);
+}
+
+Physarum::~Physarum()
+{
+    release();
+    glDeleteFramebuffers(1, &framebuffer);
+    glDeleteQueries(1, &timer);
+}
+
+void Physarum::allocate()
+{
+    const int most = static_cast<int>(mostAgents * static_cast<float>(cells.x) * static_cast<float>(cells.y));
+    for (int i = 0; i < 2; ++i)
     {
-        // Those that are closest to the middle.
-        const auto away = [this](int place)
-        {
-            const float x = std::abs(static_cast<float>(place % width) - 0.5f * static_cast<float>(width - 1));
-            const float y = std::abs(static_cast<float>(place / width) - 0.5f * static_cast<float>(height - 1));
-            return rules.start == PhysarumStart::Square ? std::max(x, y) : std::hypot(x, y);
-        };
-        std::sort(places.begin(), places.end(), [&](int one, int other) { return away(one) < away(other); });
+        agents[i] = makeTexture(GL_RGBA32F, {agentsPerRow, rowsFor(most)}, GL_NEAREST);
+        trails[i] = makeTexture(GL_RG16F, cells, GL_LINEAR);
     }
-    places.resize(count);
-    agents.reserve(places.size());
-    for (const int place : places)
+    marks = makeTexture(GL_RG8, cells, GL_LINEAR);
+    levels = makeTexture(GL_RG32F, glm::max(cells / 4, 1), GL_LINEAR_MIPMAP_NEAREST);
+    shown = makeTexture(GL_R8, cells, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_G, GL_RED);
+    if (glGetError() == GL_OUT_OF_MEMORY)
     {
-        taken[static_cast<std::size_t>(place)] = 1;
-        agents.push_back({static_cast<float>(place % width), static_cast<float>(place / width), randomAngle()});
+        throw std::runtime_error("the graphics card has not enough memory for so many cells");
     }
 }
 
-float Physarum::randomAngle()
+void Physarum::release()
 {
-    return std::uniform_real_distribution<float>(0.0f, glm::two_pi<float>())(random);
-}
-
-int Physarum::cellAt(float x, float y) const
-{
-    const int column = static_cast<int>(std::floor(x + 0.5f));
-    const int row = static_cast<int>(std::floor(y + 0.5f));
-    return column < 0 || row < 0 || column >= width || row >= height ? -1 : row * width + column;
-}
-
-float Physarum::trailAt(float x, float y) const
-{
-    const int cell = cellAt(x, y);
-    return cell < 0 ? 0.0f : trails[static_cast<std::size_t>(cell)];
-}
-
-void Physarum::move(Agent& agent)
-{
-    const float x = agent.x + rules.speed * std::cos(agent.angle);
-    const float y = agent.y + rules.speed * std::sin(agent.angle);
-    const int from = cellAt(agent.x, agent.y);
-    const int to = cellAt(x, y);
-    if (to != from)
+    glDeleteTextures(2, agents);
+    glDeleteTextures(2, trails);
+    for (const GLuint* texture : {&marks, &levels, &shown})
     {
-        if (to < 0 || taken[static_cast<std::size_t>(to)] != 0)
-        {
-            agent.angle = randomAngle();
-            return;
-        }
-        taken[static_cast<std::size_t>(from)] = 0;
-        taken[static_cast<std::size_t>(to)] = 1;
-        trails[static_cast<std::size_t>(to)] += rules.deposit;
-    }
-    agent.x = x;
-    agent.y = y;
-}
-
-void Physarum::sense(Agent& agent)
-{
-    const auto smell = [&](float turned)
-    {
-        return trailAt(agent.x + rules.sensorReach * std::cos(agent.angle + turned), agent.y + rules.sensorReach * std::sin(agent.angle + turned));
-    };
-    const float aside = glm::radians(rules.sensorAngle);
-    const float ahead = smell(0.0f);
-    const float right = smell(-aside);
-    const float left = smell(aside);
-    if (ahead > right && ahead > left)
-    {
-        return;
-    }
-    const float turn = glm::radians(rules.turn);
-    if (ahead < right && ahead < left)
-    {
-        agent.angle += (random() & 1u) != 0 ? turn : -turn;
-    }
-    else if (right != left)
-    {
-        agent.angle += left > right ? turn : -turn;
+        glDeleteTextures(1, texture);
     }
 }
 
-// Each cell becomes the average of itself and the eight around it, and fades. First along the rows,
-// then across them.
-void Physarum::spread()
+int Physarum::agentCount() const
 {
-    for (int y = 0; y < height; ++y)
+    return static_cast<int>(std::clamp(rules.agents, 0.0f, mostAgents) * static_cast<float>(cells.x) * static_cast<float>(cells.y));
+}
+
+// Draws into a texture from now on, with one of the programs.
+GLuint Physarum::prepare(LookProgram& programs, GLuint target, const glm::ivec2& targetSize)
+{
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target, 0);
+    glViewport(0, 0, targetSize.x, targetSize.y);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_BLEND);
+    const GLuint program = programs.use(Look::Simple);  // they have only this one
+    setUniform(program, "size", glm::vec2(cells));
+    setUniform(program, "moment", static_cast<int>(random() >> 1));
+    return program;
+}
+
+void Physarum::restart(const PhysarumRules& newRules, const glm::ivec2& size)
+{
+    if (size != cells)
     {
-        const float* from = &trails[static_cast<std::size_t>(y) * static_cast<std::size_t>(width)];
-        float* to = &rowSums[static_cast<std::size_t>(y) * static_cast<std::size_t>(width)];
-        for (int x = 1; x < width - 1; ++x)
-        {
-            to[x] = from[x - 1] + from[x] + from[x + 1];
-        }
-        to[0] = from[0] + 2.0f * from[1];  // the edges are mirrors
-        to[width - 1] = from[width - 1] + 2.0f * from[width - 2];
+        release();
+        cells = size;
+        allocate();
+        timePerStep = 4e-3 * static_cast<double>(cells.x) * static_cast<double>(cells.y) / 9e6;  // until we know better
     }
-    const float kept = (1.0f - rules.fade) / 9.0f;
-    for (int y = 0; y < height; ++y)
+    restart(newRules);
+}
+
+void Physarum::restart(const PhysarumRules& newRules)
+{
+    rules = newRules;
+    now = 0;
+    steps = 0;
+    due = 0.0;
+
+    // Those that are not needed yet get a place as well, for when there shall be more of them.
+    const int rows = rowsFor(static_cast<int>(mostAgents * static_cast<float>(cells.x) * static_cast<float>(cells.y)));
+    const int moment = static_cast<int>(random() >> 1);
+    for (const GLuint target : agents)
     {
-        const auto row = [&](int number)
-        {
-            return &rowSums[static_cast<std::size_t>(number) * static_cast<std::size_t>(width)];
-        };
-        const float* below = row(y > 0 ? y - 1 : 1);
-        const float* here = row(y);
-        const float* above = row(y < height - 1 ? y + 1 : height - 2);
-        float* to = &trails[static_cast<std::size_t>(y) * static_cast<std::size_t>(width)];
-        for (int x = 0; x < width; ++x)
-        {
-            to[x] = std::max(kept * (below[x] + here[x] + above[x]) - rules.loss, 0.0f);
-        }
+        const GLuint program = prepare(startPrograms, target, {agentsPerRow, rows});
+        setUniform(program, "moment", moment);  // the same for both
+        setUniform(program, "start", static_cast<int>(rules.start));
+        setUniform(program, "agentCount", agentCount());
+        emptyVertices.draw();
     }
+    glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+    for (const GLuint target : {trails[0], trails[1], marks})
+    {
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target, 0);
+        glClear(GL_COLOR_BUFFER_BIT);
+    }
+    step();
+    paint();
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void Physarum::change(const PhysarumRules& newRules)
+{
+    rules = newRules;
 }
 
 void Physarum::step()
 {
-    // In another order each time, as otherwise the first ones would always get the free cells.
-    std::shuffle(agents.begin(), agents.end(), random);
-    for (Agent& agent : agents)
-    {
-        move(agent);
-    }
-    for (Agent& agent : agents)
-    {
-        sense(agent);
-    }
-    spread();
+    const int next = 1 - now;
+    const int count = agentCount();
+
+    // Every agent moves and looks around. The cells are still marked from the step before.
+    const GLuint move = prepare(movePrograms, agents[next], {agentsPerRow, rowsFor(count)});
+    setTexture(move, "agents", 1, GL_TEXTURE_2D, agents[now]);
+    setTexture(move, "trail", 2, GL_TEXTURE_2D, trails[now]);
+    setTexture(move, "marks", 3, GL_TEXTURE_2D, marks);
+    setUniform(move, "stepLength", rules.speed);
+    setUniform(move, "sensorAngle", glm::radians(rules.sensorAngle));
+    setUniform(move, "sensorReach", rules.sensorReach);
+    setUniform(move, "turn", glm::radians(rules.turn));
+    setUniform(move, "strong", glm::vec4(rules.strongReach, rules.strongAngle, rules.strongTurn, rules.strongSpeed));
+    setUniform(move, "deposit", rules.deposit);
+    setUniform(move, "crowded", rules.crowded);
+    setUniform(move, "variety", rules.variety);
+    setUniform(move, "enough", rules.enough > 0.0f ? rules.enough : 1e9f);
+    emptyVertices.draw();
+
+    // Then each one is a point that is added to its cell.
+    const GLuint mark = prepare(markPrograms, marks, cells);
+    setTexture(mark, "agents", 1, GL_TEXTURE_2D, agents[next]);
+    glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE);
+    emptyVertices.draw(count, GL_POINTS);
+    glDisable(GL_BLEND);
+
+    const GLuint spread = prepare(spreadPrograms, trails[next], cells);
+    setTexture(spread, "trail", 2, GL_TEXTURE_2D, trails[now]);
+    setTexture(spread, "marks", 3, GL_TEXTURE_2D, marks);
+    setUniform(spread, "deposit", rules.deposit);
+    setUniform(spread, "kept", 1.0f - rules.fade);
+    setUniform(spread, "loss", rules.loss);
+    setUniform(spread, "blur", rules.blur);
+    setUniform(spread, "exposure", rules.exposure);
+    emptyVertices.draw();
+
+    now = next;
+    ++steps;
 }
 
-const std::vector<float>& Physarum::trail() const
+void Physarum::paint()
 {
-    return trails;
+    const GLuint level = prepare(levelPrograms, levels, glm::max(cells / 4, 1));
+    setTexture(level, "trail", 2, GL_TEXTURE_2D, trails[now]);
+    emptyVertices.draw();
+    makeMipmaps(levels);
+
+    const GLuint program = prepare(paintPrograms, shown, cells);
+    setTexture(program, "trail", 2, GL_TEXTURE_2D, trails[now]);
+    setTexture(program, "levels", 3, GL_TEXTURE_2D, levels);
+    setUniform(program, "softness", rules.softness);
+    emptyVertices.draw();
+    makeMipmaps(shown);
 }
 
-PhysarumGrowth::PhysarumGrowth(int gridWidth, int gridHeight)
-    : width(gridWidth),
-      height(gridHeight),
-      thread([this]
-             {
-                 run();
-             })
+void Physarum::grow(double seconds, double stepsPerSecond, double timePerFrame)
 {
-}
-
-PhysarumGrowth::~PhysarumGrowth()
-{
+    if (timed > 0)
     {
-        const std::lock_guard lock(mutex);
-        ending = true;
+        GLint ready = GL_FALSE;
+        glGetQueryObjectiv(timer, GL_QUERY_RESULT_AVAILABLE, &ready);
+        if (ready != GL_FALSE)
+        {
+            GLuint64 nanoseconds = 0;
+            glGetQueryObjectui64v(timer, GL_QUERY_RESULT, &nanoseconds);
+            timePerStep += 0.2 * (1e-9 * static_cast<double>(nanoseconds) / timed - timePerStep);
+            timed = 0;
+        }
     }
-    changed.notify_all();
-    thread.join();
-}
 
-void PhysarumGrowth::restart(const PhysarumRules& newRules)
-{
+    // What there is no time for is left out, and not made up for later.
+    due += std::min(seconds * stepsPerSecond, timePerFrame / std::max(timePerStep, 1e-5));
+    const int count = static_cast<int>(due);
+    due -= count;
+    if (count == 0)
     {
-        const std::lock_guard lock(mutex);
-        rules = newRules;
-        restarting = true;
+        return;
     }
-    changed.notify_all();
-}
-
-void PhysarumGrowth::pause(bool wanted)
-{
+    const bool measuring = timed == 0;
+    if (measuring)
     {
-        const std::lock_guard lock(mutex);
-        paused = wanted;
+        glBeginQuery(GL_TIME_ELAPSED, timer);
     }
-    changed.notify_all();
-}
-
-bool PhysarumGrowth::takePicture(std::vector<std::uint8_t>& picture)
-{
-    const std::lock_guard lock(mutex);
-    if (!fresh)
+    for (int i = 0; i < count; ++i)
     {
-        return false;
+        step();
     }
-    std::swap(picture, newest);
-    fresh = false;
-    return true;
+    paint();
+    if (measuring)
+    {
+        glEndQuery(GL_TIME_ELAPSED);
+        timed = count;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-int PhysarumGrowth::age() const
+GLuint Physarum::picture() const
+{
+    return shown;
+}
+
+glm::ivec2 Physarum::size() const
+{
+    return cells;
+}
+
+int Physarum::age() const
 {
     return steps;
-}
-
-void PhysarumGrowth::run()
-{
-    using Clock = std::chrono::steady_clock;
-    const auto stepTime = std::chrono::milliseconds(33);
-    std::random_device seeds;
-    PhysarumRules nothing;
-    nothing.agents = 0.0f;
-    Physarum physarum(width, height, nothing, 0);  // an empty one, until we know the rules
-    Clock::time_point next = Clock::now();
-    while (true)
-    {
-        {
-            std::unique_lock lock(mutex);
-            changed.wait(lock, [this]
-                         {
-                             return ending || restarting || !paused;
-                         });
-            if (ending)
-            {
-                return;
-            }
-            if (restarting)
-            {
-                restarting = false;
-                const PhysarumRules chosen = rules;
-                lock.unlock();
-                physarum = Physarum(width, height, chosen, seeds());
-                smooth.assign(physarum.trail().size(), 0.0f);
-                brightest = 0.0f;
-                steps = 0;
-            }
-        }
-        physarum.step();
-        paint(physarum.trail());
-        ++steps;
-        {
-            const std::lock_guard lock(mutex);
-            std::swap(newest, canvas);
-            fresh = true;
-        }
-
-        // If a step took too long we do not try to catch up.
-        next = std::max(next + stepTime, Clock::now());
-        std::this_thread::sleep_until(next);
-    }
-}
-
-void PhysarumGrowth::paint(const std::vector<float>& trail)
-{
-    float highest = 0.0f;
-    for (std::size_t i = 0; i < trail.size(); ++i)
-    {
-        smooth[i] += 0.25f * (trail[i] - smooth[i]);
-        highest = std::max(highest, smooth[i]);
-    }
-
-    // The strongest trail is white, whatever the rules are. This follows slowly, so that the
-    // picture does not flicker.
-    brightest = brightest > 0.0f ? brightest + 0.05f * (highest - brightest) : highest;
-    const float scale = 255.0f / std::max(0.8f * brightest, 1e-4f);
-    canvas.resize(smooth.size());
-    for (std::size_t i = 0; i < smooth.size(); ++i)
-    {
-        canvas[i] = static_cast<std::uint8_t>(std::min(scale * smooth[i], 255.0f));
-    }
 }
 
 } // namespace engine

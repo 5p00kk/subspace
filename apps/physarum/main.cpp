@@ -2,7 +2,7 @@
 //
 //     ./run-nvidia.sh physarum
 //
-// W, A, S and D walk, and the mouse looks around. Look at a word on the computer and click to control the mold. R lets
+// W, A, S and D walk, and the mouse looks around. Look at a word on the computer and click, or drag a bar, to control the mold. R lets
 // it grow again from nothing, F11 is for the full screen, and Esc quits. Later on this room will be a part of the plants program.
 
 #include "computer.hpp"
@@ -13,9 +13,7 @@
 #include "shared/program.hpp"
 
 #include <algorithm>
-#include <cstdint>
 #include <optional>
-#include <vector>
 
 using namespace engine;
 
@@ -23,8 +21,8 @@ struct App
 {
     CommonSettings settings;
     Controls controls;
-    PhysarumGrowth growth{PhysarumLab::screenWidth, PhysarumLab::screenHeight};
-    Computer computer{growth};
+    Physarum mold{{64, 40}};
+    Computer computer{mold};  // chooses a better size
     bool aiming = false;   // we look at the computer's screen
     bool restart = false;  // its key went down since the last frame
 };
@@ -71,7 +69,6 @@ static void run(GLFWwindow* window)
     glfwSetMouseButtonCallback(window, onMouseButton);
 
     PhysarumLab room;
-    std::vector<std::uint8_t> picture;
     Camera camera(Geometry::Flat, glm::dvec3(0.0, 0.0, 5.0), 0.08);
     Walker walker;
     const GroundShape floor;  // a level one
@@ -87,10 +84,6 @@ static void run(GLFWwindow* window)
             app.computer.restart();
             app.restart = false;
         }
-        if (app.growth.takePicture(picture))
-        {
-            room.show(picture);
-        }
 
         camera.turn(input.look.x, input.look.y);
         Walker::Input steps = readWalkKeys(window, false);
@@ -102,11 +95,11 @@ static void run(GLFWwindow* window)
 
         const std::optional<glm::vec2> aim = aimAtTerminal(camera, PhysarumLab::computer());
         app.aiming = aim && aim->x > 0.0f && aim->x < 1.0f && aim->y > 0.0f && aim->y < 1.0f;
-        app.computer.draw(room.picture(), aim, input.seconds);
+        app.computer.update(aim, input.seconds);
 
         int width, height;
         glfwGetFramebufferSize(window, &width, &height);
-        room.draw(camera, app.computer.picture(), std::max(width, 1), std::max(height, 1));
+        room.draw(camera, app.mold.picture(), app.computer.color(), app.computer.picture(), std::max(width, 1), std::max(height, 1));
         glfwSwapBuffers(window);
     }
 }

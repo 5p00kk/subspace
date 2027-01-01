@@ -34,7 +34,7 @@ vec3 inFloor(vec3 place, vec3 direction)
         vec2 hit = (place + far * direction - screenMiddle).xy;
         float blur = 0.02 + 0.03 * far;  // the floor is not quite even
         vec2 inside = smoothstep(-blur, blur, screenHalf - abs(hit));
-        color += inside.x * inside.y * screenAt(clamp(hit, -screenHalf, screenHalf), log2(blur * 96.0));
+        color += inside.x * inside.y * screenAt(clamp(hit, -screenHalf, screenHalf), blur);
     }
     float up = (2.0 * roomHalf.y - place.y) / max(direction.y, 1e-3);
     vec2 above = (place + up * direction).xz;
