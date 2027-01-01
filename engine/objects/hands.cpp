@@ -28,7 +28,7 @@ static void spring(Value& value, Value& speed, const Value& goal, float stiffnes
 }
 
 Hands::Hands(MoldPainter& painter)
-    : programs({"hand_shape.glsl", "hands.vert"}, natureShader({"hand_shape.glsl", "hands.frag"})),
+    : programs({"hand_shape.glsl", "hands.vert"}, natureShader({"moon_noise.glsl", "hand_shape.glsl", "hands.frag"})),
       moldPainter(painter),
       newSkin(std::async(std::launch::async, []
       {
@@ -46,6 +46,7 @@ Hands::~Hands()
 {
     destroyMesh(skin);
     destroyMesh(sleeve);
+    destroyMesh(suitSleeve);
 }
 
 void Hands::snapFingers(bool left)
@@ -171,7 +172,7 @@ std::function<void(GLuint)> Hands::preparing(const Nature& nature, Look look, co
 {
     return [&nature, look, light, projection, height](GLuint program)
     {
-        nature.use(program, Geometry::Flat);
+        nature.use(program, look == Look::Moon ? light.geometry : Geometry::Flat);
         setUniform(program, "projection", projection);
         setUniform(program, "pixelSize", pixelSize(height));
         setUniform(program, "worldFromCamera", light.world.worldFromCamera);
@@ -208,12 +209,24 @@ void Hands::drawMold(const Nature& nature, const Light& light, const glm::mat4& 
     moldPainter.draw(moldMesh, nature, place, light.moldGlow, height);
 }
 
+// The thick gloves of a space suit. The shader pulls the skin out to them.
+static void wearGlove(Arm& arm)
+{
+    for (int i = 0; i < fingerCount * jointCount; ++i)
+    {
+        arm.joints[i].w += i % jointCount == 0 ? 0.0050f : i % jointCount == 1 ? 0.0036f : 0.0027f;
+    }
+    arm.wrist.w = 0.0290f;
+    arm.elbow.w = 0.0330f;
+}
+
 void Hands::drawSkin(const Nature& nature, Look look, const Light& light, const glm::mat4& projection, int height)
 {
     if (skin.vertexArray == 0)
     {
         skin = uploadMesh(newSkin.get());
         sleeve = uploadMesh(makeSleeve(restingArm()));
+        suitSleeve = uploadMesh(makeSuitSleeve(restingArm()));
     }
 
     glEnable(GL_CULL_FACE);
@@ -229,7 +242,11 @@ void Hands::drawSkin(const Nature& nature, Look look, const Light& light, const 
     }
     for (const bool left : {true, false})
     {
-        const Arm arm = makeArm(poseOf(left), time, left);
+        Arm arm = makeArm(poseOf(left), time, left);
+        if (look == Look::Moon)
+        {
+            wearGlove(arm);
+        }
         setUniforms(program, "joints", arm.joints);
         setUniforms(program, "nails", arm.nails);
         setUniform(program, "wrist", arm.wrist);
@@ -247,7 +264,7 @@ void Hands::drawSkin(const Nature& nature, Look look, const Light& light, const 
         setUniform(program, "cloth", false);
         skin.draw();
         setUniform(program, "cloth", true);
-        sleeve.draw();
+        (look == Look::Moon ? suitSleeve : sleeve).draw();
     }
     glFrontFace(GL_CCW);
     glDisable(GL_CULL_FACE);

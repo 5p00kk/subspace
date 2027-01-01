@@ -59,6 +59,9 @@ add_engine_part(objects
   objects/mold_hands.cpp
   objects/mold_mesh.cpp
   objects/mold_painter.cpp
+  objects/mold_planet.cpp
+  objects/moon.cpp
+  objects/moon_land.cpp
   objects/nature.cpp
   objects/packed_nodes.cpp
   objects/rocks.cpp

@@ -297,7 +297,7 @@ vec3 treeColor(int tree, vec3 local, vec2 uv, float facingSun, float facingUp, f
     // Leaves are thin: light from behind shines through in a warmer green.
     vec3 light = lightSurface(color, abs(facingSun), facingUp, lit * (facingSun > 0.0 ? 1.0 : 0.45), open, 0.0);
     float through = lit * pow(max(sunBehind, 0.0), 3.0);
-    return light + color * vec3(2.6, 2.0, 0.7) * (jungle || lab ? 0.15 : 1.0) * through;
+    return light + color * (onMoon ? vec3(0.9, 1.5, 1.9) : vec3(2.6, 2.0, 0.7)) * (jungle || lab ? 0.15 : 1.0) * through;
 }
 
 // The sun is not a point. "spot" picks a part of it: (0, 0) is the middle, length 1 the rim.

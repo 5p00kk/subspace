@@ -5,6 +5,7 @@
 #include "engine/core/view.hpp"
 #include "engine/objects/cave.hpp"
 #include "engine/objects/lab.hpp"
+#include "engine/objects/mold_planet.hpp"
 #include "engine/objects/rocks.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -22,7 +23,7 @@ static const float floorFadeEnd = 29.0f;  // units; the tiles reach a little far
 static glm::mat4 makeProjection(Geometry geometry, float aspect)
 {
     double nearPlane = 0.05;
-    double farPlane = 100.0;
+    double farPlane = 200.0;  // the mountains of the moon are far away
     if (geometry == Geometry::Hyperbolic)
     {
         // The Klein model squeezes all of infinite space into a ball of radius 1.
@@ -92,6 +93,11 @@ RasterRenderer::RasterRenderer(const std::vector<Box>& boxes, MoldPainter& paint
       caveLightPrograms({"project.glsl", "cave_lights.vert"}, {"cave_lights.frag"}),
       curtainPrograms({"project.glsl", "plant_place.glsl", "cloth.glsl", "curtain.vert"},
                       {"look.glsl", "cloth.glsl", "curtain.frag"}),
+      moonSkyPrograms({"fullscreen.vert"}, {"look.glsl", "moon_sky.frag"}),
+      moonGroundPrograms({"project.glsl", "moon_place.glsl", "moon_land.vert"},
+                         natureShader({"moon_noise.glsl", "ash.glsl", "moss.glsl", "moon.glsl", "ground_color.glsl", "space.glsl", "moon_air.glsl", "moon_ground.frag"})),
+      moonStonePrograms({"project.glsl", "moon_place.glsl", "moon_land.vert"},
+                        natureShader({"moon_noise.glsl", "moon.glsl", "space.glsl", "moon_air.glsl", "moon_stone.frag"})),
       moldPainter(painter),
       flatWorld(makeWorld(Geometry::Flat, boxes)),
       hyperbolicWorld(makeWorld(Geometry::Hyperbolic, boxes))
@@ -136,10 +142,22 @@ void RasterRenderer::draw(const Camera& camera, const Nature* nature, const Rend
 void RasterRenderer::drawWorld(const Frame& frame, World& world)
 {
     const RenderSettings& settings = frame.settings;
+    if (settings.look == Look::Moon)
+    {
+        // The planet has soft edges and its own depth, so it comes first, and everything else covers it.
+        drawMoonSky(frame);
+        drawPlanet(frame);
+        glClear(GL_DEPTH_BUFFER_BIT);
+    }
     drawTrees(frame);
     if (settings.look == Look::Lab)
     {
         drawLab(frame);
+        return;
+    }
+    if (settings.look == Look::Moon)
+    {
+        drawMoonLand(frame);
         return;
     }
     drawSand(frame, world);
@@ -311,7 +329,6 @@ void RasterRenderer::drawRocks(const Frame& frame, World& world)
 
 void RasterRenderer::drawSky(const Frame& frame)
 {
-    // As far away as possible, so that only what is still empty is drawn.
     const GLuint program = skyPrograms.use(frame.settings.look);
     setUniform(program, "halfView", tanHalfView * glm::vec2(frame.aspect, 1.0f));
     setUniform(program, "cameraUp", frame.world.cameraUp);
@@ -319,6 +336,129 @@ void RasterRenderer::drawSky(const Frame& frame)
     setUniform(program, "moldGlow", frame.settings.moldGlow);
     setUniform(program, "outage", frame.settings.outage);
     setUniform(program, "dunes", frame.geometry == Geometry::Flat);
+    drawBackground();
+}
+
+// Where the planet of mold is, seen from the camera. Its radius is planetSize.
+static const float planetDistance = 45.0f;  // units from the middle of the world
+static const float planetSize = 0.16f * planetDistance;
+
+static glm::mat4 planetInCamera(Geometry geometry, const glm::dmat4& view, const ViewInWorld& world)
+{
+    // The way there, from the directions up and to the sun. Must match towardPlanet() in look.glsl.
+    const auto placeFrom = [](const glm::vec3& up, const glm::vec3& sun)
+    {
+        const glm::vec3 side = glm::normalize(glm::cross(up, sun));
+        const glm::vec3 toward = glm::normalize(-0.62f * side + 0.50f * up - glm::cross(side, up));
+        const glm::vec3 right = glm::normalize(glm::cross(toward, up));
+        return glm::mat4(glm::vec4(right, 0.0f), glm::vec4(up, 0.0f), glm::vec4(glm::cross(right, up), 0.0f),
+                         glm::vec4(planetDistance * toward, 1.0f));
+    };
+    if (geometry == Geometry::Flat)
+    {
+        // It has a real place, so that it moves past the stars when we walk.
+        return glm::mat4(view) * placeFrom(glm::vec3(0.0f, 1.0f, 0.0f), lightDirection(Look::Moon));
+    }
+
+    // In hyperbolic space nothing could be that far away and still look big. There it stays with the sky.
+    return placeFrom(world.cameraUp, world.cameraSun);
+}
+
+void RasterRenderer::drawMoonSky(const Frame& frame)
+{
+    const glm::vec3 planetPlace(planetInCamera(frame.geometry, frame.view, frame.world)[3]);
+    const float away = glm::length(planetPlace);
+    const GLuint program = moonSkyPrograms.use(Look::Moon);
+    setUniform(program, "halfView", tanHalfView * glm::vec2(frame.aspect, 1.0f));
+    setUniform(program, "cameraUp", frame.world.cameraUp);
+    setUniform(program, "cameraSun", frame.world.cameraSun);
+    setUniform(program, "planetDirection", planetPlace / away);
+    setUniform(program, "planetAngle", std::asin(std::min(planetSize / away, 1.0f)));
+    drawBackground();
+}
+
+// Whether any of a ball can be on the screen, from its middle as the camera sees it. In hyperbolic
+// space both are in the Klein model, where straight lines are straight too.
+static bool isBallVisible(const glm::vec3& middle, float radius, float aspect)
+{
+    const glm::vec2 half = tanHalfView * glm::vec2(aspect, 1.0f);
+    const float ahead = -middle.z;
+    return ahead > -radius && std::abs(middle.x) < half.x * ahead + radius * std::sqrt(1.0f + half.x * half.x) &&
+           std::abs(middle.y) < half.y * ahead + radius * std::sqrt(1.0f + half.y * half.y);
+}
+
+void RasterRenderer::drawPlanet(const Frame& frame)
+{
+    if (planet.isEmpty())
+    {
+        planet.upload(makeMoldPlanet());
+    }
+    MoldPainter::Place place;
+    place.projection = makeProjection(Geometry::Flat, frame.aspect);
+    place.modelView = planetInCamera(frame.geometry, frame.view, frame.world);
+    place.scale = planetSize;
+    if (!isBallVisible(glm::vec3(place.modelView[3]), 2.1f * planetSize, frame.aspect))  // with its loose threads
+    {
+        return;
+    }
+    moldPainter.draw(planet, frame.nature, place, 1.0f, frame.height);
+}
+
+void RasterRenderer::prepareMoon()
+{
+    if (!moon && !moonMeshes.valid())
+    {
+        moonMeshes = std::async(std::launch::async, makeMoonMeshes);
+    }
+}
+
+MoonLand& RasterRenderer::moonLand()
+{
+    if (!moon)
+    {
+        prepareMoon();
+        moon = std::make_unique<MoonLand>(moonMeshes.get());
+    }
+    return *moon;
+}
+
+void RasterRenderer::drawMoonLand(const Frame& frame)
+{
+    const MoonLand& land = moonLand();
+    const int noiseUnit = 14;  // the ones before belong to nature
+    const glm::mat4 view(frame.view);
+    const GLuint stones = prepare(moonStonePrograms, frame);
+    land.useNoise(stones, noiseUnit);
+    setUniform(stones, "view", view);
+    setUniform(stones, "mostAway", 42.0f);
+    setUniform(stones, "stands", true);
+    for (const MoonLand::Stone& stone : land.stones())
+    {
+        const glm::dmat4& model = stone.model[frame.geometry == Geometry::Flat ? 0 : 1];
+        const glm::dvec4 middle = frame.view * model * glm::dvec4(0.0, 0.5 * stone.height / unitsPerRadius(frame.geometry), 0.0, 1.0);
+        if (!isBallVisible(glm::vec3(middle / middle.w), stone.size / unitsPerRadius(frame.geometry), frame.aspect))
+        {
+            continue;
+        }
+        setUniform(stones, "model", glm::mat4(model));
+        setUniform(stones, "shift", 3.7f * static_cast<float>(stone.seed % 16) * glm::vec3(1.0f, 0.6f, 0.3f));
+        stone.mesh.draw();
+    }
+    setUniform(stones, "stands", false);
+    setUniform(stones, "shift", glm::vec3(0.0f));
+    land.rubble().draw();
+
+    const GLuint ground = prepare(moonGroundPrograms, frame);
+    land.useNoise(ground, noiseUnit);
+    setUniform(ground, "view", view);
+    setUniform(ground, "mostAway", 42.0f);
+    setUniform(ground, "stands", false);
+    land.ground().draw();
+}
+
+void RasterRenderer::drawBackground()
+{
+    // As far away as possible, so that only what is still empty is drawn.
     glDepthRange(1.0, 1.0);
     glDepthFunc(GL_LEQUAL);
     emptyVertices.draw();

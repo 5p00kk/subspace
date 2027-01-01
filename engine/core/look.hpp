@@ -18,9 +18,10 @@ enum class Look
     Jungle,  // moss, rocks and gray rain mist
     Lab,     // a closed white room with a planter in the middle
     Dark,    // night, where only mold gives light
-    Cave     // the evening sun falls through a hole in the roof
+    Cave,    // the evening sun falls through a hole in the roof
+    Moon     // gray craters under a black sky, with a planet of mold and an eclipse that never ends
 };
-constexpr int lookCount = 7;
+constexpr int lookCount = 8;
 
 // The lab and the dark: small places for a single plant. They have a level floor and light
 // from above.
@@ -29,16 +30,16 @@ constexpr bool isRoom(Look look)
     return look == Look::Lab || look == Look::Dark;
 }
 
-// The lab and the cave also exist in hyperbolic space, but the dark only in flat space.
+// The lab, the cave and the moon also exist in hyperbolic space, but the dark only in flat space.
 constexpr bool existsIn(Look look, Space space)
 {
-    return (!isRoom(look) && look != Look::Cave) || space == Space::Flat || (look != Look::Dark && space == Space::Hyperbolic);
+    return (!isRoom(look) && look != Look::Cave && look != Look::Moon) || space == Space::Flat || (look != Look::Dark && space == Space::Hyperbolic);
 }
 
 // These look like an old film: grain that keeps moving, and dark corners.
 constexpr bool hasFilm(Look look)
 {
-    return look == Look::Ugly || look == Look::Jungle || look == Look::Cave;
+    return look == Look::Ugly || look == Look::Jungle || look == Look::Cave || look == Look::Moon;
 }
 
 // A shader program that is compiled separately for each look, so that no time is lost

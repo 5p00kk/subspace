@@ -22,7 +22,8 @@ Renderer::Renderer(Scene newScene)
     : scene(std::move(newScene)),
       ripples(std::async(std::launch::async, makeSandRipples)),
       grains(std::async(std::launch::async, makeSandGrains)),
-      groundMap(std::async(std::launch::async, makeGroundMap)),
+      dunes(std::async(std::launch::async, makeGroundMap, Look::Pretty)),
+      craters(std::async(std::launch::async, makeGroundMap, Look::Moon)),
       rasterRenderer(scene.boxes, moldPainter),
       rayRenderer(scene.boxes),
       hands(moldPainter)
@@ -71,7 +72,7 @@ const Nature& Renderer::natureFor(const RenderSettings& settings, Geometry geome
     const Look look = settings.look;
     if (!ground)
     {
-        ground = std::make_unique<GroundTextures>(ripples.get(), grains.get(), groundMap.get());
+        ground = std::make_unique<GroundTextures>(ripples.get(), grains.get(), dunes.get(), craters.get());
     }
 
     // The jungle has the same trees in the same light as the pretty look.
@@ -94,7 +95,19 @@ const Nature& Renderer::natureFor(const RenderSettings& settings, Geometry geome
     nature->prepare(geometry);
     nature->setScreen(screen, buttonLight, cableLight);
     nature->setOutage(settings.outage, settings.curtain);
+    if (look == Look::Moon)
+    {
+        nature->setSunMap(rasterRenderer.moonLand().sunMap(geometry));
+    }
     return *nature;
+}
+
+void Renderer::prepare(Look look)
+{
+    if (look == Look::Moon)
+    {
+        rasterRenderer.prepareMoon();
+    }
 }
 
 void Renderer::setScreen(GLuint picture, float button, float cable)
@@ -162,6 +175,7 @@ void Renderer::draw(const Camera& camera, const RenderSettings& settings, int wi
         Hands::Light light;
         light.world = viewInWorld(geometry, camera.view(), settings.look);
         light.moldGlow = settings.moldGlow;
+        light.geometry = geometry;
         light.treeShadows = geometry == Geometry::Flat && !isRoom(settings.look);
         hands.draw(*nature, settings.look, light, width, height);
     }

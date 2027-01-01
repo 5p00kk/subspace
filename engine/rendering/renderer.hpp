@@ -37,6 +37,9 @@ public:
     // geometryOf(settings.space).
     void draw(const Camera& camera, const RenderSettings& settings, int width, int height);
 
+    // Some looks take seconds to make when they are first used. This begins early, in the background.
+    void prepare(Look look);
+
     // Changes which trees there are, from the next frame on. Without models of your own, they
     // choose from the same ones as before. The light on the trees is worked out anew, so this
     // is for now and then, not for every frame.
@@ -71,7 +74,8 @@ private:
     // Being made on other threads.
     std::future<SandTexture> ripples;
     std::future<SandTexture> grains;
-    std::future<GroundMap> groundMap;
+    std::future<GroundMap> dunes;
+    std::future<GroundMap> craters;
 
     // The usual trees, unless the scene has its own.
     struct UsualTrees

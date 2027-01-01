@@ -71,9 +71,9 @@ void main()
     gl_Position = projection * vec4(place, 1.0);
     open = 1.0;
     sunny = 0.0;
-    if (dot(facing, normalize(place)) > 0.35)
+    if (dot(facing, normalize(place)) > 0.35 || max(abs(gl_Position.x), abs(gl_Position.y)) > 1.15 * gl_Position.w)
     {
-        return;  // on the far side, where nobody sees the light
+        return;  // on the far side or beside the screen, where nobody sees the light
     }
 
     // Less light gets into the gaps between the fingers.

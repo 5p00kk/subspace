@@ -6,6 +6,7 @@
 #include "engine/objects/curtain.hpp"
 #include "engine/objects/ground_textures.hpp"
 #include "engine/objects/mold_mesh.hpp"
+#include "engine/objects/moon_land.hpp"
 #include "engine/objects/tree_model.hpp"
 
 #include <optional>
@@ -52,6 +53,9 @@ public:
 
     // Where a tree's part of the "treeLight" list starts, minus its first corner.
     GLint firstLight(std::size_t index) const;
+
+    // Shadows of everything that is not a tree, only in the moon look. Stays yours.
+    void setSunMap(const SunMap& map);
 
     // Draw one tree's triangles with the current program.
     void drawTree(std::size_t index) const;
@@ -126,6 +130,7 @@ private:
     GLuint buffers[3] = {};
     GLuint vertexArray = 0;
     GLuint screen = 0;
+    SunMap sunMap;
     float buttonLight = 0.0f;
     float cableLight = 0.0f;
     float outage = 0.0f;
