@@ -67,6 +67,28 @@ void Renderer::setTrees(std::vector<Tree> trees, std::vector<TreeModel> models)
     }
 }
 
+std::unique_ptr<Nature>& Renderer::natureOf(Look look)
+{
+    // The jungle has the same trees in the same light as the pretty look.
+    return natures[static_cast<std::size_t>(look == Look::Jungle ? Look::Pretty : look)];
+}
+
+void Renderer::prepareTrees(std::vector<Tree> trees, std::vector<TreeModel> models, Look look, Space space)
+{
+    next = Next{std::move(trees), std::move(models), look, space, nullptr};
+}
+
+void Renderer::showNextTrees()
+{
+    if (!next)
+    {
+        return;
+    }
+    setTrees(std::move(next->trees), std::move(next->models));
+    natureOf(next->look) = std::move(next->nature);
+    next.reset();
+}
+
 const Nature& Renderer::natureFor(const RenderSettings& settings, Geometry geometry)
 {
     const Look look = settings.look;
@@ -75,9 +97,8 @@ const Nature& Renderer::natureFor(const RenderSettings& settings, Geometry geome
         ground = std::make_unique<GroundTextures>(ripples.get(), grains.get(), dunes.get(), craters.get());
     }
 
-    // The jungle has the same trees in the same light as the pretty look.
     const Look own = look == Look::Jungle ? Look::Pretty : look;
-    std::unique_ptr<Nature>& nature = natures[static_cast<std::size_t>(own)];
+    std::unique_ptr<Nature>& nature = natureOf(look);
     if (!nature)
     {
         std::vector<Tree> trees = scene.trees;
@@ -170,6 +191,25 @@ void Renderer::draw(const Camera& camera, const RenderSettings& settings, int wi
         rasterRenderer.draw(camera, nature, settings, width, height);
     }
 
+    if (nature != nullptr && next)
+    {
+        // One small job in every frame.
+        if (!next->nature)
+        {
+            next->nature = std::make_unique<Nature>(next->trees, next->models, *ground, next->look == Look::Jungle ? Look::Pretty : next->look);
+            next->nature->showTerminals(settings.showTerminals);
+        }
+        else if (next->nature->prepareABit(geometryOf(next->space)))
+        {
+            rasterRenderer.prepare(next->look, geometryOf(next->space));
+        }
+        glViewport(0, 0, width, height);
+        glEnable(GL_DEPTH_TEST);
+    }
+    if (settings.warping)
+    {
+        film.remain(settings, camera, width, height);
+    }
     if (nature != nullptr && settings.showHands)
     {
         Hands::Light light;
@@ -182,6 +222,10 @@ void Renderer::draw(const Camera& camera, const RenderSettings& settings, int wi
     if (hasFilm(settings.look))
     {
         film.draw(settings.look, width, height);
+    }
+    if (settings.warping)
+    {
+        film.warp(settings, width, height);
     }
     const float black = settings.blackout ? 1.0f : settings.black;
     if (settings.white > 0.0f || black > 0.0f)

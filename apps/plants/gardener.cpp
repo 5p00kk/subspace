@@ -43,9 +43,13 @@ void Gardener::update(Settings& settings, bool hold, double seconds, Renderer& r
         kind = wanted;
         waiting = true;
     }
-    if (!hold && growing.valid() && growing.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+    if (growing.valid() && growing.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
     {
-        harvest(settings, renderer, picture);
+        harvest(settings, renderer);
+    }
+    if (ready && !hold)
+    {
+        show(settings, renderer, picture);
     }
     if (waiting && !growing.valid())
     {
@@ -86,7 +90,7 @@ void Gardener::enterTheDark(Renderer& renderer, RenderSettings& picture)
     sinceGlow = 0.0;
 }
 
-void Gardener::harvest(Settings& settings, Renderer& renderer, RenderSettings& picture)
+void Gardener::harvest(Settings& settings, Renderer& renderer)
 {
     try
     {
@@ -100,16 +104,16 @@ void Gardener::harvest(Settings& settings, Renderer& renderer, RenderSettings& p
         {
             settings.step = {result.system.step, false};
         }
-        standing = {result.system, kind.growth, kind.space, settings.place};
+        next = {result.system, kind.growth, kind.space, settings.place};
         std::vector<TreeModel> models;
         models.push_back(std::move(result.model));
         models.insert(models.end(), furniture.begin(), furniture.end());
-        moldIsThere = kind.growth == Growth::Mold;
-        text = moldIsThere ? std::to_string(models.front().mold.berries.size()) + " berries"
+        const bool mold = kind.growth == Growth::Mold;
+        text = mold ? std::to_string(models.front().mold.berries.size()) + " berries"
                            : std::to_string(models.front().mesh.vertices.size() / 3) + " triangles";
-        picture.look = moldIsThere ? Look::Dark : placeLooks[settings.place];
-        picture.space = kind.space;
-        renderer.setTrees(plantPlaces(picture.look), std::move(models));
+        const Look look = mold ? Look::Dark : placeLooks[settings.place];
+        renderer.prepareTrees(plantPlaces(look), std::move(models), look, kind.space);
+        ready = true;
     }
     catch (const std::exception& error)
     {
@@ -117,6 +121,21 @@ void Gardener::harvest(Settings& settings, Renderer& renderer, RenderSettings& p
         text = std::string("This does not grow: ") + error.what();
         broken = true;
     }
+}
+
+void Gardener::show(const Settings& settings, Renderer& renderer, RenderSettings& picture)
+{
+    ready = false;
+    if (next.growth != kind.growth || next.space != kind.space || next.place != settings.place)
+    {
+        waiting = true;  // we want it somewhere else by now
+        return;
+    }
+    standing = next;
+    moldIsThere = kind.growth == Growth::Mold;
+    picture.look = moldIsThere ? Look::Dark : placeLooks[settings.place];
+    picture.space = kind.space;
+    renderer.showNextTrees();
 }
 
 const PlantRecord& Gardener::shown() const

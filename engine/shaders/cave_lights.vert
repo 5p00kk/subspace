@@ -13,7 +13,7 @@ flat out float brightness;
 
 void main()
 {
-    vec4 middle = view * intoSpace(inPosition.xyz);
+    vec4 middle = bentRadius > 0.0 ? bend(inPosition.xyz) : view * intoSpace(inPosition.xyz);
     float distance = unitsPerRadius * length(middle.xyz);  // as far away as it looks
     vec3 place = middle.xyz / middle.w;
 

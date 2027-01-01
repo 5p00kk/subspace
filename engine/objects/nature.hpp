@@ -34,6 +34,10 @@ public:
     // Works out the sunlight in one geometry, unless that is done. Needed before drawing in it.
     void prepare(Geometry geometry);
 
+    // Does a small part of that work, for every frame while something else is still shown. Returns
+    // whether nothing is left to do.
+    bool prepareABit(Geometry geometry);
+
     // Whether there are terminals. Shadows without them, or with them again, are worked out bit
     // by bit in the next few calls of prepare(). Call this before it.
     void showTerminals(bool show);

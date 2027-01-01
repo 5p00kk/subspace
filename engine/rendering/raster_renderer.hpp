@@ -40,6 +40,9 @@ public:
     // Made when the moon look is first used.
     MoonLand& moonLand();
 
+    // Makes what this look needs in this space, so that the first picture takes no longer than others.
+    void prepare(Look look, Geometry geometry);
+
 private:
     struct Object
     {
@@ -75,6 +78,8 @@ private:
         ViewInWorld world;
         float aspect;
         int height;
+        glm::dmat4 bentView;  // see project.glsl
+        float bentRadius;     // or 0
     };
 
     void drawSimple(const World& world, const glm::dmat4& view, const glm::mat4& projection);
@@ -91,6 +96,7 @@ private:
     void drawSky(const Frame& frame);
     void drawLab(const Frame& frame);
     void drawCurvedLab(const Frame& frame);
+    void makeCaveMeshes(World& world, Geometry geometry);
     void drawMold(const Frame& frame);
     void drawCave(const Frame& frame, World& world);
     void drawMoonSky(const Frame& frame);

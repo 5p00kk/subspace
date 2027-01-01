@@ -153,11 +153,11 @@ int Nature::shadowPasses() const
 void Nature::prepare(Geometry geometry)
 {
     Sunlight& light = sunlightIn(geometry);
-    if (light.shadow == 0)
+    if (light.shadow == 0 || light.treeLight == 0)
     {
-        beginShadow(geometry);
-        continueShadow(geometry, shadowPasses());
-        makeTreeLight(geometry);
+        while (!prepareABit(geometry))
+        {
+        }
         return;
     }
 
@@ -170,6 +170,28 @@ void Nature::prepare(Geometry geometry)
     {
         continueShadow(geometry, look == Look::Lab ? 2 : 1);
     }
+}
+
+bool Nature::prepareABit(Geometry geometry)
+{
+    Sunlight& light = sunlightIn(geometry);
+    if (light.shadow != 0 && light.treeLight != 0)
+    {
+        return true;
+    }
+    if (light.shadow != 0)
+    {
+        makeTreeLight(geometry);
+    }
+    else if (light.work.shadow == 0)
+    {
+        beginShadow(geometry);
+    }
+    else
+    {
+        continueShadow(geometry, 1);
+    }
+    return false;
 }
 
 GLuint Nature::loadLightProgram(const char* fragmentFile, Geometry geometry) const

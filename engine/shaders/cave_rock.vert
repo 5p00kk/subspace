@@ -17,5 +17,5 @@ void main()
     worldPlace = inPosition.xyz;
     worldFacing = inNormal.xyz;
     onSurface = vec2(inNormal.w, inPosition.w);
-    gl_Position = projection * view * intoSpace(worldPlace);
+    gl_Position = projection * (bentRadius > 0.0 ? bend(worldPlace) : view * intoSpace(worldPlace));
 }

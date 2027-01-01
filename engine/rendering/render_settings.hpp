@@ -15,6 +15,7 @@ struct RenderSettings
 {
     Space space = Space::Flat;
     Look look = Look::Simple;
+    float bend = 0.0f;      // in flat space: how much of it is seen as hyperbolic already, see project.glsl
     bool showGrid = false;  // draw the floor tiles on the ground, not in the simple look
     bool showHands = true;  // not in the simple look
 
@@ -48,6 +49,15 @@ struct RenderSettings
     float white = 0.0f;     // from 0 to 1, how much of it is lost in white light
     float black = 0.0f;     // the same for the dark
     bool blackout = false;  // nothing is seen at all
+
+    // While we change to another space, see warp.frag. "warping" has to be on since before "remains"
+    // is used, so that there is a picture to remain.
+    bool warping = false;
+    float waveAge = 0.0f;
+    float waveStrength = 0.0f;
+    float rush = 0.0f;
+    float gray = 0.0f;
+    float remains = 0.0f;
 };
 
 } // namespace engine

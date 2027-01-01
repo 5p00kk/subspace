@@ -23,4 +23,10 @@ void main()
     worldPosition = model * raised;
     cameraPosition = modelView * raised;
     gl_Position = projection * cameraPosition;
+    if (bentRadius > 0.0)
+    {
+        vec4 seen = bend(worldPosition.xyz);
+        cameraPosition = bentPlace(seen, cameraPosition);
+        gl_Position = projection * seen;
+    }
 }

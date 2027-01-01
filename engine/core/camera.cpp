@@ -122,4 +122,20 @@ glm::dmat4 Camera::view() const
     return inverseMovement(space, eye);
 }
 
+glm::dmat3 Camera::turning() const
+{
+    return glm::dmat3(translation(space, -offsetOf(space, body[3])) * body * rotation(headPitch, glm::dvec3(1.0, 0.0, 0.0)));
+}
+
+glm::dmat4 Camera::bentView(double bend) const
+{
+    // A smaller world is the same as a weaker curvature.
+    const Geometry curved = Geometry::Hyperbolic;
+    const glm::dvec3 offset = offsetOf(space, body[3]);
+    const glm::dmat4 facing = translation(space, -offset) * body;
+    const glm::dmat4 eye = translation(curved, bend * offset) * facing * translation(curved, glm::dvec3(0.0, bend * height, 0.0)) *
+                           rotation(headPitch, glm::dvec3(1.0, 0.0, 0.0));
+    return inverseMovement(curved, eye);
+}
+
 } // namespace engine

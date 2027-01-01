@@ -370,7 +370,7 @@ vec3 prettyColor(Hit hit, vec3 atEye, vec2 pixel, vec2 across, vec2 down)
     vec3 toSky = skyDirection(atEye, hit.direction);
     if (hit.kind == SKY)
     {
-        return skyView(toSky, up, sunDirection, hasHorizon());
+        return skyView(toSky, up, sunDirection, hasHorizon() ? 1.0 : 0.0);
     }
 
     vec3 sun = sunDirection;
