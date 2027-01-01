@@ -9,7 +9,8 @@
 using namespace engine;
 
 Gardener::Gardener(const LSystem& start)
-    : wish(start)
+    : wish(start),
+      standing{start}
 {
 }
 
@@ -25,7 +26,7 @@ Gardener::Harvest Gardener::growNow(LSystem system, Kind kind)
     {
         system.step = fittingStep(system);
     }
-    return {grow(system, kind.growth, geometryOf(kind.space)), system.step};
+    return {grow(system, kind.growth, geometryOf(kind.space)), system};
 }
 
 void Gardener::update(Settings& settings, bool hold, double seconds, Renderer& renderer, RenderSettings& picture)
@@ -94,10 +95,11 @@ void Gardener::harvest(Settings& settings, Renderer& renderer, RenderSettings& p
         {
             return;  // we want something else by now
         }
-        if (settings.step.fit && !waiting && result.step > 0.0f)
+        if (settings.step.fit && !waiting && result.system.step > 0.0f)
         {
-            settings.step = {result.step, false};
+            settings.step = {result.system.step, false};
         }
+        standing = {result.system, kind.growth, kind.space, settings.place};
         std::vector<TreeModel> models;
         models.push_back(std::move(result.model));
         models.insert(models.end(), furniture.begin(), furniture.end());
@@ -114,6 +116,11 @@ void Gardener::harvest(Settings& settings, Renderer& renderer, RenderSettings& p
         text = std::string("This does not grow: ") + error.what();
         broken = true;
     }
+}
+
+const PlantRecord& Gardener::shown() const
+{
+    return standing;
 }
 
 const std::string& Gardener::message() const

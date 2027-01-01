@@ -107,6 +107,26 @@ void Renderer::snapFingers(bool left)
     hands.snapFingers(left);
 }
 
+void Renderer::raiseCamera(bool up)
+{
+    hands.raiseCamera(up);
+}
+
+bool Renderer::cameraIsUp() const
+{
+    return hands.cameraIsUp();
+}
+
+bool Renderer::cameraIsAway() const
+{
+    return hands.cameraIsAway();
+}
+
+void Renderer::closeShutter()
+{
+    hands.closeShutter();
+}
+
 void Renderer::moveHands(const Motion& motion, const glm::vec2& look, float seconds)
 {
     hands.update(motion, look, seconds);

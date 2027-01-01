@@ -58,13 +58,44 @@ void Hands::snapFingers(bool left)
     }
 }
 
+void Hands::raiseCamera(bool up)
+{
+    wantsCamera = up;
+}
+
+bool Hands::cameraIsUp() const
+{
+    return cameraRaised >= 1.0f;
+}
+
+bool Hands::cameraIsAway() const
+{
+    return cameraRaised <= 0.0f;
+}
+
+void Hands::closeShutter()
+{
+    shutterLeft = 0.10f;
+}
+
+ArmPose Hands::poseOf(bool left) const
+{
+    // The hands first go down to where the camera is, and then stay at it.
+    const float holding = glm::smoothstep(0.0f, 0.20f, cameraRaised);
+    const ArmPose& free = poses[left ? 0 : 1];
+    return holding > 0.0f ? blend(free, LeafCamera::gripAt(LeafCamera::placeAt(cameraRaised), left), holding) : free;
+}
+
 void Hands::update(const Motion& newMotion, const glm::vec2& look, float seconds)
 {
     motion = newMotion;
     time += static_cast<double>(seconds);
 
+    cameraRaised = glm::clamp(cameraRaised + (wantsCamera ? seconds / 1.3f : -seconds / 0.9f), 0.0f, 1.0f);
+    shutterLeft = std::max(shutterLeft - seconds, 0.0f);
+
     // Whoever stands still for a while lets the arms hang, and lifts them faster than that.
-    const bool used = motion.walking > 0.05f || motion.airborne > 0.05f || std::min(sinceSnap[0], sinceSnap[1]) < timeToClick;
+    const bool used = motion.walking > 0.05f || motion.airborne > 0.05f || cameraRaised > 0.0f || std::min(sinceSnap[0], sinceSnap[1]) < timeToClick;
     sinceUse = used ? 0.0f : sinceUse + seconds;
     // The one with a cigarette taps the ash off first, unless the hands are down already.
     const float patience = 4.0f;
@@ -120,6 +151,11 @@ void Hands::draw(const Nature& nature, Look look, const Light& light, int width,
 
     const float aspect = static_cast<float>(width) / static_cast<float>(height);
     const glm::mat4 projection = glm::perspective(verticalFieldOfView, aspect, 0.02f, 3.0f);
+    if (cameraRaised > 0.0f)
+    {
+        glDisable(GL_CULL_FACE);
+        leafCamera.draw(look, LeafCamera::placeAt(cameraRaised), shutterLeft > 0.0f, preparing(nature, look, light, projection, height));
+    }
     if (look == Look::Dark)
     {
         drawMold(nature, light, projection, height);
@@ -131,13 +167,29 @@ void Hands::draw(const Nature& nature, Look look, const Light& light, int width,
     glDisable(GL_DEPTH_TEST);
 }
 
+std::function<void(GLuint)> Hands::preparing(const Nature& nature, Look look, const Light& light, const glm::mat4& projection, int height) const
+{
+    return [&nature, look, light, projection, height](GLuint program)
+    {
+        nature.use(program, Geometry::Flat);
+        setUniform(program, "projection", projection);
+        setUniform(program, "pixelSize", pixelSize(height));
+        setUniform(program, "worldFromCamera", light.world.worldFromCamera);
+        setUniform(program, "sunDirection", lightDirection(look));
+        setUniform(program, "cameraSun", light.world.cameraSun);
+        setUniform(program, "cameraUp", light.world.cameraUp);
+        setUniform(program, "treeShadows", light.treeShadows);
+        setUniform(program, "moldGlow", light.moldGlow);
+    };
+}
+
 void Hands::drawMold(const Nature& nature, const Light& light, const glm::mat4& projection, int height)
 {
     // Woven again in every frame, along the bent fingers.
     Mold mold;
     for (const bool left : {true, false})
     {
-        addMoldArm(makeArm(poses[left ? 0 : 1], time, left), left, mold);
+        addMoldArm(makeArm(poseOf(left), time, left), left, mold);
     }
     moldMesh.upload(mold, GL_STREAM_DRAW);
 
@@ -146,6 +198,13 @@ void Hands::drawMold(const Nature& nature, const Light& light, const glm::mat4& 
     place.model = light.world.worldFromCamera;  // the arms are in the camera's frame
     place.eye = light.world.worldFromCamera[3];
     place.scale = 1.0f / moldHandScale;
+    if (cameraRaised > 0.0f)
+    {
+        MoldPainter::Place onCamera = place;
+        onCamera.modelView = LeafCamera::placeAt(cameraRaised);
+        onCamera.model = place.model * onCamera.modelView;
+        moldPainter.draw(leafCamera.mold(), nature, onCamera, light.moldGlow, height);
+    }
     moldPainter.draw(moldMesh, nature, place, light.moldGlow, height);
 }
 
@@ -158,17 +217,7 @@ void Hands::drawSkin(const Nature& nature, Look look, const Light& light, const 
     }
 
     glEnable(GL_CULL_FACE);
-    const auto prepare = [&](GLuint program)
-    {
-        nature.use(program, Geometry::Flat);
-        setUniform(program, "projection", projection);
-        setUniform(program, "pixelSize", pixelSize(height));
-        setUniform(program, "worldFromCamera", light.world.worldFromCamera);
-        setUniform(program, "sunDirection", lightDirection(look));
-        setUniform(program, "cameraSun", light.world.cameraSun);
-        setUniform(program, "cameraUp", light.world.cameraUp);
-        setUniform(program, "treeShadows", light.treeShadows);
-    };
+    const std::function<void(GLuint)> prepare = preparing(nature, look, light, projection, height);
     const GLuint program = programs.use(look);
     prepare(program);
 
@@ -180,7 +229,7 @@ void Hands::drawSkin(const Nature& nature, Look look, const Light& light, const 
     }
     for (const bool left : {true, false})
     {
-        const Arm arm = makeArm(poses[left ? 0 : 1], time, left);
+        const Arm arm = makeArm(poseOf(left), time, left);
         setUniforms(program, "joints", arm.joints);
         setUniforms(program, "nails", arm.nails);
         setUniform(program, "wrist", arm.wrist);
@@ -202,7 +251,7 @@ void Hands::drawSkin(const Nature& nature, Look look, const Light& light, const 
     }
     glFrontFace(GL_CCW);
     glDisable(GL_CULL_FACE);
-    things.draw(look, makeArm(poses[0], time, true), makeArm(poses[1], time, false), time, sinceAsh, prepare);
+    things.draw(look, makeArm(poseOf(true), time, true), makeArm(poseOf(false), time, false), time, sinceAsh, prepare);
 }
 
 } // namespace engine

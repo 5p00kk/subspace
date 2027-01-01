@@ -158,7 +158,7 @@ bool Panel::draw(Settings& settings, bool mouseCaptured, double drawingTime, con
         widgets::volume(settings);
         widgets::gap();
 
-        const widgets::Key keys[] = {{"Grow", "LMB"}, {"Vary", "RMB"}, {"Change space", "LMB + RMB"}, {"Walk", "W A S D"},
+        const widgets::Key keys[] = {{"Grow", "LMB"}, {"Vary", "RMB"}, {"Change space", "LMB + RMB"}, {"Photo", "Wheel"}, {"Walk", "W A S D"},
                                      {"Hide computer", "C"}, {"Hide menu", "Tab"}, {"Quit", "Esc"}};
         widgets::keys(keys);
     }

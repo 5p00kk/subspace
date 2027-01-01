@@ -12,6 +12,9 @@
 inline const float usualThickness = engine::LSystem().thickness;
 inline const float usualLeafSize = engine::LSystem().leafSize;
 
+// The scale from 0 to 100 that such a variation comes from, see Design::variety.
+int varietyOf(const engine::Variation& variation);
+
 // The rules of the next plant, while they are being written. The menu and the terminal beside
 // the plant both change this one.
 class Design
@@ -22,7 +25,10 @@ public:
     // Takes over other rules, at a size that fits.
     void start(const engine::LSystem& system, Settings& settings);
 
-    // The same with made-up rules.
+    // Takes over exactly this plant, with its step and its variation.
+    void restore(const engine::LSystem& system, Settings& settings);
+
+    // Another one with made-up rules.
     void makeRandom(Settings& settings);
 
     // Takes over what was typed. False if that makes no sense; then "mistake" says why.

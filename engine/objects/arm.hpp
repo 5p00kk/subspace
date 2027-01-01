@@ -41,6 +41,9 @@ struct ArmPose
     float flick = 0.0f;        // 1 if that finger has slipped off and hit the palm
 };
 
+// Part of the way from one to the other.
+ArmPose blend(const ArmPose& a, const ArmPose& b, float part);
+
 // What an arm would like to do. "sway" is how far it lags behind when we look around.
 ArmPose makePose(const Motion& motion, const glm::vec2& sway, double time, bool left);
 

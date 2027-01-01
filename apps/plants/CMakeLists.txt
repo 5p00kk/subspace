@@ -1,3 +1,6 @@
-add_executable(plants main.cpp design.cpp gardener.cpp panel.cpp plants.cpp screen.cpp)
+add_executable(plants main.cpp design.cpp gardener.cpp panel.cpp photos.cpp plants.cpp screen.cpp)
 target_compile_options(plants PRIVATE -Wall -Wextra)
+target_compile_definitions(plants PRIVATE
+  PROJECT_FOLDER="${PROJECT_SOURCE_DIR}"
+)
 target_link_libraries(plants PRIVATE engine::engine shared)

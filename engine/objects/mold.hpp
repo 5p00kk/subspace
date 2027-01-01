@@ -50,6 +50,9 @@ struct StemPath
     int levels = 0;  // of knots in the weave, or 0 to choose by length. Fix it for what moves.
 };
 
+// A stem along a curve that cuts the corners. Each one needs its own number.
+StemPath stemAlong(std::vector<glm::vec3> corners, float radius, int number);
+
 // Where a leaf would be.
 struct BerryPlace
 {

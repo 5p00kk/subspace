@@ -2,6 +2,7 @@
 
 #include "engine/objects/lsystem.hpp"
 #include "engine/rendering/renderer.hpp"
+#include "photos.hpp"
 #include "plants.hpp"
 #include "settings.hpp"
 
@@ -25,6 +26,9 @@ public:
     // settings how far F goes, if that was to be chosen. A finished plant waits while "hold" is
     // true.
     void update(Settings& settings, bool hold, double seconds, engine::Renderer& renderer, engine::RenderSettings& picture);
+
+    // The plant that stands there now.
+    const PlantRecord& shown() const;
 
     // How the last plant turned out, and whether it could not grow.
     const std::string& message() const;
@@ -51,11 +55,12 @@ private:
     struct Harvest
     {
         engine::TreeModel model;
-        float step = 0.0f;  // how far F went; 0 for mold
+        engine::LSystem system;  // with how far F went; 0 for mold
     };
     static Harvest growNow(engine::LSystem system, Kind kind);
     std::future<Harvest> growing;
     Kind growingAs;
+    PlantRecord standing;
 
     bool moldIsThere = false;
     double sinceDark = 0.0;  // seconds since the light went off

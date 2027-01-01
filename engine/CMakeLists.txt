@@ -51,6 +51,7 @@ add_engine_part(objects
   objects/hands.cpp
   objects/lab.cpp
   objects/leaf.cpp
+  objects/leaf_camera.cpp
   objects/lsystem.cpp
   objects/mold.cpp
   objects/mold_hands.cpp

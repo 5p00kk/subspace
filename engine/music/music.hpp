@@ -43,6 +43,9 @@ public:
     // Rocks that fall and tumble.
     void playRocks(float volume);
 
+    // The shutter of an old camera.
+    void playShutter(float volume);
+
     // The click of a light switch.
     void playSwitch(float volume);
 
@@ -60,6 +63,7 @@ private:
     std::atomic<float> wantedDeepSnap{0.0f};
     std::atomic<float> wantedPassage{0.0f};
     std::atomic<float> wantedSwitch{0.0f};
+    std::atomic<float> wantedShutter{0.0f};
     std::atomic<float> wantedRocks{0.0f};
     std::mutex captureMutex;
     std::ofstream capture;
