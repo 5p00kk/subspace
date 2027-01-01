@@ -545,6 +545,7 @@ static void run(GLFWwindow* window, const LSystem& start)
     Shoot shoot;
     TerminalState terminals;
     DrawTimer drawTimer;
+    ComfortView comfortView;
     Music music;
     const glm::dvec3 entrance(0.0, 0.0, 7.0);
     Camera camera(Geometry::Flat, entrance, 0.0);
@@ -576,6 +577,7 @@ static void run(GLFWwindow* window, const LSystem& start)
             visit.look = input.look;
             visit.steps = readWalkKeys(window, false);
             visit.steps.run = false;
+            visit.steps.gait = app.settings.comfort.gait();
             visit.leftClick = app.leftSnap;
             visit.rightClick = app.rightSnap;
             visit.middleClick = app.middleClick;
@@ -595,6 +597,7 @@ static void run(GLFWwindow* window, const LSystem& start)
             drawTimer.start();
             app.cinema.draw(std::max(width, 1), std::max(height, 1));
             drawTimer.stop();
+            comfortView.draw(app.settings.comfort, app.cinema.view(), !app.cinema.isSeated(), input.seconds, std::max(width, 1), std::max(height, 1));
             if (!app.controls.showMenu)
             {
                 Menu::ignoreInput();
@@ -686,6 +689,7 @@ static void run(GLFWwindow* window, const LSystem& start)
         app.cinema.turnUs(camera, terminalPlace(picture.look), input.seconds);
         Walker::Input steps = app.screen.isTyping() || held ? Walker::Input() : readWalkKeys(window, app.controls.jump);
         steps.run = false;  // only walking here
+        steps.gait = app.settings.comfort.gait();
         if (!passage.isUnderWay())
         {
             walker.update(camera, steps, groundIn(picture.look), input.seconds);
@@ -777,6 +781,10 @@ static void run(GLFWwindow* window, const LSystem& start)
         drawTimer.start();
         renderer.draw(camera, picture, width, height);
         drawTimer.stop();
+
+        // The computer's screen has a pointer in the same place.
+        const bool showDot = !app.aiming && !app.shooting && !passage.isUnderWay();
+        comfortView.draw(app.settings.comfort, camera, showDot, input.seconds, width, height);
         if (!app.controls.showMenu)
         {
             Menu::ignoreInput();

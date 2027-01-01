@@ -140,6 +140,16 @@ bool CinemaVisit::isAway() const
     return stage == Stage::Void || stage == Stage::Inside || stage == Stage::Leaving;
 }
 
+const Camera& CinemaVisit::view() const
+{
+    return camera;
+}
+
+bool CinemaVisit::isSeated() const
+{
+    return body != Body::Walking;
+}
+
 bool CinemaVisit::hasPower() const
 {
     return stage == Stage::Outside || stage == Stage::Pulling || (stage == Stage::PowerOn && time > 0.0);

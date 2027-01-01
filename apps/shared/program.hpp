@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/core/gl.hpp"
+#include "shared/comfort.hpp"
 #include "shared/controls.hpp"
 
 #include <functional>
@@ -15,6 +16,7 @@ struct CommonSettings
     bool music = true;
     float musicVolume = 0.6f;
     bool fullscreen = false;
+    Comfort comfort;
 };
 
 // What the keys and the mouse have asked for. The same in every program: Tab, Esc, Space, M,

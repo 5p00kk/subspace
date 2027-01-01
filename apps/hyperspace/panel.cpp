@@ -62,11 +62,9 @@ static void drawQualityControls(Settings& settings)
     widgets::slider("Ray step", settings.stepSize, 0.03f, 0.40f);
 }
 
-static void drawMenu(Settings& settings, Panel::Actions& actions, double drawingTime, bool recording,
+static void drawMenu(Settings& settings, Panel::Actions& actions, bool recording,
                      const std::string& recordingStatus)
 {
-    widgets::title("hyperspace", drawingTime);
-
     widgets::heading("Look", "P");
     const char* looks[] = {"Simple", "Pretty", "Ugly"};
     static_assert(std::size(looks) == looksShown);
@@ -139,7 +137,18 @@ Panel::Actions Panel::draw(Settings& settings, bool mouseCaptured, double drawin
     Actions actions;
     if (widgets::beginMenu("Menu", 362.0f))
     {
-        drawMenu(settings, actions, drawingTime, recording, recordingStatus);
+        widgets::title("hyperspace", drawingTime);
+        const char* tabs[] = {"World", "Comfort"};
+        widgets::choice("tab", tabs, tab);
+        widgets::gap();
+        if (tab == 0)
+        {
+            drawMenu(settings, actions, recording, recordingStatus);
+        }
+        else
+        {
+            drawComfort(settings.comfort, true);
+        }
     }
     widgets::endMenu();
 

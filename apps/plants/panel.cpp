@@ -98,6 +98,75 @@ bool Panel::drawPlant(Settings& settings)
     return drawVariation() || changed;
 }
 
+bool Panel::drawWorld(Settings& settings, const std::string& message, bool failed)
+{
+    widgets::heading("Grow");
+    const char* growths[] = {"Tree", "Mold"};
+    widgets::choice("growth", growths, settings.growth);
+    widgets::gap();
+
+    const bool onlyDark = settings.growth == Growth::Mold;
+    ImGui::BeginDisabled(onlyDark);
+    widgets::heading("Place");
+    const int none = -1;  // the choice for trees is kept, but does not count now
+    int place = onlyDark ? none : settings.place;
+    const std::span<const char* const> names(placeNames);
+    const int inFirstRow = 2;  // the names are long
+    int placeBelow = place - inFirstRow;
+    if (widgets::choice("place", names.first(inFirstRow), place))
+    {
+        settings.place = place;
+    }
+    else if (widgets::choice("place below", names.subspan(inFirstRow), placeBelow))
+    {
+        settings.place = placeBelow + inFirstRow;
+    }
+    widgets::gap();
+
+    const bool onlyFlat = onlyDark || !existsIn(placeLooks[settings.place], Space::Hyperbolic);
+    ImGui::BeginDisabled(onlyFlat);
+    widgets::heading("Space");
+    const char* spaces[] = {"Flat", "Hyperbolic"};
+    Space space = onlyFlat ? Space::Flat : settings.space;
+    if (widgets::choice("space", spaces, space))
+    {
+        settings.space = space;
+    }
+    ImGui::EndDisabled();
+    ImGui::EndDisabled();
+    widgets::gap();
+
+    const bool changed = drawPlant(settings);
+    widgets::note(design.mistake.empty() ? message.c_str() : design.mistake.c_str(), failed || !design.mistake.empty());
+    widgets::gap();
+
+    if (widgets::more("Symbols"))
+    {
+        widgets::note("F  grow forward\nL  a leaf\n+ -  turn left, right\n"
+                      "& ^  tilt down, up\n\\ /  roll left, right\n"
+                      "|  turn around\n[ ]  start and end a branch\n/(120)  a turn with its own angle");
+    }
+    widgets::gap();
+
+    if (widgets::beginColumns("switches"))
+    {
+        widgets::nextCell();
+        widgets::toggle("Music", nullptr, settings.music);
+        widgets::nextCell();
+        widgets::toggle("Full screen", "F11", settings.fullscreen);
+        widgets::nextCell();
+        widgets::toggle("Computer", nullptr, settings.showTerminal);
+        widgets::endColumns();
+    }
+    widgets::volume(settings);
+    widgets::gap();
+
+    const widgets::Key keys[] = {{"Grow", "LMB"}, {"Vary", "RMB"}, {"Change space", "LMB + RMB"}, {"Photo", "Wheel"}, {"Walk", "W A S D"},
+                                 {"Hide computer", "C"}, {"Hide menu", "Tab"}, {"Quit", "Esc"}};
+    widgets::keys(keys);
+    return changed;
+}
+
 bool Panel::draw(Settings& settings, bool mouseCaptured, double drawingTime, const std::string& message, bool failed)
 {
     bool changed = false;
@@ -106,70 +175,17 @@ bool Panel::draw(Settings& settings, bool mouseCaptured, double drawingTime, con
     {
         widgets::title("plants", drawingTime);
 
-        widgets::heading("Grow");
-        const char* growths[] = {"Tree", "Mold"};
-        widgets::choice("growth", growths, settings.growth);
+        const char* tabs[] = {"World", "Comfort"};
+        widgets::choice("tab", tabs, tab);
         widgets::gap();
-
-        const bool onlyDark = settings.growth == Growth::Mold;
-        ImGui::BeginDisabled(onlyDark);
-        widgets::heading("Place");
-        const int none = -1;  // the choice for trees is kept, but does not count now
-        int place = onlyDark ? none : settings.place;
-        const std::span<const char* const> names(placeNames);
-        const int inFirstRow = 2;  // the names are long
-        int placeBelow = place - inFirstRow;
-        if (widgets::choice("place", names.first(inFirstRow), place))
+        if (tab == 0)
         {
-            settings.place = place;
+            changed = drawWorld(settings, message, failed);
         }
-        else if (widgets::choice("place below", names.subspan(inFirstRow), placeBelow))
+        else
         {
-            settings.place = placeBelow + inFirstRow;
+            drawComfort(settings.comfort, false);  // nobody jumps here
         }
-        widgets::gap();
-
-        const bool onlyFlat = onlyDark || !existsIn(placeLooks[settings.place], Space::Hyperbolic);
-        ImGui::BeginDisabled(onlyFlat);
-        widgets::heading("Space");
-        const char* spaces[] = {"Flat", "Hyperbolic"};
-        Space space = onlyFlat ? Space::Flat : settings.space;
-        if (widgets::choice("space", spaces, space))
-        {
-            settings.space = space;
-        }
-        ImGui::EndDisabled();
-        ImGui::EndDisabled();
-        widgets::gap();
-
-        changed = drawPlant(settings);
-        widgets::note(design.mistake.empty() ? message.c_str() : design.mistake.c_str(), failed || !design.mistake.empty());
-        widgets::gap();
-
-        if (widgets::more("Symbols"))
-        {
-            widgets::note("F  grow forward\nL  a leaf\n+ -  turn left, right\n"
-                          "& ^  tilt down, up\n\\ /  roll left, right\n"
-                          "|  turn around\n[ ]  start and end a branch\n/(120)  a turn with its own angle");
-        }
-        widgets::gap();
-
-        if (widgets::beginColumns("switches"))
-        {
-            widgets::nextCell();
-            widgets::toggle("Music", nullptr, settings.music);
-            widgets::nextCell();
-            widgets::toggle("Full screen", "F11", settings.fullscreen);
-            widgets::nextCell();
-            widgets::toggle("Computer", nullptr, settings.showTerminal);
-            widgets::endColumns();
-        }
-        widgets::volume(settings);
-        widgets::gap();
-
-        const widgets::Key keys[] = {{"Grow", "LMB"}, {"Vary", "RMB"}, {"Change space", "LMB + RMB"}, {"Photo", "Wheel"}, {"Walk", "W A S D"},
-                                     {"Hide computer", "C"}, {"Hide menu", "Tab"}, {"Quit", "Esc"}};
-        widgets::keys(keys);
     }
     widgets::endMenu();
     menu.end();

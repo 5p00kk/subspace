@@ -10,11 +10,10 @@ namespace engine
 
 // Units and seconds. A unit is about a metre.
 static const double eyeHeight = 1.7;
-static const double walkSpeed = 5.0;
-static const double runSpeed = 9.0;
-static const double gravity = 15.0;    // stronger than real, so jumps feel snappy
-static const double jumpSpeed = 5.8;   // reaches about 1.1 units high
-static const double graceTime = 0.12;  // forgives jumping slightly too early or late
+static const double runningShare = 1.8;  // of the walking speed
+static const double gravity = 15.0;      // stronger than real, so jumps feel snappy
+static const double jumpSpeed = 5.8;     // reaches about 1.1 units high
+static const double graceTime = 0.12;    // forgives jumping slightly too early or late
 
 static double groundUnder(const Camera& camera, const GroundShape& ground)
 {
@@ -46,6 +45,9 @@ void Walker::fly(Camera& camera, const glm::dvec3& step)
 
 void Walker::update(Camera& camera, const Input& input, const GroundShape& ground, double seconds)
 {
+    const double walkSpeed = input.gait.speed;
+    const double runSpeed = runningShare * walkSpeed;
+
     // Pick up speed quickly on the ground, but steer only a little in the air.
     const glm::dvec3 wanted = input.direction * (input.run ? runSpeed : walkSpeed);
     velocity += (wanted - velocity) * approach(grounded ? 12.0 : 2.5, seconds);
@@ -124,9 +126,9 @@ void Walker::update(Camera& camera, const Input& input, const GroundShape& groun
     }
 
     // The head dips a little with every step.
-    const double bob = (0.022 + 0.022 * static_cast<double>(state.running)) *
+    const double bob = input.gait.bobbing * (0.022 + 0.022 * static_cast<double>(state.running)) *
                        static_cast<double>(state.walking) * std::cos(2.0 * state.stride);
-    camera.setEyeHeight(feet + eyeHeight + bob - bend);
+    camera.setEyeHeight(feet + eyeHeight + bob - input.gait.knees * bend);
 }
 
 const Motion& Walker::motion() const
