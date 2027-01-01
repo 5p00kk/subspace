@@ -43,9 +43,13 @@ public:
     Input update(const CommonSettings& settings, const Controls& controls);
 
 private:
+    // Never more than 60 pictures per second, also where the desktop ignores vsync.
+    void waitForTurn();
+
     GLFWwindow* window;
     MouseCapture mouseCapture;
     MouseLook mouseLook;
     FullscreenSwitch fullscreenSwitch;
     double lastTime;
+    double nextTurn = 0.0;  // when the next picture may begin
 };

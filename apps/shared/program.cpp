@@ -3,8 +3,10 @@
 #include "shared/menu.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <exception>
+#include <thread>
 
 int runInWindow(const char* title, const std::function<void(GLFWwindow*)>& run)
 {
@@ -98,9 +100,27 @@ FrameStart::FrameStart(GLFWwindow* ownWindow)
 {
 }
 
+void FrameStart::waitForTurn()
+{
+    // A little faster than a screen with 60 pictures per second, so that the screen sets the pace if it can.
+    const double shortest = 1.0 / 60.5;
+    nextTurn = std::max(nextTurn + shortest, glfwGetTime());
+    const double early = 0.001;  // sleeping is not exact
+    const double left = nextTurn - glfwGetTime();
+    if (left > early)
+    {
+        std::this_thread::sleep_for(std::chrono::duration<double>(left - early));
+    }
+    while (glfwGetTime() < nextTurn)
+    {
+        std::this_thread::yield();
+    }
+}
+
 FrameStart::Input FrameStart::update(const CommonSettings& settings, const Controls& controls)
 {
     fullscreenSwitch.update(window, settings.fullscreen);
+    waitForTurn();
     const double now = glfwGetTime();
     mouseCapture.update(window, controls.steering, now);
 

@@ -1,6 +1,7 @@
 #include "engine/objects/ground.hpp"
 
 #include "engine/objects/moon.hpp"
+#include "engine/objects/mountain.hpp"
 
 #include <glm/gtc/constants.hpp>
 
@@ -54,6 +55,10 @@ GroundShape groundIn(Look look)
     {
         return GroundShape(moonGround);
     }
+    if (look == Look::Mountain)
+    {
+        return GroundShape(mountainGround);
+    }
     return look == Look::Simple || isRoom(look) ? GroundShape() : GroundShape(groundHeight);
 }
 
@@ -61,7 +66,7 @@ GroundMap makeGroundMap(Look look)
 {
     const GroundShape heightAt = groundIn(look);
     GroundMap map;
-    map.size = look == Look::Moon ? 384 : 768;  // that one is only for the shadow of the plant
+    map.size = look == Look::Moon || look == Look::Mountain ? 384 : 768;  // those are only for the shadow of the plant
     map.reach = mapReach;
     const auto place = [&map](int index)
     {

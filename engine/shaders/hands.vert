@@ -11,6 +11,7 @@ layout(location = 3) in vec4 inWeights;
 uniform mat4 bones[BONES];
 uniform mat4 projection;
 
+out vec3 atRest;  // where this was before the hand bent, so that what is drawn there sticks to it
 out vec3 place;   // in the camera's frame
 out vec3 facing;
 out vec2 onCloth;  // along the sleeve, and around it
@@ -67,6 +68,8 @@ void main()
             }
         }
     }
+
+    atRest = inPosition.xyz;
 
     gl_Position = projection * vec4(place, 1.0);
     open = 1.0;

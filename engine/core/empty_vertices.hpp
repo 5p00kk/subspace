@@ -24,10 +24,10 @@ public:
     EmptyVertices& operator=(const EmptyVertices&) = delete;
 
     // Three corners are one big triangle over the whole screen, see fullscreen.vert.
-    void draw(int corners = 3) const
+    void draw(int corners = 3, GLenum primitive = GL_TRIANGLES) const
     {
         glBindVertexArray(vertexArray);
-        glDrawArrays(GL_TRIANGLES, 0, corners);
+        glDrawArrays(primitive, 0, corners);
     }
 
 private:

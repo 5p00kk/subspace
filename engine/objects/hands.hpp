@@ -58,15 +58,22 @@ private:
     ArmPose poseOf(bool left) const;  // with the camera, if there is one
     std::function<void(GLuint)> preparing(const Nature& nature, Look look, const Light& light, const glm::mat4& projection, int height) const;
     void drawMold(const Nature& nature, const Light& light, const glm::mat4& projection, int height);
+    void bendWool();
+    void drawWool(Look look, const Arm& arm, const std::function<void(GLuint)>& prepare);
     void drawSkin(const Nature& nature, Look look, const Light& light, const glm::mat4& projection, int height);
 
     LookProgram programs;
+    LookProgram woolPrograms;
+    LookProgram woolDepthPrograms;
     HandThings things;
     MoldPainter& moldPainter;
     MoldMesh moldMesh;
     std::future<MeshData> newSkin;  // being made on another thread
     Mesh skin;
     Mesh sleeve;
+    Mesh wool;  // the skin after its bones have bent it, for the many layers of a fluffy glove
+    GLsizei skinVertices = 0;
+    GLuint woolNoise = 0;
     Mesh suitSleeve;  // for the moon
     Motion motion;
     glm::vec2 sway{0.0f};  // the hands lag behind when we look around

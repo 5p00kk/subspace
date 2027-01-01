@@ -408,7 +408,7 @@ void Nature::use(GLuint program, Geometry geometry) const
     setUniform(program, "screenIsOn", terminals.screen != 0 && terminals.power > 0.0f);
     setUniform(program, "screenGlitch", terminals.glitch);
     setUniform(program, "screenPower", terminals.power);
-    setUniform(program, "keyLights", terminals.keys);
+    setUniforms(program, "keyLights", terminals.keys);
     setUniform(program, "cableLight", terminals.cable);
     setUniform(program, "outage", outage);
     setUniform(program, "curtainLight", curtain ? curtain->light : 0.0f);

@@ -25,10 +25,17 @@ static const float letter = 7.0f;   // the font's width
 static const float row = 15.0f;
 static const float labelWidth = 13.0f * letter;
 
-// Only green reaches the screen, and how bright it is.
+static bool onPaper = false;  // see Screen::paper
+
+// Only green reaches the screen, and how bright it is. On paper, how dark.
+static ImVec4 shade(float part)
+{
+    return ImVec4(0.0f, onPaper ? 1.0f - std::pow(part, 0.6f) : part, 0.0f, 1.0f);
+}
+
 static ImU32 bright(float part)
 {
-    return ImGui::GetColorU32(ImVec4(0.0f, part, 0.0f, 1.0f));
+    return ImGui::GetColorU32(shade(part));
 }
 
 static const float dim = 0.42f;
@@ -51,15 +58,10 @@ Screen::Screen(Photos& album)
     style.FramePadding = ImVec2(0.0f, 1.0f);
     style.ScrollbarSize = 5.0f;
     const ImVec4 nothing(0.0f, 0.0f, 0.0f, 0.0f);
-    style.Colors[ImGuiCol_WindowBg] = ImVec4(0.0f, 0.0f, 0.0f, 1.0f);
     style.Colors[ImGuiCol_ChildBg] = nothing;
     style.Colors[ImGuiCol_FrameBg] = nothing;
     style.Colors[ImGuiCol_NavCursor] = nothing;
     style.Colors[ImGuiCol_ScrollbarBg] = nothing;
-    style.Colors[ImGuiCol_Text] = ImVec4(0.0f, normal, 0.0f, 1.0f);
-    style.Colors[ImGuiCol_InputTextCursor] = ImVec4(0.0f, 1.0f, 0.0f, 1.0f);
-    style.Colors[ImGuiCol_TextSelectedBg] = ImVec4(0.0f, 0.35f, 0.0f, 1.0f);
-    style.Colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.0f, 0.3f, 0.0f, 1.0f);
     ImGui_ImplOpenGL3_Init("#version 330 core");
 
     glGenTextures(1, &texture);
@@ -498,6 +500,13 @@ void Screen::draw(Design& design, Settings& settings, const std::optional<glm::v
 {
     const UseContext use(context);
     ImGuiIO& io = ImGui::GetIO();
+    onPaper = paper;
+    ImGuiStyle& style = ImGui::GetStyle();
+    style.Colors[ImGuiCol_WindowBg] = shade(0.0f);
+    style.Colors[ImGuiCol_Text] = shade(normal);
+    style.Colors[ImGuiCol_InputTextCursor] = shade(1.0f);
+    style.Colors[ImGuiCol_TextSelectedBg] = shade(onPaper ? 0.15f : 0.35f);
+    style.Colors[ImGuiCol_ScrollbarGrab] = shade(0.3f);
     io.DeltaTime = std::max(static_cast<float>(seconds), 1e-4f);
 
     // Looking away ends typing, so that the keys let us walk again. A slider that is held

@@ -11,6 +11,8 @@ static const double twoPi = 6.283185307179586;
 static const double secondsPerSample = 1.0 / LabRoom::sampleRate;
 static const float passed = static_cast<float>(secondsPerSample);
 
+static const float fanLevel = 0.35f;  // it sounds about half as loud as at 1, and the glitches stay as they are
+
 static float sine(double phase)
 {
     return static_cast<float>(std::sin(twoPi * phase));
@@ -150,7 +152,7 @@ void LabRoom::render(float* samples, std::size_t frames)
             float& wall = room[ear][roomPosition[ear]];
             roomDull[ear] += 0.25f * (wall - roomDull[ear]);
             const float direct = value * (ear == 0 ? 1.0f - glitchPan : glitchPan);
-            out[ear] = motor + side * (tone + air) + direct + 0.5f * roomDull[ear];
+            out[ear] = fanLevel * (motor + side * (tone + air)) + direct + 0.5f * roomDull[ear];
         }
         const float back[2] = {roomDull[0], roomDull[1]};
         for (int ear = 0; ear < 2; ++ear)

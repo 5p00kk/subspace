@@ -11,7 +11,7 @@ namespace engine
 class GroundTextures
 {
 public:
-    GroundTextures(const SandTexture& ripples, const SandTexture& grains, const GroundMap& dunes, const GroundMap& craters);
+    GroundTextures(const SandTexture& ripples, const SandTexture& grains, const GroundMap& dunes, const GroundMap& craters, const GroundMap& mountain);
     ~GroundTextures();
     GroundTextures(const GroundTextures&) = delete;
     GroundTextures& operator=(const GroundTextures&) = delete;
@@ -21,8 +21,8 @@ public:
     void use(GLuint program, int firstUnit, Look look) const;
 
 private:
-    // Ripples, grains, dunes, and the craters, which take the place of the dunes.
-    static constexpr int textureCount = unitCount + 1;
+    // Ripples, grains, dunes, and the craters and the mountain, which take the place of the dunes.
+    static constexpr int textureCount = unitCount + 2;
     GLuint textures[textureCount] = {};
     float reach = 0.0f;
 };

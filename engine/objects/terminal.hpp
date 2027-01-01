@@ -16,7 +16,7 @@ namespace engine
 struct TerminalState
 {
     GLuint screen = 0;      // a picture with mipmaps, or 0 while it is off
-    glm::vec4 keys{0.0f};   // from 0 to 1, see aimsAtKey()
+    std::array<float, 5> keys{};  // from 0 to 1, see aimsAtKey()
     float cable = 0.0f;     // the same for the cable
     float glitch = 0.0f;    // from 0 to 1, how badly the picture is torn apart
     float power = 1.0f;     // below 1 the picture shrinks to a line and then to a dot, until it is gone at 0
@@ -39,7 +39,7 @@ constexpr float terminalScreenShape = 340.0f / 267.0f;
 // use it.
 std::optional<glm::vec2> aimAtTerminal(const Camera& camera, const Tree& terminal);
 
-// Which of the small coloured keys on its keyboard that is, if any: 0 white, 1 yellow, 2 green, 3 blue.
+// Which of the small coloured keys on its keyboard that is, if any: 0 white, 1 yellow, 2 green, 3 blue, 4 red.
 std::optional<int> aimsAtKey(const Camera& camera, const Tree& terminal);
 
 // Where our eye has to be for the screen to fill this "share" of the height of our view. "aspect" is

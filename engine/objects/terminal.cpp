@@ -64,7 +64,7 @@ struct KeyPlace
     int row;
     int number;
 };
-const std::array<KeyPlace, 4> colouredKeys = {{{3, 1}, {1, 4}, {3, 8}, {1, 11}}};
+const std::array<KeyPlace, 5> colouredKeys = {{{3, 1}, {1, 4}, {3, 7}, {1, 9}, {3, 12}}};
 
 glm::vec3 onShelf(const glm::vec3& v)
 {

@@ -65,10 +65,13 @@ add_engine_part(objects
   objects/mold_painter.cpp
   objects/moon.cpp
   objects/moon_land.cpp
+  objects/mountain.cpp
+  objects/mountain_land.cpp
   objects/nature.cpp
   objects/packed_nodes.cpp
   objects/rocks.cpp
   objects/sand_texture.cpp
+  objects/sun_map.cpp
   objects/terminal.cpp
   objects/tree_model.cpp
 )

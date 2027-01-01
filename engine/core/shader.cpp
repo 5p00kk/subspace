@@ -46,6 +46,7 @@ static GLuint compileShader(GLenum type, const std::vector<std::string>& fileNam
         "\n#define jungle " + (look == Look::Jungle ? "true" : "false") +
         "\n#define lab " + (look == Look::Lab ? "true" : "false") +
         "\n#define onMoon " + (look == Look::Moon ? "true" : "false") +
+        "\n#define onMountain " + (look == Look::Mountain ? "true" : "false") +
         "\n#define dark " + (look == Look::Dark ? "true" : "false") + "\n";
     sources.insert(sources.begin(), version + constants);
 
@@ -73,7 +74,8 @@ static GLuint compileShader(GLenum type, const std::vector<std::string>& fileNam
 }
 
 GLuint loadProgram(const std::vector<std::string>& vertexFiles,
-                   const std::vector<std::string>& fragmentFiles, Look look)
+                   const std::vector<std::string>& fragmentFiles, Look look,
+                   const std::vector<const char*>& kept)
 {
     GLuint vertex = compileShader(GL_VERTEX_SHADER, vertexFiles, look);
     GLuint fragment = compileShader(GL_FRAGMENT_SHADER, fragmentFiles, look);
@@ -81,6 +83,10 @@ GLuint loadProgram(const std::vector<std::string>& vertexFiles,
     GLuint program = glCreateProgram();
     glAttachShader(program, vertex);
     glAttachShader(program, fragment);
+    if (!kept.empty())
+    {
+        glTransformFeedbackVaryings(program, static_cast<GLsizei>(kept.size()), kept.data(), GL_INTERLEAVED_ATTRIBS);
+    }
     glLinkProgram(program);
 
     // The linked program keeps what it needs.

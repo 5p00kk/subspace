@@ -32,7 +32,7 @@ static void uploadMap(GLuint texture, const GroundMap& map)
 }
 
 GroundTextures::GroundTextures(const SandTexture& ripples, const SandTexture& grains,
-                               const GroundMap& dunes, const GroundMap& craters)
+                               const GroundMap& dunes, const GroundMap& craters, const GroundMap& mountain)
     : reach(dunes.reach)
 {
     glActiveTexture(GL_TEXTURE0);
@@ -40,7 +40,8 @@ GroundTextures::GroundTextures(const SandTexture& ripples, const SandTexture& gr
     uploadSand(textures[0], ripples);
     uploadSand(textures[1], grains);
     uploadMap(textures[2], dunes);
-    uploadMap(textures[3], craters);  // covers the same area
+    uploadMap(textures[3], craters);  // these cover the same area
+    uploadMap(textures[4], mountain);
 }
 
 GroundTextures::~GroundTextures()
@@ -52,7 +53,7 @@ void GroundTextures::use(GLuint program, int firstUnit, Look look) const
 {
     setTexture(program, "sandRipples", firstUnit, GL_TEXTURE_2D, textures[0]);
     setTexture(program, "sandGrains", firstUnit + 1, GL_TEXTURE_2D, textures[1]);
-    setTexture(program, "groundMap", firstUnit + 2, GL_TEXTURE_2D, textures[look == Look::Moon ? 3 : 2]);
+    setTexture(program, "groundMap", firstUnit + 2, GL_TEXTURE_2D, textures[look == Look::Moon ? 3 : look == Look::Mountain ? 4 : 2]);
     setUniform(program, "groundReach", reach);
 }
 

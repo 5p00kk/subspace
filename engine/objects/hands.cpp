@@ -9,6 +9,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <random>
+#include <vector>
 
 namespace engine
 {
@@ -28,7 +31,10 @@ static void spring(Value& value, Value& speed, const Value& goal, float stiffnes
 }
 
 Hands::Hands(MoldPainter& painter)
-    : programs({"hand_shape.glsl", "hands.vert"}, natureShader({"moon_noise.glsl", "hand_shape.glsl", "hands.frag"})),
+    : programs({"hand_shape.glsl", "hands.vert"}, natureShader({"moon_noise.glsl", "wool.glsl", "hand_shape.glsl", "hands.frag"}),
+               {"atRest", "place", "facing", "open", "sunny"}),
+      woolPrograms({"hand_shape.glsl", "hands_wool.vert"}, natureShader({"moon_noise.glsl", "wool.glsl", "hand_shape.glsl", "hands.frag"})),
+      woolDepthPrograms({"hand_shape.glsl", "hands_wool.vert"}, {"moon_noise.glsl", "wool.glsl", "wool_depth.frag"}),
       moldPainter(painter),
       newSkin(std::async(std::launch::async, []
       {
@@ -46,6 +52,9 @@ Hands::~Hands()
 {
     destroyMesh(skin);
     destroyMesh(sleeve);
+    wool.indexBuffer = 0;  // that one belongs to the skin
+    destroyMesh(wool);
+    glDeleteTextures(1, &woolNoise);
     destroyMesh(suitSleeve);
 }
 
@@ -154,7 +163,7 @@ void Hands::update(const Motion& newMotion, const glm::vec2& look, float seconds
 void Hands::draw(const Nature& nature, Look look, const Light& light, int width, int height)
 {
     smoking = HandThings::hasCigarette(look);
-    thickGloves = look == Look::Moon;
+    thickGloves = look == Look::Moon || look == Look::Mountain;
     // Always in front of the world, even when we stand in a tree.
     glViewport(0, 0, width, height);
     glDepthMask(GL_TRUE);
@@ -191,7 +200,7 @@ std::function<void(GLuint)> Hands::preparing(const Nature& nature, Look look, co
 {
     return [&nature, look, light, projection, height](GLuint program)
     {
-        nature.use(program, look == Look::Moon ? light.geometry : Geometry::Flat);
+        nature.use(program, look == Look::Moon || look == Look::Mountain ? light.geometry : Geometry::Flat);
         setUniform(program, "projection", projection);
         setUniform(program, "pixelSize", pixelSize(height));
         setUniform(program, "worldFromCamera", light.world.worldFromCamera);
@@ -232,11 +241,107 @@ static void wearGlove(Arm& arm)
     arm.elbow.w = 0.0330f;
 }
 
+// Woollen gloves are thinner, but there is fluff on them: see hands_wool.vert.
+static void wearWool(Arm& arm)
+{
+    for (glm::vec4& joint : arm.joints)
+    {
+        joint.w += 0.0012f;
+    }
+    arm.wrist.w += 0.0015f;
+    arm.elbow.w += 0.0010f;
+}
+
+// Random numbers in a cube that repeats.
+static GLuint makeWoolNoise()
+{
+    const int size = 32;  // must match wool.glsl
+    std::mt19937 random(5);
+    std::vector<std::uint8_t> numbers(static_cast<std::size_t>(size * size * size));
+    for (std::uint8_t& number : numbers)
+    {
+        number = static_cast<std::uint8_t>(random() >> 24);
+    }
+    GLuint texture = 0;
+    glGenTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_3D, texture);
+    glTexImage3D(GL_TEXTURE_3D, 0, GL_R8, size, size, size, 0, GL_RED, GL_UNSIGNED_BYTE, numbers.data());
+    glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    return texture;
+}
+
+// Keeps what hands.vert makes of the skin, instead of drawing it. Its program must be in use.
+void Hands::bendWool()
+{
+    const int floats = 11;  // as many as the outputs in the constructor have
+    const GLsizei stride = floats * sizeof(float);
+    if (wool.vertexArray == 0)
+    {
+        woolNoise = makeWoolNoise();
+        glGenVertexArrays(1, &wool.vertexArray);
+        glGenBuffers(1, &wool.vertexBuffer);
+        glBindVertexArray(wool.vertexArray);
+        glBindBuffer(GL_ARRAY_BUFFER, wool.vertexBuffer);
+        glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(skinVertices) * stride, nullptr, GL_DYNAMIC_COPY);
+        const int sizes[] = {3, 3, 3, 2};
+        std::size_t start = 0;
+        for (GLuint i = 0; i < 4; ++i)
+        {
+            glEnableVertexAttribArray(i);
+            glVertexAttribPointer(i, sizes[i], GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(start * sizeof(float)));
+            start += static_cast<std::size_t>(sizes[i]);
+        }
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, skin.indexBuffer);
+        wool.indexBuffer = skin.indexBuffer;
+        wool.vertexCount = skin.vertexCount;
+    }
+    glBindVertexArray(skin.vertexArray);
+    glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, wool.vertexBuffer);
+    glEnable(GL_RASTERIZER_DISCARD);
+    glBeginTransformFeedback(GL_POINTS);
+    glDrawArrays(GL_POINTS, 0, skinVertices);
+    glEndTransformFeedback();
+    glDisable(GL_RASTERIZER_DISCARD);
+    glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, 0);
+}
+
+void Hands::drawWool(Look look, const Arm& arm, const std::function<void(GLuint)>& prepare)
+{
+    const int layers = 6;
+    const auto drawLayers = [&](LookProgram& programsToUse)
+    {
+        const GLuint program = programsToUse.use(look);
+        prepare(program);
+        setTexture(program, "woolNoise", 14, GL_TEXTURE_3D, woolNoise);  // nature has the ones before
+        setUniform(program, "wrist", arm.wrist);
+        setUniform(program, "elbow", arm.elbow);
+        setUniform(program, "cloth", false);
+        for (int i = layers; i >= 0; --i)
+        {
+            setUniform(program, "layer", static_cast<float>(i) / static_cast<float>(layers));
+            wool.draw();
+        }
+    };
+
+    // First find out which hair is in front, and then light only that.
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    drawLayers(woolDepthPrograms);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glDepthFunc(GL_EQUAL);
+    glDepthMask(GL_FALSE);
+    drawLayers(woolPrograms);
+    glDepthMask(GL_TRUE);
+    glDepthFunc(GL_LESS);
+}
+
 void Hands::drawSkin(const Nature& nature, Look look, const Light& light, const glm::mat4& projection, int height)
 {
     if (skin.vertexArray == 0)
     {
-        skin = uploadMesh(newSkin.get());
+        const MeshData data = newSkin.get();
+        skinVertices = static_cast<GLsizei>(data.vertices.size());
+        skin = uploadMesh(data);
         sleeve = uploadMesh(makeSleeve(restingArm()));
         suitSleeve = uploadMesh(makeSuitSleeve(restingArm()));
     }
@@ -259,6 +364,10 @@ void Hands::drawSkin(const Nature& nature, Look look, const Light& light, const 
         {
             wearGlove(arm);
         }
+        else if (look == Look::Mountain)
+        {
+            wearWool(arm);
+        }
         setUniforms(program, "joints", arm.joints);
         setUniforms(program, "nails", arm.nails);
         setUniform(program, "wrist", arm.wrist);
@@ -274,7 +383,16 @@ void Hands::drawSkin(const Nature& nature, Look look, const Light& light, const 
 
         glFrontFace(left ? GL_CW : GL_CCW);  // a mirror image turns its triangles around
         setUniform(program, "cloth", false);
-        skin.draw();
+        if (look == Look::Mountain)
+        {
+            bendWool();
+            drawWool(look, arm, prepare);
+            glUseProgram(program);
+        }
+        else
+        {
+            skin.draw();
+        }
         setUniform(program, "cloth", true);
         (look == Look::Moon ? suitSleeve : sleeve).draw();
     }

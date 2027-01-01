@@ -18,9 +18,10 @@ enum class Look
     Jungle,  // moss, rocks and gray rain mist
     Lab,     // a closed white room with a planter in the middle
     Dark,    // night, where only mold gives light
-    Moon     // gray craters under a black sky, with an eclipse that never ends
+    Moon,    // gray craters under a black sky, with an eclipse that never ends
+    Mountain  // a snowy top above the clouds in the morning, with a mandala of coloured powder
 };
-constexpr int lookCount = 7;
+constexpr int lookCount = 8;
 
 // The lab and the dark: small places for a single plant. They have a level floor and light
 // from above.
@@ -29,10 +30,12 @@ constexpr bool isRoom(Look look)
     return look == Look::Lab || look == Look::Dark;
 }
 
-// The lab and the moon also exist in hyperbolic space but nowhere else, and the dark only in flat space.
+// The lab, the moon and the mountain also exist in hyperbolic space but nowhere else, and the dark only in
+// flat space.
 constexpr bool existsIn(Look look, Space space)
 {
-    return (!isRoom(look) && look != Look::Moon) || space == Space::Flat || (look != Look::Dark && space == Space::Hyperbolic);
+    const bool anywhere = !isRoom(look) && look != Look::Moon && look != Look::Mountain;
+    return anywhere || space == Space::Flat || (look != Look::Dark && space == Space::Hyperbolic);
 }
 
 // These look like an old film: grain that keeps moving, and dark corners.
@@ -46,8 +49,8 @@ constexpr bool hasFilm(Look look)
 class LookProgram
 {
 public:
-    // The files are joined in order, see shader.hpp.
-    LookProgram(std::vector<std::string> vertexFiles, std::vector<std::string> fragmentFiles);
+    // The files are joined in order, see shader.hpp, also for "keptOutputs".
+    LookProgram(std::vector<std::string> vertexFiles, std::vector<std::string> fragmentFiles, std::vector<const char*> keptOutputs = {});
     ~LookProgram();
     LookProgram(const LookProgram&) = delete;
     LookProgram& operator=(const LookProgram&) = delete;
@@ -58,6 +61,7 @@ public:
 private:
     std::vector<std::string> vertexNames;
     std::vector<std::string> fragmentNames;
+    std::vector<const char*> kept;
     std::array<GLuint, lookCount> programs{};
 };
 
