@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/music/footsteps.hpp"
+#include "engine/music/keyboard.hpp"
 #include "engine/music/music_synth.hpp"
 
 #include <atomic>
@@ -29,7 +31,7 @@ public:
     // The snap of two fingers, "volume" loud. It is heard this many seconds later, because some
     // sound is always prepared in advance.
     void playSnap(float volume);
-    static constexpr double delay = 0.15;
+    static constexpr double delay = 0.07;
 
     // The same, but deeper, and it sounds as if something breaks.
     void playDeepSnap(float volume);
@@ -49,11 +51,14 @@ public:
     // The power fails: a clunk, and a hum that sinks and stops.
     void playPowerCut(float volume);
 
-    // A step on a thick carpet.
-    void playStep(float volume);
-
     // The click of a light switch.
     void playSwitch(float volume);
+
+    // One of our own feet comes down.
+    void playStep(Ground ground, float volume);
+
+    // A key of the computer.
+    void playKey(Key key, float volume);
 
     // Also write what is played to a file, as plain 32-bit left and right samples.
     void startCapture(const std::string& path);
@@ -65,6 +70,9 @@ private:
     std::atomic<bool> stopping{false};
     std::atomic<float> wantedVolume{0.0f};
     std::atomic<Mood> wantedMood{Mood::Calm};
+    std::atomic<Key> wantedKey{Key::Letter};
+    std::atomic<float> wantedPress{0.0f};
+    std::atomic<Ground> wantedGround{Ground::Tiles};
     std::atomic<float> wantedSnap{0.0f};  // how loud, or 0 for none
     std::atomic<float> wantedDeepSnap{0.0f};
     std::atomic<float> wantedPassage{0.0f};

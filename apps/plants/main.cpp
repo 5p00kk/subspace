@@ -97,6 +97,11 @@ static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int
     if (typing || action == GLFW_RELEASE)
     {
         app.screen.onKey(key, action != GLFW_RELEASE, mods);
+        if (typing && action == GLFW_PRESS)
+        {
+            const bool wide = key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_SPACE || key == GLFW_KEY_BACKSPACE;
+            app.screen.pressed = wide ? Key::Wide : Key::Letter;
+        }
     }
     if (typing || action != GLFW_PRESS || Menu::wantsKeyboard())
     {
@@ -511,12 +516,65 @@ static bool apply(Magic magic, Design& design, Screen& screen, Settings& setting
     return true;
 }
 
+static Ground groundOf(Look look)
+{
+    switch (look)
+    {
+    case Look::Lab:
+        return Ground::Tiles;
+    case Look::Jungle:
+        return Ground::Moss;
+    case Look::Cave:
+        return Ground::Stone;
+    case Look::Dark:
+        return Ground::Soft;
+    default:
+        return Ground::Sand;
+    }
+}
+
+// Listens to how we walk, and plays a step whenever a foot comes down. That is where the head is
+// lowest, see Walker. As sound is late, each step is started ahead of time.
+class Steps
+{
+public:
+    void update(const Motion& motion, double seconds, Look look, Music& music, float volume)
+    {
+        const double halfTurn = 3.14159265358979;
+        double change = motion.stride - lastStride;
+        change += change < 0.0 ? 2.0 * halfTurn : 0.0;
+        lastStride = motion.stride;
+        walked += change;
+        const double ahead = seconds > 0.0 ? change / seconds * Music::delay : 0.0;
+        const double count = std::floor((walked + ahead) / halfTurn - 0.5);
+
+        // Both feet at once after a jump.
+        const bool landed = motion.landing > 0.03f && lastLanding <= 0.03f;
+        lastLanding = motion.landing;
+        if (landed)
+        {
+            music.playStep(groundOf(look), 1.6f * volume);
+        }
+        else if (count > steps)
+        {
+            music.playStep(groundOf(look), volume);
+        }
+        steps = std::max(steps, count);
+    }
+
+private:
+    double lastStride = 0.0;
+    double walked = 0.0;  // like the stride, but it never starts again at 0
+    double steps = 0.0;
+    float lastLanding = 0.0f;
+};
+
 static Mood moodOf(Look look)
 {
     switch (look)
     {
     case Look::Lab:
-        return Mood::Synthetic;
+        return Mood::Room;
     case Look::Jungle:
         return Mood::Rainy;
     case Look::Cave:
@@ -559,6 +617,7 @@ static void run(GLFWwindow* window, const LSystem& start)
     const glm::dvec3 entrance(0.0, 0.0, 7.0);
     Camera camera(Geometry::Flat, entrance, 0.0);
     Walker walker;
+    Steps footsteps;
     walker.stand(camera, groundIn(picture.look));
 
     FrameStart frameStart(window);
@@ -697,6 +756,7 @@ static void run(GLFWwindow* window, const LSystem& start)
         app.controls.jump = false;
         app.cinema.showIn(picture, camera, input.seconds);
         Motion motion = walker.motion();
+        footsteps.update(motion, input.seconds, picture.look, music, app.settings.musicVolume);
         motion.lowered = app.nearKeys ? 1.0f : 0.0f;
         renderer.moveHands(motion, glm::vec2(look), static_cast<float>(input.seconds));
 
@@ -723,6 +783,11 @@ static void run(GLFWwindow* window, const LSystem& start)
         picture.cordGlow += (cordGlow - picture.cordGlow) * quickly;
         renderer.setScreen(passage.hasPower() && app.cinema.hasPower() ? app.screen.picture() : 0, buttonLight, cableLight);
         app.screen.draw(design, app.settings, aim, input.seconds, gardener.message(), gardener.failed(), app.onButton);
+        if (app.screen.pressed)
+        {
+            music.playKey(*app.screen.pressed, app.settings.musicVolume);
+            app.screen.pressed.reset();
+        }
 
         int width, height;
         glfwGetFramebufferSize(window, &width, &height);

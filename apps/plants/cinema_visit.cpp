@@ -392,7 +392,7 @@ void CinemaVisit::walk(const Input& input, double seconds, Music& music, float v
     const double stride = walker.motion().stride / 3.14159265;  // two steps in each
     if (std::floor(stride) != std::floor(lastStride) && walker.motion().walking > 0.3f)
     {
-        music.playStep(volume);
+        music.playStep(Ground::Carpet, volume);
     }
     lastStride = stride;
 

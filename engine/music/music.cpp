@@ -1,5 +1,7 @@
 #include "engine/music/music.hpp"
 
+#include "engine/music/lab_room.hpp"
+
 #include <dlfcn.h>
 
 #include <algorithm>
@@ -320,38 +322,6 @@ private:
     int sample = 0;
 };
 
-// A step on a thick carpet: a dull thump, and the fibres that give way.
-class Step
-{
-public:
-    void start(float volume)
-    {
-        loudness = volume * std::uniform_real_distribution<float>(0.75f, 1.0f)(random);
-        pitch = std::uniform_real_distribution<float>(62.0f, 76.0f)(random);
-        sample = 0;
-    }
-
-    float next()
-    {
-        const float seconds = static_cast<float>(sample) / static_cast<float>(MusicSynth::sampleRate);
-        if (loudness <= 0.0f || seconds > 0.3f)
-        {
-            return 0.0f;
-        }
-        ++sample;
-        low += 0.06f * (std::uniform_real_distribution<float>(-1.0f, 1.0f)(random) - low);
-        const float attack = std::min(seconds / 0.008f, 1.0f);
-        return loudness * attack * (0.22f * std::sin(6.2832f * pitch * seconds) * std::exp(-26.0f * seconds) + 0.30f * low * std::exp(-19.0f * seconds));
-    }
-
-private:
-    std::minstd_rand random;
-    float loudness = 0.0f;
-    float pitch = 70.0f;
-    float low = 0.0f;
-    int sample = 0;
-};
-
 // The power fails: a heavy clunk, and everything that hummed winds down.
 class PowerCut
 {
@@ -447,14 +417,21 @@ void Music::playPowerCut(float volume)
     wantedPowerCut = volume;
 }
 
-void Music::playStep(float volume)
-{
-    wantedStep = volume;
-}
-
 void Music::playRocks(float volume)
 {
     wantedRocks = volume;
+}
+
+void Music::playStep(Ground ground, float volume)
+{
+    wantedGround = ground;
+    wantedStep = volume;
+}
+
+void Music::playKey(Key key, float volume)
+{
+    wantedKey = key;
+    wantedPress = volume;
 }
 
 void Music::startCapture(const std::string& path)
@@ -467,6 +444,21 @@ void Music::stopCapture()
 {
     const std::lock_guard<std::mutex> lock(captureMutex);
     capture.close();
+}
+
+// Makes every place about equally loud, and quieter than what we do ourselves. These were measured:
+// the music of the cave is softer than the others. The fan in the lab is meant to stay a bit quieter.
+static float loudnessOf(Mood mood)
+{
+    switch (mood)
+    {
+    case Mood::Room:
+        return 2.14f;
+    case Mood::Deep:
+        return 1.23f;
+    default:
+        return 0.67f;
+    }
 }
 
 void Music::play()
@@ -486,10 +478,10 @@ void Music::play()
         return;
     }
 
-    // Keep about 0.15 seconds ready: safe from gaps, and the volume still reacts fast.
+    // Keep this much ready: safe from gaps, and still fast enough for the keys we press.
     const SampleFormat format = {float32LittleEndian, MusicSynth::sampleRate, 2};
-    const std::uint32_t bytesPerSecond = MusicSynth::sampleRate * 2 * sizeof(float);
-    const BufferSizes sizes = {automatic, bytesPerSecond * 15 / 100, automatic, automatic, automatic};
+    const std::uint32_t frameBytes = 2 * sizeof(float);
+    const BufferSizes sizes = {automatic, static_cast<std::uint32_t>(delay * MusicSynth::sampleRate) * frameBytes, automatic, automatic, automatic};
     int error = 0;
     void* stream = open(nullptr, "engine", playback, nullptr, "ambient music", &format, nullptr,
                         &sizes, &error);
@@ -500,7 +492,12 @@ void Music::play()
     }
 
     MusicSynth synth(std::random_device{}());
-    std::vector<float> samples(2 * 1024);
+    LabRoom room(std::random_device{}());
+    std::vector<float> samples(2 * 512);
+    std::vector<float> roomSamples(samples.size());
+    float musicLoudness = loudnessOf(Mood::Calm);
+    float musicGoal = musicLoudness;
+    float roomShare = 0.0f;  // from 0, only music, to 1, only the room
     float volume = 0.0f;
     Snap snap;
     DeepSnap deepSnap;
@@ -509,11 +506,26 @@ void Music::play()
     Shutter shutter;
     Rocks rocks;
     PowerCut powerCut;
-    Step step;
+    Footsteps footsteps(std::random_device{}());
+    Keyboard keyboard(std::random_device{}());
     while (!stopping)
     {
-        synth.setMood(wantedMood);
-        synth.render(samples.data(), samples.size() / 2);
+        // The music stands still while only the room is heard, and the other way round.
+        const Mood mood = wantedMood;
+        const float roomGoal = mood == Mood::Room ? 1.0f : 0.0f;
+        if (mood != Mood::Room)
+        {
+            synth.setMood(mood);
+            musicGoal = loudnessOf(mood);
+        }
+        if (roomShare < 1.0f || roomGoal < 1.0f)
+        {
+            synth.render(samples.data(), samples.size() / 2);
+        }
+        if (roomShare > 0.0f || roomGoal > 0.0f)
+        {
+            room.render(roomSamples.data(), roomSamples.size() / 2);
+        }
         const float goal = wantedVolume;
         const float loudness = wantedSnap.exchange(0.0f);
         if (loudness > 0.0f)
@@ -535,11 +547,6 @@ void Music::play()
         {
             powerCut.start(failing);
         }
-        const float walking = wantedStep.exchange(0.0f);
-        if (walking > 0.0f)
-        {
-            step.start(walking);
-        }
         const float shooting = wantedShutter.exchange(0.0f);
         if (shooting > 0.0f)
         {
@@ -550,6 +557,16 @@ void Music::play()
         {
             lightSwitch.start(switching);
         }
+        const float stepping = wantedStep.exchange(0.0f);
+        if (stepping > 0.0f)
+        {
+            footsteps.start(wantedGround, stepping);
+        }
+        const float pressing = wantedPress.exchange(0.0f);
+        if (pressing > 0.0f)
+        {
+            keyboard.press(wantedKey, pressing);
+        }
         const float deep = wantedDeepSnap.exchange(0.0f);
         if (deep > 0.0f)
         {
@@ -558,12 +575,20 @@ void Music::play()
         for (std::size_t i = 0; i < samples.size(); i += 2)
         {
             volume += 0.0002f * (goal - volume);
-            const float loud = passage.next() + lightSwitch.next() + shutter.next() + rocks.next() + powerCut.next() + step.next();
+            const float roomChange = 1.0f / (1.5f * static_cast<float>(MusicSynth::sampleRate));
+            roomShare += std::clamp(roomGoal - roomShare, -roomChange, roomChange);
+            musicLoudness += 0.00002f * (musicGoal - musicLoudness);  // as slow as the chords change
+            for (std::size_t ear = 0; ear < 2; ++ear)
+            {
+                samples[i + ear] = (1.0f - roomShare) * musicLoudness * samples[i + ear] + roomShare * loudnessOf(Mood::Room) * roomSamples[i + ear];
+            }
+            const float loud = passage.next() + lightSwitch.next() + shutter.next() + rocks.next() + powerCut.next() + keyboard.next();
             const float music = volume * passage.musicShare();
             const float click = snap.next();          // the left hand
             const float deepClick = deepSnap.next();  // the right one
             samples[i] = samples[i] * music + loud + click + 0.8f * deepClick;
             samples[i + 1] = samples[i + 1] * music + loud + 0.8f * click + deepClick;
+            footsteps.addTo(samples[i], samples[i + 1]);
         }
         {
             const std::lock_guard<std::mutex> lock(captureMutex);
