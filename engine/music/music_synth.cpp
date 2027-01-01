@@ -47,7 +47,7 @@ static_assert(std::size(rainyChordNotes) == std::size(chordNotes));
 static const int rainyMelodyNotes[] = {57, 60, 62, 64, 67, 69, 72, 74, 76, 79, 81};
 static_assert(std::size(rainyMelodyNotes) == std::size(melodyNotes));
 
-// And for the cave: open, dark chords that hardly move.
+// And for the moon: open, dark chords that hardly move.
 static const int deepChordNotes[][5] = {
     {38, 57, 62, 64, 69},  // D minor ninth, without its third
     {38, 53, 60, 64, 69},  // F major seventh over D

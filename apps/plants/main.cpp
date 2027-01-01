@@ -18,7 +18,6 @@
 // stands up again. The gap in the curtain behind you leads back.
 
 #include "engine/engine.hpp"
-#include "engine/objects/cave.hpp"
 #include "engine/objects/lab.hpp"
 #include "engine/objects/moon.hpp"
 #include "engine/objects/terminal.hpp"
@@ -60,7 +59,7 @@ struct App
     Screen screen{photos};
     bool aiming = false;         // we look at the terminal's screen
     bool nearKeys = false;       // or anywhere at the terminal
-    std::optional<int> onKey;    // or at one of its coloured keys, see keyPlaces
+    std::optional<int> onKey;    // or at one of its coloured keys, see placeLooks
     bool onSwitch = false;       // or at the light switch in the lab, or the cord in the dark
     bool onCable = false;        // or at the cable behind the terminal
     bool unplug = false;         // which was pulled since the last frame
@@ -172,7 +171,7 @@ static void onMouseButton(GLFWwindow* window, int button, int action, int /*mods
         }
         else if (left && app.onKey)
         {
-            app.travel = keyPlaces[*app.onKey];
+            app.travel = app.onKey;
         }
         else if (left && app.onCable)
         {
@@ -475,8 +474,6 @@ static Ground groundOf(Look look)
         return Ground::Tiles;
     case Look::Jungle:
         return Ground::Moss;
-    case Look::Cave:
-        return Ground::Stone;
     case Look::Moon:
         return Ground::Dust;
     case Look::Dark:
@@ -494,7 +491,6 @@ static Mood moodOf(Look look)
         return Mood::Room;
     case Look::Jungle:
         return Mood::Rainy;
-    case Look::Cave:
     case Look::Moon:
         return Mood::Deep;
     case Look::Dark:
@@ -681,10 +677,6 @@ static void run(GLFWwindow* window, const LSystem& start)
         {
             walker.update(camera, steps, groundIn(picture.look), input.seconds);
         }
-        if (picture.look == Look::Cave)
-        {
-            camera.stayWithin(static_cast<double>(caveReach));  // farther in it is too dark
-        }
         if (picture.look == Look::Moon)
         {
             for (const MoonStone& stone : moonStones())
@@ -721,7 +713,7 @@ static void run(GLFWwindow* window, const LSystem& start)
             aim = unplugged ? std::nullopt : aimAtTerminal(camera, terminal);
             app.onKey = dark || unplugged ? std::nullopt : aimsAtKey(camera, terminal);  // in the dark it has none
             const bool onScreen = aim && aim->x > 0.0f && aim->x < 1.0f && aim->y > 0.0f && aim->y < 1.0f;
-            if (app.onKey && (onScreen || placeLooks[keyPlaces[*app.onKey]] == picture.look))
+            if (app.onKey && (onScreen || placeLooks[*app.onKey] == picture.look))
             {
                 app.onKey.reset();  // the screen comes first, or we are there already
             }

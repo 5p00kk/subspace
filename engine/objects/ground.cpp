@@ -1,6 +1,5 @@
 #include "engine/objects/ground.hpp"
 
-#include "engine/objects/cave.hpp"
 #include "engine/objects/moon.hpp"
 
 #include <glm/gtc/constants.hpp>
@@ -51,10 +50,6 @@ float groundHeight(float x, float z)
 
 GroundShape groundIn(Look look)
 {
-    if (look == Look::Cave)
-    {
-        return GroundShape(caveGround);
-    }
     if (look == Look::Moon)
     {
         return GroundShape(moonGround);

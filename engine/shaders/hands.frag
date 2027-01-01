@@ -292,10 +292,6 @@ void main()
         vec4 sun = vec4(sunDirection, hyperbolic ? 1.0 : 0.0);
         lit *= moonShadow(point, hyperbolic ? directionTo(point, sun) : sun);
     }
-    if (cave)
-    {
-        lit *= caveBeam(placeFromCamera(worldFromCamera, p));
-    }
 
     float facingSun = dot(normal, cameraSun);
     vec3 halfway = normalize(cameraSun - direction);

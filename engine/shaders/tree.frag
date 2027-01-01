@@ -21,19 +21,13 @@ void main()
     float sunBehind = -product(toSun, toEye);
 
     vec3 color = treeColor(tree, local, uv, facingSun, normalize(localNormal).y,
-                           product(normal, toEye), sunBehind, cave ? lit * caveBeam(intoFlat(point)) : lit * moonShadow(point, toSun));
+                           product(normal, toEye), sunBehind, lit * moonShadow(point, toSun));
     color = addMist(color, length(cameraPosition.xyz / cameraPosition.w) * unitsPerRadius,
                     normalize(cameraPosition.xyz), cameraUp, cameraSun);
     if (onMoon && uv.x >= 9.0 && !isTerminal(uv))
     {
         // Gray dust lies on the bark.
         color = 0.62 * mix(vec3(dot(color, vec3(0.30, 0.55, 0.15))) * vec3(1.05, 1.0, 0.94), color, 0.42);
-    }
-    if (cave)
-    {
-        // Duller than outside, and dark like everything that is wet.
-        color = 0.80 * mix(vec3(dot(color, vec3(0.25, 0.65, 0.10))), color, 0.72);
-        color = caveAir(color, eye, directionTo(eye, point), unitsPerRadius * distanceBetween(eye, point));
     }
     curtainShine = curtainLight > 0.0 ? 1.5 * min(color, 1.0) * curtainGlow(intoFlat(point), normalize(turnIntoFlat(point, normal))) : vec3(0.0);
     if (isTerminal(uv) && round(uv.x) == 24.0)

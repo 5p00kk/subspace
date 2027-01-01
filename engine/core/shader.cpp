@@ -45,7 +45,6 @@ static GLuint compileShader(GLenum type, const std::vector<std::string>& fileNam
         "\n#define ugly " + (look == Look::Ugly ? "true" : "false") +
         "\n#define jungle " + (look == Look::Jungle ? "true" : "false") +
         "\n#define lab " + (look == Look::Lab ? "true" : "false") +
-        "\n#define cave " + (look == Look::Cave ? "true" : "false") +
         "\n#define onMoon " + (look == Look::Moon ? "true" : "false") +
         "\n#define dark " + (look == Look::Dark ? "true" : "false") + "\n";
     sources.insert(sources.begin(), version + constants);

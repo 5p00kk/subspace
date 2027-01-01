@@ -7,7 +7,7 @@
 namespace engine
 {
 
-// The pictures of sand, the shape of the dunes and craters, and the light in the cave, on the GPU.
+// The pictures of sand, and the shape of the dunes and craters, on the GPU.
 class GroundTextures
 {
 public:
@@ -17,12 +17,11 @@ public:
     GroundTextures& operator=(const GroundTextures&) = delete;
 
     // Give the selected program what sand.glsl needs in a look. Takes this many texture units.
-    static constexpr int unitCount = 5;
+    static constexpr int unitCount = 3;
     void use(GLuint program, int firstUnit, Look look) const;
 
 private:
-    // Ripples, grains, dunes, the hole in the cave's roof, its rock, and the craters, which take
-    // the place of the dunes.
+    // Ripples, grains, dunes, and the craters, which take the place of the dunes.
     static constexpr int textureCount = unitCount + 1;
     GLuint textures[textureCount] = {};
     float reach = 0.0f;

@@ -5,10 +5,6 @@ namespace engine
 
 glm::vec3 lightDirection(Look look)
 {
-    if (look == Look::Cave)
-    {
-        return glm::normalize(glm::vec3(-0.30f, 0.75f, -0.72f));  // must match cave.cpp
-    }
     if (look == Look::Moon)
     {
         return glm::normalize(glm::vec3(-0.34f, 0.17f, -1.0f));  // low, for long shadows

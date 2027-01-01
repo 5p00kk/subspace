@@ -1,4 +1,4 @@
-// Laid over the finished picture of the ugly, jungle, cave and moon looks: film grain and dark
+// Laid over the finished picture of the ugly, jungle and moon looks: film grain and dark
 // corners, and in the ugly look an unsteady light.
 // The result is blended as 2 * this * picture, so 0.5 changes nothing. Joined after
 // look.glsl.
@@ -35,7 +35,7 @@ void main()
                             (1.0 + 0.012 * grain + 0.013 * clumps + 0.015 * coarse), 1.0);
         return;
     }
-    if (cave || onMoon)
+    if (onMoon)
     {
         outColor = vec4(vec3(0.5 * mix(1.0, corners, 0.6) * (1.0 + 0.07 * grain + 0.06 * clumps)), 1.0);
         return;
