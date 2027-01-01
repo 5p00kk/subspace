@@ -10,7 +10,7 @@ namespace engine
 
 Film::Film()
     : programs({"fullscreen.vert"}, {"look.glsl", "film.frag"}),
-      whitePrograms({"fullscreen.vert"}, {"white.frag"}),
+      blackPrograms({"fullscreen.vert"}, {"black.frag"}),
       warpPrograms({"fullscreen.vert"}, {"warp.frag"}),
       remainPrograms({"fullscreen.vert"}, {"remain.frag"})
 {
@@ -114,17 +114,18 @@ void Film::draw(Look look, int width, int height)
     glDisable(GL_BLEND);
 }
 
-void Film::whiten(float white, float black, int width, int height)
+void Film::darken(const RenderSettings& settings, int width, int height)
 {
     glViewport(0, 0, width, height);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    const GLuint program = whitePrograms.use(Look::Simple);  // the same for all of them
-    setUniform(program, "white", white);
-    setUniform(program, "black", black);
-    setUniform(program, "aspect", static_cast<float>(width) / static_cast<float>(height));
+    const GLuint program = blackPrograms.use(Look::Simple);  // the same for all of them
+    setUniform(program, "black", settings.blackout ? 1.0f : settings.black);
+    setUniform(program, "blackAround", settings.blackAround);
+    setUniforms(program, "corners", settings.brightCorners);
+    setUniform(program, "pictureSize", glm::vec2(width, height));
     screen.draw();
     glDisable(GL_BLEND);
 }

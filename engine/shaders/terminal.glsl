@@ -3,8 +3,12 @@
 
 uniform sampler2D screenPicture;  // only its green counts
 uniform bool screenIsOn;
-uniform float buttonLight;        // how brightly the violet button shines, from 0 to 1
+uniform float screenGlitch;       // from 0 to 1, how badly the picture is torn apart
+uniform float screenPower;        // below 1 the picture collapses
+uniform vec4 keyLights;           // how brightly each coloured key shines, from 0 to 1
 uniform float cableLight;         // the same for the cable
+
+const vec3 keyColors[4] = vec3[4](vec3(0.46, 0.45, 0.42), vec3(0.46, 0.27, 0.030), vec3(0.055, 0.210, 0.055), vec3(0.035, 0.090, 0.330));
 
 // These must match terminal.cpp.
 const vec3 screenCenter = vec3(0.0, 1.46, 0.19);
@@ -54,16 +58,40 @@ vec3 tubeLight(vec2 way, vec2 wide)
         return vec3(0.0);
     }
     vec2 size = vec2(textureSize(screenPicture, 0));
-    vec2 place = 0.5 + 0.5 * p;
+
+    // Without power the picture first falls to a bright line, and then to a dot.
+    vec2 shrunk = vec2(smoothstep(0.0, 0.35, screenPower), smoothstep(0.30, 1.0, screenPower));
+    vec2 squeezed = p / max(shrunk, vec2(0.006, 0.012));
+    if (max(abs(squeezed.x), abs(squeezed.y)) > 1.0)
+    {
+        return vec3(0.0);
+    }
+    float burning = 1.0 + 2.5 * smoothstep(1.0, 0.4, screenPower);
+    vec2 place = 0.5 + 0.5 * squeezed;
+
+    // A disturbed picture: a few stripes jump aside, it trembles, and some noise comes in.
+    float noise = 0.0;
+    if (screenGlitch > 0.0)
+    {
+        float moment = floor(lookTime * 14.0);
+        float stripe = floor(place.y * 11.0 + 3.0 * randomIn(vec2(moment, 1.0)));
+        float torn = step(1.0 - 0.35 * screenGlitch, randomIn(vec2(stripe, moment)));
+        place.x += torn * screenGlitch * 0.16 * (randomIn(vec2(stripe, moment + 40.0)) - 0.5);
+        place.x += 0.006 * screenGlitch * sin(70.0 * place.y + 60.0 * lookTime);
+        place.y += 0.012 * screenGlitch * (randomIn(vec2(moment, 9.0)) - 0.5);
+        vec2 grain = vec2(floor(place.x * 170.0), floor(place.y * 133.0));
+        noise = screenGlitch * (0.07 + 0.16 * torn) * randomIn(grain + 7.0 * moment);
+        burning *= 1.0 - 0.3 * screenGlitch * randomIn(vec2(floor(lookTime * 28.0), 2.0));
+    }
     float level = max(log2(max(wide.x * size.x, wide.y * size.y)), 0.0);
-    float text = textureLod(screenPicture, place, level).g;
+    float text = textureLod(screenPicture, place, level).g + noise + 0.12 * max(burning - 1.0, 0.0);
     float halo = textureLod(screenPicture, place, max(level, 3.5)).g + 0.6 * textureLod(screenPicture, place, max(level, 5.5)).g;
 
     // Lines of the tube, unless they are too fine to see.
     float lines = 0.5 + 0.5 * cos(6.2832 * place.y * 133.0);
     float seen = 1.0 - smoothstep(0.12, 0.45, wide.y * 133.0);
     float edge = 1.0 - 0.45 * dot(p * p, p * p);
-    return phosphor * (1.5 * text * (1.0 - 0.38 * seen * lines) + 0.24 * halo + 0.022) * edge;
+    return phosphor * (1.5 * text * (1.0 - 0.38 * seen * lines) + 0.24 * halo + 0.022) * edge * burning;
 }
 
 // Like lightSurface(). In the dark, the mold on the terminal shines on it.
@@ -109,9 +137,9 @@ vec3 terminalColor(vec3 local, vec2 uv, vec2 wide, float facingSun, float facing
         color = mix(vec3(0.105, 0.115, 0.105), vec3(0.17, 0.065, 0.024), smoothstep(0.42, 0.62, 0.6 * dirt + 0.4 * rough));  // rust
         color = onMoon ? vec3(0.026, 0.032, 0.042) * (0.6 + 0.7 * rough) : color;
     }
-    else if (kind == 25.0)
+    else if (kind >= 25.0)
     {
-        color = vec3(0.105, 0.062, 0.155);  // a key like the others, but violet
+        color = keyColors[int(kind) - 25];
     }
     else if (kind == 24.0)
     {
@@ -126,15 +154,15 @@ vec3 terminalColor(vec3 local, vec2 uv, vec2 wide, float facingSun, float facing
         color *= 1.0 - 0.8 * smoothstep(0.1, 0.4, sin(fromScreen.y * 150.0));
     }
 
-    color = mix(color, mossPaint(local), moss * (kind == 22.0 ? 0.55 : kind == 25.0 ? 0.30 : 1.0));
+    color = mix(color, mossPaint(local), moss * (kind == 22.0 ? 0.55 : kind >= 25.0 ? 0.12 : 1.0));
     float open = kind == 21.0 ? 0.5 : 1.0;
     vec3 light = lightTerminal(color, facingSun, facingUp, lit, open);
 
     // The tube shines on what is around it.
     vec2 outside = max(abs(fromScreen.xy) - screenHalf, 0.0);
     float away = length(vec3(outside, max(fromScreen.z, 0.0)));
-    float glow = screenIsOn && fromScreen.z > -0.10 ? (kind == 21.0 ? 0.45 : 0.25) * exp(-7.0 * away) : 0.0;
-    light += kind == 25.0 ? vec3(0.10, 0.03, 0.20) * buttonLight : vec3(0.0);
+    float glow = screenIsOn && fromScreen.z > -0.10 ? (kind == 21.0 ? 0.45 : 0.25) * screenPower * exp(-7.0 * away) : 0.0;
+    light += kind >= 25.0 ? keyColors[int(kind) - 25] * (0.10 + 0.75 * keyLights[int(kind) - 25]) : vec3(0.0);
     light += kind == 24.0 ? vec3(0.24, 0.035, 0.020) * cableLight : vec3(0.0);
     return light + color * phosphor * glow * (onMoon ? 3.0 : 1.0);  // it is darker there
 }

@@ -114,7 +114,7 @@ const Nature& Renderer::natureFor(const RenderSettings& settings, Geometry geome
     }
     nature->showTerminals(settings.showTerminals);
     nature->prepare(geometry);
-    nature->setScreen(screen, buttonLight, cableLight);
+    nature->setTerminals(terminals);
     nature->setOutage(settings.outage, settings.curtain);
     if (look == Look::Moon)
     {
@@ -131,11 +131,9 @@ void Renderer::prepare(Look look)
     }
 }
 
-void Renderer::setScreen(GLuint picture, float button, float cable)
+void Renderer::setTerminals(const TerminalState& state)
 {
-    screen = picture;
-    buttonLight = button;
-    cableLight = cable;
+    terminals = state;
 }
 
 void Renderer::snapFingers(bool left)
@@ -227,10 +225,9 @@ void Renderer::draw(const Camera& camera, const RenderSettings& settings, int wi
     {
         film.warp(settings, width, height);
     }
-    const float black = settings.blackout ? 1.0f : settings.black;
-    if (settings.white > 0.0f || black > 0.0f)
+    if (settings.blackout || settings.black > 0.0f || settings.blackAround > 0.0f)
     {
-        film.whiten(settings.white, black, width, height);
+        film.darken(settings, width, height);
     }
 }
 

@@ -26,9 +26,9 @@ public:
 
     // Draws the picture, once per frame. "pointer" is where we look, from (0, 0) at the upper
     // left to (1, 1), if we are near. "message" says why the last plant could not
-    // grow, if it "failed". "onButton" is whether we look at the violet button.
+    // grow, if it "failed".
     void draw(Design& design, Settings& settings, const std::optional<glm::vec2>& pointer, double seconds,
-              const std::string& message, bool failed, bool onButton);
+              const std::string& message, bool failed);
 
     GLuint picture() const;
 
@@ -38,6 +38,14 @@ public:
     void onKey(int key, bool down, int mods);
     void onText(unsigned int character);
     bool isTyping() const;
+
+    // While the computer starts again in another place: which one, and for how many seconds already.
+    struct Boot
+    {
+        const char* place;
+        double seconds;
+    };
+    std::optional<Boot> boot;
 
     // Whether the next plant is made up when it grows, instead of following the rules.
     bool surprise = false;
@@ -52,8 +60,9 @@ public:
     std::optional<engine::Key> pressed;
 
 private:
-    void drawPhotos(bool onButton);
-    void drawContents(Design& design, Settings& settings, const std::string& message, bool failed, bool onButton);
+    void drawPhotos();
+    void drawBoot() const;
+    void drawContents(Design& design, Settings& settings, const std::string& message, bool failed);
 
     Photos& photos;
     bool onPhotos = false;   // that page is open

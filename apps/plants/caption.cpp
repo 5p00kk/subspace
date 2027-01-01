@@ -185,7 +185,7 @@ void Caption::write(const Photos& photos, std::size_t index)
         put(31.0f, width - margin, y, 1.0f, value, 1.0f);
         y += 42.0f;
     };
-    entry("Biome", plant.growth == Growth::Mold ? "dark" : placeNames[plant.place]);
+    entry("Biome", plant.growth == Growth::Mold ? "Dark" : placeNames[plant.place]);
     entry("Space", plant.space == Space::Hyperbolic ? "hyperbolic" : "flat");
     entry("Steps", std::to_string(system.steps));
     entry("Angle", number("%.4g\u00b0", static_cast<double>(system.angle)));

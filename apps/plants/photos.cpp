@@ -40,7 +40,7 @@ static void writeRecord(const std::string& path, const PlantRecord& plant)
 {
     const LSystem& system = plant.system;
     std::ofstream file(path);
-    file << "place = " << placeNames[plant.place] << "\nspace = " << (plant.space == Space::Hyperbolic ? "hyperbolic" : "flat")
+    file << "place = " << placeKeys[plant.place] << "\nspace = " << (plant.space == Space::Hyperbolic ? "hyperbolic" : "flat")
          << "\ngrowth = " << (plant.growth == Growth::Mold ? "mold" : "tree") << "\naxiom = " << system.axiom << "\n";
     for (const auto& [symbol, text] : system.rules)
     {
@@ -93,8 +93,8 @@ static std::optional<PlantRecord> readRecord(const std::string& path)
         else if (name == "growth") { plant.growth = value == "mold" ? Growth::Mold : Growth::Tree; }
         else if (name == "place")
         {
-            const auto found = std::find(std::begin(placeNames), std::end(placeNames), value);
-            plant.place = found == std::end(placeNames) ? 0 : static_cast<int>(found - std::begin(placeNames));
+            const auto found = std::find(std::begin(placeKeys), std::end(placeKeys), value);
+            plant.place = found == std::end(placeKeys) ? 0 : static_cast<int>(found - std::begin(placeKeys));
         }
     }
     const bool usable = !system.axiom.empty() && system.step >= 0.0f && system.thickness > 0.0f && system.leafSize > 0.0f;

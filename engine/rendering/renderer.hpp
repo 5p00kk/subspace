@@ -52,11 +52,8 @@ public:
     void prepareTrees(std::vector<Tree> trees, std::vector<TreeModel> models, Look look, Space space);
     void showNextTrees();
 
-    // The picture on the screens of terminals, see terminal.hpp. Stays yours; it needs mipmaps.
-    // They are switched off if it is 0.
-    // "button" is how brightly their violet buttons shine, from 0 to 1, and "cable" the same for
-    // the cables at their backs.
-    void setScreen(GLuint picture, float button = 0.0f, float cable = 0.0f);
+    // See terminal.hpp. The picture on the screens stays yours.
+    void setTerminals(const TerminalState& state);
 
     // Snaps the fingers of one hand. The click comes Hands::timeToClick seconds later.
     void snapFingers(bool left = false);
@@ -74,9 +71,7 @@ private:
     const Nature& natureFor(const RenderSettings& settings, Geometry geometry);
 
     Scene scene;
-    GLuint screen = 0;
-    float buttonLight = 0.0f;
-    float cableLight = 0.0f;
+    TerminalState terminals;
 
     // Being made on other threads.
     std::future<SandTexture> ripples;
