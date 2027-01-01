@@ -255,8 +255,9 @@ private:
     int sample = 0;
 };
 
-// Bzzzt, and again bzzzt, and then the tube goes out. While it buzzes the music is stuck: the same
-// short piece of it comes again and again.
+// Bzzzt, and again bzzzt, and then the tube goes out. The music goes wrong with it, like a tape
+// that loses its power: it drags and wobbles, comes back out of tune, is pulled backwards for a
+// moment, and then winds down until it stands still.
 class Breakdown
 {
 public:
@@ -265,7 +266,9 @@ public:
         loudness = volume;
         sample = 0;
         turn = 0.0;
-        stuck = 0.0f;
+        buzz = 0.0f;
+        speed = 1.0;
+        place = 0.0;
     }
 
     void addTo(float& one, float& other)
@@ -285,27 +288,19 @@ public:
         float own = 0.4f * knock(random, static_cast<float>(seconds), 260.0f);  // the key
         if (seconds < Music::timeToCut)
         {
+            // We hear the tape at its own place, which falls behind when it is slow.
+            tape[static_cast<std::size_t>(sample - 1)] = {one, other};
+            speed += (speedAt(seconds) - speed) / (0.018 * static_cast<double>(MusicSynth::sampleRate));
+            place = std::clamp(place + speed, 0.0, static_cast<double>(sample - 1));
+            const std::size_t before = static_cast<std::size_t>(place);
+            const std::size_t after = std::min(before + 1, static_cast<std::size_t>(sample - 1));
+            const float part = static_cast<float>(place - static_cast<double>(before));
+            one = tape[before][0] + part * (tape[after][0] - tape[before][0]);
+            other = tape[before][1] + part * (tape[after][1] - tape[before][1]);
+
             const bool buzzes = (seconds > Music::firstBuzz && seconds < Music::firstBuzzEnd) || seconds > Music::secondBuzz;
-            if (buzzes && stuck <= 0.0f)
-            {
-                at = 0;
-                filled = 0;
-            }
-            stuck = std::clamp(stuck + (buzzes ? 1.0f : -1.0f) / (0.008f * rate), 0.0f, 1.0f);
-            if (stuck > 0.0f)
-            {
-                // The first time round it is still the music itself.
-                if (filled < piece.size())
-                {
-                    piece[filled] = {one, other};
-                    ++filled;
-                }
-                const float edge = std::min({static_cast<float>(at), static_cast<float>(piece.size() - at), 100.0f}) / 100.0f;
-                one += stuck * (edge * piece[at][0] - one);
-                other += stuck * (edge * piece[at][1] - other);
-                at = (at + 1) % piece.size();
-                own += stuck * hum(rate);
-            }
+            buzz = std::clamp(buzz + (buzzes ? 1.0f : -1.0f) / (0.008f * rate), 0.0f, 1.0f);
+            own += buzz > 0.0f ? buzz * hum(rate) : 0.0f;
         }
         else
         {
@@ -320,6 +315,26 @@ public:
     }
 
 private:
+    // How fast the music runs: 1 is as it should be, and below 0 it goes backwards.
+    static double speedAt(double seconds)
+    {
+        if (seconds < Music::firstBuzz)
+        {
+            return 1.0;
+        }
+        if (seconds < Music::firstBuzzEnd)
+        {
+            return 0.50 + 0.22 * std::sin(6.283185307 * 8.0 * (seconds - Music::firstBuzz));
+        }
+        if (seconds < Music::secondBuzz)
+        {
+            return 0.84 + 0.13 * std::sin(6.283185307 * 4.5 * (seconds - Music::firstBuzzEnd));
+        }
+        const double backwards = 0.10;  // seconds
+        const double since = seconds - Music::secondBuzz - backwards;
+        return since < 0.0 ? -1.1 : 0.85 * std::max(1.0 - since / (Music::timeToCut - Music::secondBuzz - backwards), 0.0);
+    }
+
     // Electricity where it should not be, like a loose contact.
     float hum(float rate)
     {
@@ -330,14 +345,14 @@ private:
             sum += static_cast<float>(std::sin(static_cast<double>(part) * turn)) / std::sqrt(static_cast<float>(part));
         }
         const float trembling = 0.75f + 0.25f * static_cast<float>(std::sin(0.23 * turn));
-        return 0.13f * trembling * sum;
+        return 0.09f * trembling * sum;
     }
 
     std::minstd_rand random;
-    std::vector<std::array<float, 2>> piece = std::vector<std::array<float, 2>>(static_cast<std::size_t>(MusicSynth::sampleRate) * 7 / 100);
-    std::size_t filled = 0;
-    std::size_t at = 0;
-    float stuck = 0.0f;  // from 0 to 1
+    std::vector<std::array<float, 2>> tape = std::vector<std::array<float, 2>>(static_cast<std::size_t>(Music::timeToCut * MusicSynth::sampleRate) + 2);
+    double place = 0.0;  // on it, in samples
+    double speed = 1.0;
+    float buzz = 0.0f;  // from 0 to 1
     float loudness = 0.0f;
     double turn = 0.0;
     int sample = 0;

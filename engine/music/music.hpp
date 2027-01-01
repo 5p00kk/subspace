@@ -43,9 +43,9 @@ public:
     // Stops the music and the sound of the room at once, and lets them come back slowly.
     void hush(bool quiet);
 
-    // The computer breaks down, and what we hear with it: a buzz in which the music gets stuck, a short
-    // break, another buzz, and then it all stops with a clunk. What comes then is silence, if the
-    // music is hushed by then.
+    // The computer breaks down, and the music with it: a buzz that slows it down, a short break, and
+    // another buzz in which it winds down. Then it all stops with a clunk. What comes then is silence,
+    // if the music is hushed by then.
     void playBreakdown(float volume);
     static constexpr double firstBuzz = 0.76;  // seconds after the start
     static constexpr double firstBuzzEnd = 1.08;
