@@ -98,6 +98,7 @@ static void run(GLFWwindow* window)
     Renderer renderer(makeScene());
     Panel panel(window);
     DrawTimer drawTimer;
+    ComfortView comfortView;
     Camera camera(geometryOf(settings.space), glm::dvec3(0.0, 2.2, 12.0), glm::radians(-8.0));
     Music music;
     Recorder recorder(PROJECT_FOLDER "/recordings",
@@ -134,7 +135,9 @@ static void run(GLFWwindow* window)
         }
         else
         {
-            walker.update(camera, readWalkKeys(window, app.controls.jump), groundIn(settings.look), seconds);
+            Walker::Input steps = readWalkKeys(window, app.controls.jump);
+            steps.gait = settings.comfort.gait();
+            walker.update(camera, steps, groundIn(settings.look), seconds);
         }
         app.controls.jump = false;
 
@@ -178,6 +181,8 @@ static void run(GLFWwindow* window)
         {
             drawRecordingLight(width, height);
         }
+
+        comfortView.draw(settings.comfort, camera, true, seconds, width, height);
 
         if (app.controls.showMenu)
         {

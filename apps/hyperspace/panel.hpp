@@ -26,4 +26,5 @@ public:
 
 private:
     Menu menu;
+    int tab = 0;
 };

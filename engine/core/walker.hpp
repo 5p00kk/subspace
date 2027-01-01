@@ -25,6 +25,14 @@ struct Motion
 // empty for the flat floor.
 using GroundShape = std::function<float(float x, float z)>;
 
+// How we walk. Less of it is easier for people who get dizzy.
+struct Gait
+{
+    double speed = 5.0;    // units per second; running is faster in proportion
+    double bobbing = 1.0;  // from 0 to 1, how much the head dips with every step
+    double knees = 1.0;    // the same for how far we go down after a jump
+};
+
 // Moves a camera around on foot: walking, running, jumping and falling.
 class Walker
 {
@@ -34,6 +42,7 @@ public:
         glm::dvec3 direction{0.0};  // length 1 or 0: +x right, -z forward
         bool run = false;
         bool jump = false;  // true only in the frame the key goes down
+        Gait gait;
     };
 
     void update(Camera& camera, const Input& input, const GroundShape& ground, double seconds);

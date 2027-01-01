@@ -64,6 +64,10 @@ public:
     // Whether we see the cinema, and not the world.
     bool isAway() const;
 
+    // How we see it then, and whether we sit, or are about to.
+    const engine::Camera& view() const;
+    bool isSeated() const;
+
     // Whether the computer is on.
     bool hasPower() const;
 

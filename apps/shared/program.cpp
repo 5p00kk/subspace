@@ -129,6 +129,6 @@ FrameStart::Input FrameStart::update(const CommonSettings& settings, const Contr
     Input input;
     input.seconds = std::min(now - lastTime, 0.1);
     lastTime = now;
-    input.look = mouseLook.update(window);
+    input.look = static_cast<double>(settings.comfort.turning) * mouseLook.update(window);
     return input;
 }

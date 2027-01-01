@@ -19,9 +19,11 @@ public:
     bool draw(Settings& settings, bool mouseCaptured, double drawingTime, const std::string& message, bool failed);
 
 private:
+    bool drawWorld(Settings& settings, const std::string& message, bool failed);
     bool drawPlant(Settings& settings);
     bool drawVariation();
 
     Menu menu;
     Design& design;
+    int tab = 0;
 };
