@@ -5,6 +5,7 @@
 #include <dlfcn.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -296,6 +297,87 @@ private:
     int sample = 0;
 };
 
+// Thick cloth: a dull rustle that swells and fades in a few uneven folds.
+class Cloth
+{
+public:
+    void start(float volume, float newLength)
+    {
+        loudness = volume;
+        length = newLength;
+        sample = 0;
+        for (float& fold : folds)
+        {
+            fold = std::uniform_real_distribution<float>(0.0f, 0.75f)(random);
+        }
+    }
+
+    float next()
+    {
+        const float seconds = static_cast<float>(sample) / static_cast<float>(MusicSynth::sampleRate);
+        if (loudness <= 0.0f || seconds > length)
+        {
+            return 0.0f;
+        }
+        ++sample;
+        const float part = seconds / length;
+        float moving = 0.25f;
+        for (const float fold : folds)
+        {
+            const float since = (part - fold) / 0.11f;
+            moving += std::exp(-since * since);
+        }
+        const float noise = std::uniform_real_distribution<float>(-1.0f, 1.0f)(random);
+        high[0] += 0.13f * (noise - high[0]);
+        high[1] += 0.13f * (high[0] - high[1]);
+        low += 0.022f * (high[1] - low);
+        return loudness * 0.36f * moving * std::sin(3.14159f * part) * (high[1] - low);
+    }
+
+private:
+    std::minstd_rand random;
+    std::array<float, 4> folds = {};  // when they move, as parts of the whole
+    float loudness = 0.0f;
+    float length = 1.0f;
+    float high[2] = {};
+    float low = 0.0f;
+    int sample = 0;
+};
+
+// Our weight in a soft seat: a dull thump, and a spring that gives way.
+class Seat
+{
+public:
+    void start(float volume)
+    {
+        loudness = volume;
+        sample = 0;
+        turn = 0.0;
+        cover.start(0.8f * volume, 0.45f);
+    }
+
+    float next()
+    {
+        const float seconds = static_cast<float>(sample) / static_cast<float>(MusicSynth::sampleRate);
+        if (loudness <= 0.0f || seconds > 0.6f)
+        {
+            return 0.0f;
+        }
+        ++sample;
+        const float thump = std::sin(6.2832f * 62.0f * seconds) * std::min(seconds / 0.015f, 1.0f) * std::exp(-seconds / 0.07f);
+        const float since = std::max(seconds - 0.10f, 0.0f);
+        turn += 6.283185307 * static_cast<double>(210.0f - 70.0f * since / 0.5f) / static_cast<double>(MusicSynth::sampleRate);
+        const float spring = static_cast<float>(std::sin(turn + 1.2 * std::sin(0.13 * turn))) * std::min(since / 0.03f, 1.0f) * std::exp(-since / 0.10f);
+        return cover.next() + loudness * (0.30f * thump + 0.022f * spring);
+    }
+
+private:
+    Cloth cover;
+    float loudness = 0.0f;
+    double turn = 0.0;
+    int sample = 0;
+};
+
 // The power fails: a heavy clunk, and everything that hummed winds down.
 class PowerCut
 {
@@ -384,6 +466,16 @@ void Music::playShutter(float volume)
 void Music::playSwitch(float volume)
 {
     wantedSwitch = volume;
+}
+
+void Music::playCloth(float volume)
+{
+    wantedCloth = volume;
+}
+
+void Music::playSeat(float volume)
+{
+    wantedSeat = volume;
 }
 
 void Music::playPowerCut(float volume)
@@ -480,6 +572,8 @@ void Music::play()
     Switch lightSwitch;
     Shutter shutter;
     PowerCut powerCut;
+    Cloth cloth;
+    Seat seat;
     Beep beep;
     Footsteps footsteps(std::random_device{}());
     Keyboard keyboard(std::random_device{}());
@@ -517,6 +611,16 @@ void Music::play()
         {
             beep.start(beepsUp, beeping);
         }
+        const float rustling = wantedCloth.exchange(0.0f);
+        if (rustling > 0.0f)
+        {
+            cloth.start(rustling, 0.8f);
+        }
+        const float sitting = wantedSeat.exchange(0.0f);
+        if (sitting > 0.0f)
+        {
+            seat.start(sitting);
+        }
         const float failing = wantedPowerCut.exchange(0.0f);
         if (failing > 0.0f)
         {
@@ -553,11 +657,16 @@ void Music::play()
             const float roomChange = 1.0f / (1.5f * static_cast<float>(MusicSynth::sampleRate));
             roomShare += std::clamp(roomGoal - roomShare, -roomChange, roomChange);
             musicLoudness += 0.00002f * (musicGoal - musicLoudness);  // as slow as the chords change
+            if (volume < 0.002f)
+            {
+                roomShare = roomGoal;  // nobody hears it jump
+                musicLoudness = musicGoal;
+            }
             for (std::size_t ear = 0; ear < 2; ++ear)
             {
                 samples[i + ear] = (1.0f - roomShare) * musicLoudness * samples[i + ear] + roomShare * loudnessOf(Mood::Room) * roomSamples[i + ear];
             }
-            const float loud = passage.next() + lightSwitch.next() + shutter.next() + beep.next() + powerCut.next() + keyboard.next();
+            const float loud = passage.next() + lightSwitch.next() + shutter.next() + beep.next() + powerCut.next() + cloth.next() + seat.next() + keyboard.next();
             const float music = volume * passage.musicShare();
             const float click = snap.next();          // the left hand
             const float deepClick = deepSnap.next();  // the right one

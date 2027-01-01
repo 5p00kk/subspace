@@ -28,6 +28,7 @@
 #include "panel.hpp"
 #include "plants.hpp"
 #include "screen.hpp"
+#include "steps.hpp"
 #include "settings.hpp"
 #include "shared/draw_timer.hpp"
 #include "shared/program.hpp"
@@ -526,48 +527,14 @@ static Ground groundOf(Look look)
         return Ground::Moss;
     case Look::Cave:
         return Ground::Stone;
+    case Look::Moon:
+        return Ground::Dust;
     case Look::Dark:
         return Ground::Soft;
     default:
         return Ground::Sand;
     }
 }
-
-// Listens to how we walk, and plays a step whenever a foot comes down. That is where the head is
-// lowest, see Walker. As sound is late, each step is started ahead of time.
-class Steps
-{
-public:
-    void update(const Motion& motion, double seconds, Look look, Music& music, float volume)
-    {
-        const double halfTurn = 3.14159265358979;
-        double change = motion.stride - lastStride;
-        change += change < 0.0 ? 2.0 * halfTurn : 0.0;
-        lastStride = motion.stride;
-        walked += change;
-        const double ahead = seconds > 0.0 ? change / seconds * Music::delay : 0.0;
-        const double count = std::floor((walked + ahead) / halfTurn - 0.5);
-
-        // Both feet at once after a jump.
-        const bool landed = motion.landing > 0.03f && lastLanding <= 0.03f;
-        lastLanding = motion.landing;
-        if (landed)
-        {
-            music.playStep(groundOf(look), 1.6f * volume);
-        }
-        else if (count > steps)
-        {
-            music.playStep(groundOf(look), volume);
-        }
-        steps = std::max(steps, count);
-    }
-
-private:
-    double lastStride = 0.0;
-    double walked = 0.0;  // like the stride, but it never starts again at 0
-    double steps = 0.0;
-    float lastLanding = 0.0f;
-};
 
 static Mood moodOf(Look look)
 {
@@ -585,6 +552,12 @@ static Mood moodOf(Look look)
     default:
         return Mood::Calm;
     }
+}
+
+// The moon is a quiet place, so its music stays farther away than that of the others.
+static float musicShareOf(Look look)
+{
+    return look == Look::Moon ? 0.6f : 1.0f;
 }
 
 static void run(GLFWwindow* window, const LSystem& start)
@@ -732,7 +705,7 @@ static void run(GLFWwindow* window, const LSystem& start)
         }
         // Without power it is quiet.
         music.setMood(unplugged ? Mood::Velvet : moodOf(picture.look));
-        music.setVolume(app.settings.music ? app.settings.musicVolume * (unplugged ? app.cinema.loudness() : 1.0f) : 0.0f);
+        music.setVolume(app.settings.music ? app.settings.musicVolume * (unplugged ? app.cinema.loudness() : musicShareOf(picture.look)) : 0.0f);
 
         const bool held = app.shooting || app.cinema.holdsUs();
         const glm::dvec2 look = held ? glm::dvec2(0.0) : input.look;
@@ -756,7 +729,7 @@ static void run(GLFWwindow* window, const LSystem& start)
         app.controls.jump = false;
         app.cinema.showIn(picture, camera, input.seconds);
         Motion motion = walker.motion();
-        footsteps.update(motion, input.seconds, picture.look, music, app.settings.musicVolume);
+        footsteps.update(motion, input.seconds, groundOf(picture.look), music, app.settings.musicVolume);
         motion.lowered = app.nearKeys ? 1.0f : 0.0f;
         renderer.moveHands(motion, glm::vec2(look), static_cast<float>(input.seconds));
 

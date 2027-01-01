@@ -51,6 +51,12 @@ public:
     // The power fails: a clunk, and a hum that sinks and stops.
     void playPowerCut(float volume);
 
+    // A heavy curtain that we slip through.
+    void playCloth(float volume);
+
+    // An old, soft seat takes our weight.
+    void playSeat(float volume);
+
     // The click of a light switch.
     void playSwitch(float volume);
 
@@ -78,6 +84,8 @@ private:
     std::atomic<float> wantedPassage{0.0f};
     std::atomic<float> wantedSwitch{0.0f};
     std::atomic<float> wantedPowerCut{0.0f};
+    std::atomic<float> wantedCloth{0.0f};
+    std::atomic<float> wantedSeat{0.0f};
     std::atomic<float> wantedStep{0.0f};
     std::atomic<float> wantedShutter{0.0f};
     std::atomic<bool> beepsUp{false};
