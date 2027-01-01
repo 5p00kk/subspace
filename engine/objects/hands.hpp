@@ -7,7 +7,6 @@
 #include "engine/core/walker.hpp"
 #include "engine/objects/arm.hpp"
 #include "engine/objects/hand_things.hpp"
-#include "engine/objects/leaf_camera.hpp"
 #include "engine/objects/mold_painter.hpp"
 #include "engine/objects/nature.hpp"
 
@@ -35,11 +34,13 @@ public:
     void snapFingers(bool left = false);
     static constexpr float timeToClick = 0.34f;
 
-    // Takes out a camera made of leaves and holds it to the eye, or puts it away again.
+    // Our left hand is the camera: it covers the eyes, and then two fingers can open a small slit to look
+    // through, which is the shutter.
     void raiseCamera(bool up);
-    bool cameraIsUp() const;  // and we look through it
+    bool cameraIsUp() const;  // and we see nothing else
     bool cameraIsAway() const;
-    void closeShutter();      // for a moment
+    void openShutter(bool open);
+    static constexpr float shutterTime = 0.08f;  // seconds until the fingers are there
 
     // "look" is how far we turned in this frame, in radians: left and up.
     void update(const Motion& motion, const glm::vec2& look, float seconds);
@@ -61,7 +62,6 @@ private:
 
     LookProgram programs;
     HandThings things;
-    LeafCamera leafCamera;
     MoldPainter& moldPainter;
     MoldMesh moldMesh;
     std::future<MeshData> newSkin;  // being made on another thread
@@ -73,12 +73,14 @@ private:
     double time = 0.0;
     float sinceUse = 0.0f;  // seconds since we walked or snapped
     bool smoking = false;   // there is a cigarette in the right hand
+    bool thickGloves = false;
     float resting = 0.0f;   // 1 when the hands hang down because of that
     float sinceSnap[2] = {100.0f, 100.0f};  // seconds since that movement began: left, right
     float sinceAsh = -1.0f;  // seconds since we began to tap the ash off, or below 0
     bool wantsCamera = false;
-    float cameraRaised = 0.0f;  // from 0 to 1, see LeafCamera
-    float shutterLeft = 0.0f;   // seconds until it opens again
+    float cameraRaised = 0.0f;  // from 0, hanging down, to 1 at the eyes
+    bool wantsSlit = false;
+    float slit = 0.0f;          // from 0, shut, to 1
     ArmPose poses[2];       // left, right
     ArmPose poseSpeeds[2];  // how fast each part of them changes
 };

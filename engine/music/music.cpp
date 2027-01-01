@@ -1,5 +1,6 @@
 #include "engine/music/music.hpp"
 
+#include "engine/music/camera_sound.hpp"
 #include "engine/music/group_snap.hpp"
 #include "engine/music/lab_room.hpp"
 #include "engine/music/snap_echo.hpp"
@@ -89,6 +90,9 @@ private:
     int sample = 0;
 };
 
+// Everything together, so that nobody has to turn the computer down for us.
+static const float masterLoudness = 0.22f;
+
 // Something hard that hits its stop, "since" seconds ago.
 static float knock(std::minstd_rand& random, float since, float pitch)
 {
@@ -128,10 +132,21 @@ private:
     int sample = 0;
 };
 
-// The shutter of an old camera: it opens, a spring whirrs, and it closes.
+// An old mirror camera takes a photo, see camera_sound.hpp.
 class Shutter
 {
 public:
+    Shutter()
+        : sound(makeCameraSound())
+    {
+        for (float& value : sound)
+        {
+            // The last clack is much louder than the rest. This brings them closer together.
+            value = 0.5f * std::tanh(1.8f * value);
+        }
+        sample = sound.size();
+    }
+
     void start(float volume)
     {
         loudness = volume;
@@ -140,21 +155,13 @@ public:
 
     float next()
     {
-        const float seconds = static_cast<float>(sample) / static_cast<float>(MusicSynth::sampleRate);
-        if (loudness <= 0.0f || seconds > 0.5f)
-        {
-            return 0.0f;
-        }
-        ++sample;
-        const float whirr = std::sin(6.2832f * 2100.0f * seconds) * (0.5f + 0.5f * std::sin(6.2832f * 95.0f * seconds)) * std::exp(-22.0f * seconds);
-        return loudness * (0.40f * knock(random, seconds, 520.0f) + 0.25f * knock(random, seconds - 0.012f, 900.0f) + 0.035f * whirr +
-                           0.50f * knock(random, seconds - 0.095f, 340.0f));
+        return sample < sound.size() ? loudness * sound[sample++] : 0.0f;
     }
 
 private:
-    std::minstd_rand random;
+    std::vector<float> sound;
+    std::size_t sample = 0;
     float loudness = 0.0f;
-    int sample = 0;
 };
 
 // The same snap, but deeper, with a short thump of bass. And it breaks: the click is overloaded
@@ -744,6 +751,8 @@ void Music::play()
             samples[i] += left;
             samples[i + 1] += right;
             snapEcho.addTo(samples[i], samples[i + 1], left + right);
+            samples[i] *= masterLoudness;
+            samples[i + 1] *= masterLoudness;
         }
         {
             const std::lock_guard<std::mutex> lock(captureMutex);

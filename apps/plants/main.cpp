@@ -349,7 +349,8 @@ private:
     bool goingOff = false;
 };
 
-// After a photo is taken: the hands lift the camera to the eye, it clicks, and they put it away.
+// While a photo is taken: a hand covers the eyes, its fingers open and shut with the camera's mirror, and it
+// goes away.
 class Shoot
 {
 public:
@@ -362,8 +363,10 @@ public:
     // Returns whether that is still going on.
     bool update(double seconds, Renderer& renderer, Music& music, float volume)
     {
-        const double before = 0.35;  // seconds in which we just look
-        const double after = 0.45;
+        const double before = 0.15;  // seconds until it is wound up
+        const double opens = Music::delay + mirrorGoesUp - Hands::shutterTime;  // after the sound began
+        const double shuts = Music::delay + mirrorFalls - Hands::shutterTime;
+        const double after = 0.35;
         time += seconds;
         if (stage == Stage::Raising && renderer.cameraIsUp())
         {
@@ -373,16 +376,20 @@ public:
         else if (stage == Stage::Aiming && time > before)
         {
             music.playShutter(volume);
-            stage = Stage::Clicking;
+            stage = Stage::Winding;
             time = 0.0;
         }
-        else if (stage == Stage::Clicking && time > Music::delay)
+        else if (stage == Stage::Winding && time > opens)
         {
-            renderer.closeShutter();
+            renderer.openShutter(true);
             stage = Stage::Looking;
-            time = 0.0;
         }
-        else if (stage == Stage::Looking && time > after)
+        else if (stage == Stage::Looking && time > shuts)
+        {
+            renderer.openShutter(false);
+            stage = Stage::Shut;
+        }
+        else if (stage == Stage::Shut && time > shuts + after)
         {
             renderer.raiseCamera(false);
             stage = Stage::Lowering;
@@ -400,8 +407,9 @@ private:
         Idle,
         Raising,
         Aiming,
-        Clicking,  // but not heard yet
+        Winding,  // the camera, which can be heard
         Looking,
+        Shut,
         Lowering
     };
     Stage stage = Stage::Idle;

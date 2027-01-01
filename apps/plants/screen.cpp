@@ -346,7 +346,7 @@ void Screen::drawContents(Design& design, Settings& settings, const std::string&
                        : failed                ? message
                        : surprise              ? design.randomKind == RandomKind::Wild ? "LMB FOR A WILD PLANT" : "LMB FOR A RANDOM PLANT"
                                                : "READY";
-    writeStatus(text, "LMB GROW  RMB VARY  WHEEL PHOTO");
+    writeStatus(text, "LMB GROW  RMB VARY");
 }
 
 static std::string upper(std::string text)

@@ -55,7 +55,7 @@ public:
     // The computer comes on, or goes off.
     void playBeep(bool on, float volume);
 
-    // The shutter of an old camera.
+    // An old mirror camera takes a photo, see camera_sound.hpp.
     void playShutter(float volume);
 
     // The power fails: a clunk, and a hum that sinks and stops.

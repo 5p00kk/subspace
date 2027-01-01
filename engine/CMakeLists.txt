@@ -16,6 +16,7 @@ function(add_engine_part name)
 endfunction()
 
 add_engine_part(music
+  music/camera_sound.cpp
   music/footsteps.cpp
   music/keyboard.cpp
   music/lab_room.cpp
@@ -57,7 +58,6 @@ add_engine_part(objects
   objects/hands.cpp
   objects/lab.cpp
   objects/leaf.cpp
-  objects/leaf_camera.cpp
   objects/lsystem.cpp
   objects/mold.cpp
   objects/mold_hands.cpp

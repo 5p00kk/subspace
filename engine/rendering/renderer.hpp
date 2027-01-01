@@ -58,11 +58,11 @@ public:
     // Snaps the fingers of one hand. The click comes Hands::timeToClick seconds later.
     void snapFingers(bool left = false);
 
-    // The camera made of leaves, see Hands.
+    // The hand as a camera, see Hands.
     void raiseCamera(bool up);
     bool cameraIsUp() const;
     bool cameraIsAway() const;
-    void closeShutter();
+    void openShutter(bool open);
 
     // Call every frame to make the hands move. "look" is how far we turned, in radians.
     void moveHands(const Motion& motion, const glm::vec2& look, float seconds);

@@ -7,6 +7,7 @@
 #include "engine/core/screenshot.hpp"
 #include "engine/core/shader.hpp"
 #include "engine/core/walker.hpp"
+#include "engine/music/camera_sound.hpp"
 #include "engine/music/music.hpp"
 #include "engine/objects/ground.hpp"
 #include "engine/objects/lab.hpp"

@@ -14,7 +14,8 @@ ArmPose blend(const ArmPose& a, const ArmPose& b, float part)
     return {glm::mix(a.wrist, b.wrist, part),       glm::mix(a.elbow, b.elbow, part),
             glm::mix(a.pointing, b.pointing, part), glm::mix(a.back, b.back, part),
             glm::mix(a.curl, b.curl, part),         glm::mix(a.spread, b.spread, part),
-            glm::mix(a.pinch, b.pinch, part),       glm::mix(a.flick, b.flick, part)};
+            glm::mix(a.pinch, b.pinch, part),       glm::mix(a.flick, b.flick, part),
+            glm::mix(a.flat, b.flat, part),         glm::mix(a.slit, b.slit, part)};
 }
 
 ArmPose makePose(const Motion& motion, const glm::vec2& sway, double time, bool left)
@@ -86,6 +87,20 @@ ArmPose raiseToSnap(const ArmPose& pose, float seconds, float timeToClick)
     result.pinch = up;
     result.flick = glm::smoothstep(-0.015f, 0.030f, after);
     return result;
+}
+
+ArmPose coverEyes(float slit)
+{
+    // So close that it hides everything. The gap between the fingers is straight ahead.
+    ArmPose pose;
+    pose.pointing = {-1.0f, 0.0f, 0.0f};
+    pose.back = {0.0f, 0.0f, -1.0f};
+    pose.wrist = {0.132f, 0.0022f, -0.044f};
+    pose.elbow = pose.wrist + 0.39f * glm::normalize(glm::vec3(0.55f, -0.80f, 0.15f));
+    pose.curl = 0.12f;
+    pose.flat = 1.0f;
+    pose.slit = slit;
+    return pose;
 }
 
 // A bone that starts at "origin" and points along z.
@@ -165,12 +180,16 @@ Arm makeArm(const ArmPose& pose, double time, bool left)
         glm::vec4* joints = arm.joints + i * jointCount;
         glm::vec3 position = place(finger.knuckle.x, finger.knuckle.y, finger.knuckle.z);
         joints[0] = glm::vec4(place(0.55f * finger.knuckle.x, 0.0f, 0.010f), 0.0105f);
-        joints[1] = glm::vec4(position, 0.0104f * finger.thickness);
+        const float pressed = 0.0014f * pose.flat;  // against each other, which makes them wider
+        joints[1] = glm::vec4(position, 0.0104f * finger.thickness + pressed);
 
         // Each finger moves a little by itself, and curls more towards the little one.
         const float own = 0.05f * std::sin(static_cast<float>(time) * 1.3f + 1.1f * static_cast<float>(i) +
                                            (left ? 2.0f : 0.0f));
-        const float fan = finger.outwards * (0.25f + 0.75f * pose.spread);
+        // Fingers get thinner, so they have to lean together to leave no gaps.
+        const float together[] = {0.118f, 0.038f, -0.038f, -0.122f};
+        const float apart[] = {0.008f, -0.072f, 0.072f, -0.012f};
+        const float fan = glm::mix(finger.outwards * (0.25f + 0.75f * pose.spread), glm::mix(together[i], apart[i], pose.slit), pose.flat);
         const glm::vec3 straight = glm::normalize(ahead + fan * across);
         const float curl = curlOf(i);
         float bend = 0.55f * curl;
@@ -181,9 +200,9 @@ Arm makeArm(const ArmPose& pose, double time, bool left)
             arm.bones[firstFingerBone + i * bonesPerFinger + part] = makeBone(position, direction, up);
             position += finger.lengths[part] * direction;
             const float thickness[] = {0.0087f, 0.0077f, 0.0063f};
-            joints[part + 2] = glm::vec4(position, thickness[part] * finger.thickness);
+            joints[part + 2] = glm::vec4(position, thickness[part] * finger.thickness + pressed);
             arm.nails[i] = up;
-            bend += curl * (0.85f + 0.16f * static_cast<float>(i)) + own;
+            bend += glm::mix(curl * (0.85f + 0.16f * static_cast<float>(i)) + own, curl, pose.flat);
         }
     }
 

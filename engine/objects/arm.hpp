@@ -40,6 +40,8 @@ struct ArmPose
     float spread = 0.0f;       // 0 closed to 1 wide open
     float pinch = 0.0f;        // 1 if the thumb presses against the middle finger
     float flick = 0.0f;        // 1 if that finger has slipped off and hit the palm
+    float flat = 0.0f;         // 1 if the fingers lie side by side without gaps
+    float slit = 0.0f;         // 1 if there is a gap in that, between the middle and the ring finger
 };
 
 // Part of the way from one to the other.
@@ -50,6 +52,9 @@ ArmPose makePose(const Motion& motion, const glm::vec2& sway, double time, bool 
 
 // The same arm while it snaps its fingers, some seconds after it began to.
 ArmPose raiseToSnap(const ArmPose& pose, float seconds, float timeToClick);
+
+// A flat hand over the eyes, with the palm to the face. "slit" is how far the fingers open to look through.
+ArmPose coverEyes(float slit);
 
 // The same arm while it taps the ash off a cigarette, some seconds after it began to.
 constexpr float ashTaps[] = {0.55f, 0.85f};  // seconds until each tap
