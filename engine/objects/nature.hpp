@@ -3,10 +3,12 @@
 #include "engine/core/geometry.hpp"
 #include "engine/core/gl.hpp"
 #include "engine/core/look.hpp"
+#include "engine/objects/curtain.hpp"
 #include "engine/objects/ground_textures.hpp"
 #include "engine/objects/mold_mesh.hpp"
 #include "engine/objects/tree_model.hpp"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -35,8 +37,11 @@ public:
     // by bit in the next few calls of prepare(). Call this before it.
     void showTerminals(bool show);
 
-    // What is on the screens of terminals, and how brightly their buttons shine.
-    void setScreen(GLuint picture, float button);
+    // What is on the screens of terminals, and how brightly their buttons and cables shine.
+    void setScreen(GLuint picture, float button, float cable);
+
+    // See RenderSettings.
+    void setOutage(float amount, const std::optional<Curtain>& behind);
 
     // Select a program made with natureShader(), and give it what it needs. Sunlight falls
     // differently in each geometry; bent light uses the flat one.
@@ -122,6 +127,9 @@ private:
     GLuint vertexArray = 0;
     GLuint screen = 0;
     float buttonLight = 0.0f;
+    float cableLight = 0.0f;
+    float outage = 0.0f;
+    std::optional<Curtain> curtain;
 };
 
 } // namespace engine

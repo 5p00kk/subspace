@@ -14,7 +14,8 @@ enum class Mood
     Gloomy,   // half steps that never settle
     Rainy,    // rain, dripping leaves, and now and then a bird or a frog
     Synthetic,  // the chords of the calm mood, on restless synthesizers
-    Deep        // slow and dark: a bubbling synthesizer, a deep bass, soft drums and drops of water
+    Deep,       // slow and dark: a bubbling synthesizer, a deep bass, soft drums and drops of water
+    Velvet      // a slow swing for the cinema: a trembling guitar and strings, and then a lonely trumpet
 };
 
 // Composes and plays slow ambient music, one sample at a time: warm chords over a
@@ -99,6 +100,8 @@ private:
     Stereo playPings();
     Stereo playDeep();
     void startDeepStep();
+    Stereo playVelvet();
+    void startVelvetStep();
     static Stereo quieter(Stereo sound, float share);
     void startSynthStep();
     void startPing(float pitch, float endPitch, float seconds, float loudness, float pan);
@@ -170,6 +173,31 @@ private:
     float hatTime = 9.0f;
     float hatLevel = 0.0f;
     float hatState = 0.0f;
+
+    // The velvet mood. Its steps are thirds of a beat, and it has a bass and brushes of its own.
+    float velvet = 0.0f;  // from 0 to 1, how much of it is heard
+    float stringState[2][2] = {};  // left and right
+    double doublePhase = 0.0;
+    double doubleStep = 0.0;
+    float doubleTime = 9.0f;
+    float doubleLevel = 0.0f;
+    float brushTime = 9.0f;
+    float brushState[2] = {};
+    float rideTime = 9.0f;
+    float rideLevel = 0.0f;
+    float rideState = 0.0f;
+    double hornPhase = 0.0;
+    double hornStep = 0.0;  // slides towards the next one
+    double hornGoal = 0.0;
+    float hornTime = 9.0f;
+    float hornLevel = 0.0f;
+    float hornWanted = 0.0f;
+    float hornState[4] = {};
+    int hornNote = 3;
+    int hornNotesLeft = 0;
+    float fingerTime = 9.0f;
+    float fingerState[2] = {};
+
     std::vector<float> repeats[2];  // an echo on the beat, from ear to ear
     std::size_t repeatPosition = 0;
     float repeatState[2] = {};

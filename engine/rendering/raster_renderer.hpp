@@ -75,6 +75,8 @@ private:
     static GLuint prepare(LookProgram& programs, const Frame& frame);
     static bool isVisible(const Frame& frame, std::size_t index);
     static float glowOf(const Frame& frame, std::size_t index);  // in the dark look
+    void drawWorld(const Frame& frame, World& world);
+    void drawCurtain(const Frame& frame, const Camera& camera);
     void drawTrees(const Frame& frame);
     void drawSand(const Frame& frame, const World& world);
     void drawRocks(const Frame& frame, World& world);
@@ -95,6 +97,7 @@ private:
     LookProgram cavePrograms;
     LookProgram caveSkyPrograms;
     LookProgram caveLightPrograms;
+    LookProgram curtainPrograms;
     MoldPainter& moldPainter;
     EmptyVertices emptyVertices;
     World flatWorld;

@@ -45,6 +45,7 @@ add_engine_part(objects
   objects/arm.cpp
   objects/cave.cpp
   objects/chart.cpp
+  objects/curtain.cpp
   objects/ground.cpp
   objects/ground_textures.cpp
   objects/hand_mesh.cpp
@@ -68,6 +69,7 @@ add_engine_part(objects
 target_link_libraries(engine_objects PUBLIC engine_core)
 
 add_engine_part(rendering
+  rendering/cinema.cpp
   rendering/film.cpp
   rendering/raster_renderer.cpp
   rendering/ray_renderer.cpp

@@ -348,10 +348,17 @@ Nature::~Nature()
     }
 }
 
-void Nature::setScreen(GLuint picture, float button)
+void Nature::setScreen(GLuint picture, float button, float cable)
 {
     screen = picture;
     buttonLight = button;
+    cableLight = cable;
+}
+
+void Nature::setOutage(float amount, const std::optional<Curtain>& behind)
+{
+    outage = amount;
+    curtain = behind;
 }
 
 void Nature::use(GLuint program, Geometry geometry) const
@@ -369,6 +376,14 @@ void Nature::use(GLuint program, Geometry geometry) const
     setTexture(program, "screenPicture", unit++, GL_TEXTURE_2D, screen);
     setUniform(program, "screenIsOn", screen != 0);
     setUniform(program, "buttonLight", buttonLight);
+    setUniform(program, "cableLight", cableLight);
+    setUniform(program, "outage", outage);
+    setUniform(program, "curtainLight", curtain ? curtain->light : 0.0f);
+    if (curtain)
+    {
+        setUniform(program, "curtainPlace", curtain->position);
+        setUniform(program, "curtainFacing", glm::vec2(std::sin(curtain->yaw), std::cos(curtain->yaw)));
+    }
     setUniform(program, "shadowReach", shadowReach);
     setUniform(program, "hyperbolic", geometry == Geometry::Hyperbolic);
     setUniform(program, "unitsPerRadius", unitsPerRadius(geometry));

@@ -70,6 +70,7 @@ void Gardener::update(Settings& settings, bool hold, double seconds, Renderer& r
     {
         // In another space we wait for the plant that belongs there.
         picture.look = place;
+        standing.place = settings.place;  // the same plant, but photos of it are from here
         renderer.setTrees(plantPlaces(place));
     }
 }

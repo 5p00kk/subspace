@@ -30,5 +30,10 @@ void main()
         color = 0.80 * mix(vec3(dot(color, vec3(0.25, 0.65, 0.10))), color, 0.72);
         color = caveAir(color, eye, directionTo(eye, point), unitsPerRadius * distanceBetween(eye, point));
     }
+    curtainShine = curtainLight > 0.0 ? 1.5 * min(color, 1.0) * curtainGlow(intoFlat(point), normalize(turnIntoFlat(point, normal))) : vec3(0.0);
+    if (isTerminal(uv) && round(uv.x) == 24.0)
+    {
+        curtainShine += outage * vec3(0.24, 0.035, 0.020) * (0.12 + cableLight);  // so that we find the cable again
+    }
     outColor = vec4(toScreen(color), 1.0);
 }

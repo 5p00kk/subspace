@@ -18,6 +18,9 @@ constexpr float labPlanterTop = 0.35f;  // units; must match lab_size.glsl
 // holds the part it belongs to and its number, see curved_lab.glsl.
 std::vector<Vertex> makeCurvedLab();
 
+// How far the door is from the middle of the lab, straight ahead of where we start, in units.
+float labDoorDistance(Geometry geometry);
+
 // Whether we look at the light switch beside the door, from close by. In both labs.
 bool aimsAtSwitch(const Camera& camera);
 

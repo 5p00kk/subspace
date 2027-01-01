@@ -3,6 +3,9 @@
 #include "engine/core/look.hpp"
 #include "engine/core/space.hpp"
 #include "engine/core/whirlpool.hpp"
+#include "engine/objects/curtain.hpp"
+
+#include <optional>
 
 namespace engine
 {
@@ -25,6 +28,10 @@ struct RenderSettings
     float cordGlow = 0.0f;    // the same for the cord, which is at least as bright as the mold
     float cordPull = 0.0f;    // units it is pulled down
 
+    // From 0 to 1, how much of all light is gone. Then a curtain may hang there, not where light bends.
+    float outage = 0.0f;
+    std::optional<Curtain> curtain;
+
     // Wind
     Whirlpool whirlpool{0.6f, 0.0f, 1.5f};
     bool showWind = true;
@@ -39,6 +46,7 @@ struct RenderSettings
 
     // Laid over the finished picture
     float white = 0.0f;     // from 0 to 1, how much of it is lost in white light
+    float black = 0.0f;     // the same for the dark
     bool blackout = false;  // nothing is seen at all
 };
 

@@ -60,6 +60,26 @@ glm::vec3 onShelf(const glm::vec3& v)
     return shelfCenter + glm::vec3(v.x, c * v.y + s * v.z, -s * v.y + c * v.z);
 }
 
+// The cable is plugged into the back of the head.
+const glm::vec3 socketCenter(-0.10f, -0.14f, -0.625f);  // like onHead() wants it
+
+// From the plug, in a bow, down into the ground.
+std::vector<glm::vec3> cablePath()
+{
+    const glm::vec3 start = onHead(socketCenter - glm::vec3(0.0f, 0.0f, 0.09f));
+    const glm::vec3 out = onHead(socketCenter - glm::vec3(0.0f, 0.02f, 0.42f));
+    const glm::vec3 low(-0.32f, 0.50f, -1.05f);
+    const glm::vec3 end(-0.16f, -0.10f, -0.62f);
+    std::vector<glm::vec3> path;
+    for (int i = 0; i <= 22; ++i)
+    {
+        const float t = static_cast<float>(i) / 22.0f;
+        const float u = 1.0f - t;
+        path.push_back(u * u * u * start + 3.0f * u * u * t * out + 3.0f * u * t * t * low + t * t * t * end);
+    }
+    return path;
+}
+
 class Builder
 {
 public:
@@ -137,7 +157,7 @@ public:
         {
             const std::size_t last = points.size() - 1;
             const glm::vec3 along = glm::normalize(points[std::min(i + 1, last)] - points[i == 0 ? 0 : i - 1]);
-            const glm::vec3 x = glm::normalize(glm::cross(along, glm::vec3(0.31f, 0.22f, 0.92f)));
+            const glm::vec3 x = glm::normalize(glm::cross(along, glm::vec3(1.0f, 0.0f, 0.0f)));
             const float angle = glm::two_pi<float>() * static_cast<float>(side) / static_cast<float>(sides);
             return points[i] + radius * (std::cos(angle) * x + std::sin(angle) * glm::cross(along, x));
         };
@@ -253,6 +273,10 @@ static MeshData makeCase(bool withButton)
         builder.addBox(buttonSize, 0.006f, violet, [](const glm::vec3& v) { return onShelf(buttonCenter + v); });
     }
 
+    // The socket and the plug in it.
+    builder.addBox({0.075f, 0.060f, 0.018f}, 0.004f, bezel, [](const glm::vec3& v) { return onHead(socketCenter + v); });
+    builder.addBox({0.034f, 0.028f, 0.050f}, 0.004f, rubber, [](const glm::vec3& v) { return onHead(socketCenter + v - glm::vec3(0.0f, 0.0f, 0.055f)); });
+
     // The post, its foot, and a cable that goes into the ground.
     const auto onGround = [](const glm::vec3& v)
     {
@@ -260,14 +284,7 @@ static MeshData makeCase(bool withButton)
     };
     builder.addBox({0.085f, 1.05f, 0.07f}, 0.015f, steel, onGround);
     builder.addBox({0.24f, 0.10f, 0.20f}, 0.03f, steel, onGround);
-    std::vector<glm::vec3> cable;
-    for (int i = 0; i <= 14; ++i)
-    {
-        const float t = static_cast<float>(i) / 14.0f;
-        cable.emplace_back(-0.10f - 0.22f * std::sin(glm::pi<float>() * t), glm::mix(1.35f, -0.1f, std::pow(t, 0.8f)),
-                           -0.50f - 0.30f * std::sin(2.4f * t));
-    }
-    builder.addTube(cable, 0.018f, rubber);
+    builder.addTube(cablePath(), 0.020f, rubber);
 
     return std::move(builder.mesh);
 }
@@ -388,6 +405,47 @@ bool aimsAtButton(const Camera& camera, const Tree& terminal)
     const glm::vec3 hit = eye + distance / approach * ahead - middle;
     const float margin = 0.10f;  // nothing shows where exactly we look, so near it is enough
     return std::abs(hit.x) < buttonSize.x + margin && std::abs(glm::dot(hit, up)) < buttonSize.y + margin;
+}
+
+bool aimsAtCable(const Camera& camera, const Tree& terminal)
+{
+    const auto [eye, ahead] = gazeAt(camera, terminal);
+    if (eye.z > -0.3f)
+    {
+        return false;  // the computer is in the way
+    }
+    const glm::vec3 direction = glm::normalize(ahead);
+    for (const glm::vec3& point : cablePath())
+    {
+        const float along = glm::dot(point - eye, direction);
+        if (along > 0.0f && along < reach && glm::distance(eye + along * direction, point) < 0.16f)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+CableView beforeCable(const Camera& camera, const Tree& terminal)
+{
+    const Geometry geometry = camera.geometry();
+    const auto inWorld = [&](const glm::vec3& v)
+    {
+        // The other way around than in gazeAt().
+        const float c = std::cos(terminal.yaw);
+        const float s = std::sin(terminal.yaw);
+        const glm::dvec3 turned = glm::dvec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z) * static_cast<double>(terminal.scale / unitsPerRadius(geometry));
+        const double size = geometry == Geometry::Hyperbolic ? std::sqrt(1.0 - glm::dot(turned, turned)) : 1.0;
+        return placeOnFloor(geometry, glm::dvec3(terminal.position)) * glm::dvec4(turned, 1.0) / size;
+    };
+
+    // Right behind it, but no farther from where we are than necessary.
+    const glm::vec3 plug = onHead(socketCenter - glm::vec3(0.0f, 0.0f, 0.09f));
+    const glm::vec3 away = gazeAt(camera, terminal).eye - plug;
+    const float angle = std::clamp(std::atan2(away.x, -away.z), -0.45f, 0.45f);
+    const float distance = std::clamp(glm::length(glm::vec2(away.x, away.z)), 1.25f, 1.7f);
+    const glm::vec3 stand(plug.x + distance * std::sin(angle), 0.0f, plug.z - distance * std::cos(angle));
+    return {offsetOf(geometry, inWorld(stand)), offsetOf(geometry, camera.view() * inWorld(plug - glm::vec3(0.03f, 0.12f, 0.08f)))};
 }
 
 } // namespace engine

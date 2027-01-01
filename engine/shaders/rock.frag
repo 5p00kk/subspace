@@ -26,5 +26,6 @@ void main()
     color = lightSurface(color, product(normal, directionToSun(point)), up.y, 1.0, open, 0.0);
     color = addMist(color, length(cameraPosition.xyz / cameraPosition.w) * unitsPerRadius,
                     normalize(cameraPosition.xyz), cameraUp, cameraSun);
+    curtainShine = curtainLight > 0.0 ? 1.5 * color * curtainGlow(intoFlat(point), normalize(turnIntoFlat(point, normal))) : vec3(0.0);
     outColor = vec4(toScreen(color), 1.0);
 }

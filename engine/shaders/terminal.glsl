@@ -4,6 +4,7 @@
 uniform sampler2D screenPicture;  // only its green counts
 uniform bool screenIsOn;
 uniform float buttonLight;        // how brightly the violet button shines, from 0 to 1
+uniform float cableLight;         // the same for the cable
 
 // These must match terminal.cpp.
 const vec3 screenCenter = vec3(0.0, 1.46, 0.19);
@@ -128,5 +129,6 @@ vec3 terminalColor(vec3 local, vec2 uv, vec2 wide, float facingSun, float facing
     float away = length(vec3(outside, max(fromScreen.z, 0.0)));
     float glow = screenIsOn && fromScreen.z > -0.10 ? (kind == 21.0 ? 0.45 : 0.25) * exp(-7.0 * away) : 0.0;
     light += kind == 25.0 ? vec3(0.10, 0.03, 0.20) * buttonLight : vec3(0.0);
+    light += kind == 24.0 ? vec3(0.24, 0.035, 0.020) * cableLight : vec3(0.0);
     return light + color * phosphor * glow;
 }

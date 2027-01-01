@@ -52,6 +52,12 @@ void Camera::stayWithin(double reach)
     }
 }
 
+void Camera::setFloorPlace(double x, double z)
+{
+    const glm::dvec3 offset = floorOffset();
+    body = translation(space, glm::dvec3(x, 0.0, z)) * translation(space, glm::dvec3(-offset.x, 0.0, -offset.z)) * body;
+}
+
 void Camera::turn(double yaw, double pitch)
 {
     body = straighten(space, body * rotation(yaw, glm::dvec3(0.0, 1.0, 0.0)));

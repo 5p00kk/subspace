@@ -15,8 +15,8 @@ public:
 
     void draw(Look look, int width, int height);
 
-    // See RenderSettings::white and blackout. For all looks.
-    void whiten(float white, bool blackout, int width, int height);
+    // See RenderSettings::white and black. For all looks.
+    void whiten(float white, float black, int width, int height);
 
 private:
     LookProgram programs;

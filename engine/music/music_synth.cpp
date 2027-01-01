@@ -58,6 +58,12 @@ static const int deepChordNotes[][5] = {
 };
 static_assert(std::size(deepChordNotes) == std::size(chordNotes));
 
+// What the trumpet in the cinema plays: D minor with the blue note between G and A.
+static const int hornNotes[] = {62, 65, 67, 68, 69, 72, 74, 77};
+static const int hornCount = static_cast<int>(std::size(hornNotes));
+
+static const double velvetStepSeconds = 60.0 / 58.0 / 3.0;  // 58 beats a minute
+static const long velvetBar = 12;  // steps
 static const double deepStepSeconds = 60.0 / 76.0 / 4.0;  // 76 beats a minute
 static const double synthStepSeconds = 60.0 / 84.0 / 4.0;  // 84 beats a minute
 
@@ -146,7 +152,8 @@ void MusicSynth::startChord()
 
     // Always begin at home, then wander.
     const bool gloomy = mood == Mood::Gloomy;
-    const std::size_t choice = chordNumber == 1 ? 0
+    const std::size_t choice = mood == Mood::Velvet ? static_cast<std::size_t>(synthStep / (2 * velvetBar)) % std::size(chordNotes)  // in order, so that the bass knows what comes
+        : chordNumber == 1 ? 0
         : (chordNumber - 1 + (between(0.0f, 1.0f) < 0.3f ? 1 : 0)) % std::size(chordNotes);
     const auto& notes = gloomy ? darkChordNotes : (mood == Mood::Rainy ? rainyChordNotes : (mood == Mood::Deep ? deepChordNotes : chordNotes));
     for (std::size_t i = 0; i < chord.tones.size(); ++i)
@@ -261,7 +268,7 @@ MusicSynth::Stereo MusicSynth::playChords()
     float saws[2] = {};
     for (Chord& chord : chords)
     {
-        const float change = static_cast<float>(secondsPerSample) / (mood == Mood::Synthetic ? 0.8f : chordFade);
+        const float change = static_cast<float>(secondsPerSample) / (mood == Mood::Synthetic ? 0.8f : (mood == Mood::Velvet ? 1.8f : chordFade));
         chord.level += std::clamp(chord.goal - chord.level, -change, change);
         if (chord.level <= 0.0f)
         {
@@ -275,7 +282,7 @@ MusicSynth::Stereo MusicSynth::playChords()
             const float loudness = smooth * swell * (i == 4 ? 0.45f : (i == 3 ? 0.7f : 1.0f));
             out.left += loudness * toneAt(tone.phase[0]);
             out.right += loudness * toneAt(tone.phase[1]);
-            if (synthetic > 0.0f)
+            if (synthetic > 0.0f || velvet > 0.0f)
             {
                 saws[0] += loudness * sawAt(tone.phase[0], tone.step[0]);
                 saws[1] += loudness * sawAt(tone.phase[1], tone.step[1]);
@@ -284,6 +291,20 @@ MusicSynth::Stereo MusicSynth::playChords()
             tone.phase[1] = std::fmod(tone.phase[1] + tone.step[1], 1.0);
             tone.swell = std::fmod(tone.swell + tone.swellStep, 1.0);
         }
+    }
+
+    // Dark strings for the velvet mood: the same notes, very dull, and trembling a little.
+    if (velvet > 0.0f)
+    {
+        const float cutoff = 0.030f + 0.014f * static_cast<float>(std::sin(twoPi * time / 23.0));
+        for (int ear = 0; ear < 2; ++ear)
+        {
+            stringState[ear][0] += cutoff * (saws[ear] - stringState[ear][0]);
+            stringState[ear][1] += cutoff * (stringState[ear][0] - stringState[ear][1]);
+        }
+        const float shiver = 1.0f + 0.10f * static_cast<float>(std::sin(twoPi * 4.6 * time));
+        out.left += velvet * (1.15f * shiver * stringState[0][1] - 0.45f * out.left);
+        out.right += velvet * (1.15f * shiver * stringState[1][1] - 0.45f * out.right);
     }
 
     // On synthesizers the same chords are sharper. A filter slowly opens and closes, and
@@ -648,6 +669,185 @@ MusicSynth::Stereo MusicSynth::playDeep()
     return {deep * (middle + 0.070f * acid + 0.075f * back[0] + 0.7f * side), deep * (middle + 0.070f * acid + 0.075f * back[1] + 1.3f * side)};
 }
 
+// Starts what belongs to the next third of a beat.
+void MusicSynth::startVelvetStep()
+{
+    const long bar = synthStep / velvetBar;
+    const long inBar = synthStep % velvetBar;
+    const long inChord = synthStep % (2 * velvetBar);
+    const auto chance = [this](float share)
+    {
+        return between(0.0f, 1.0f) < share;
+    };
+    if (inChord == 0)
+    {
+        startChord();
+    }
+
+    // The guitar: low notes of the chord, one after the other, that are left to ring. Some are
+    // missing each time, and at the end of a chord it may fall down a step into the next one.
+    static const int picked[] = {0, -1, -1, 1, -1, 2, 3, -1, -1, -1, -1, 1, 4, -1, -1, 2, -1, -1, 1, -1, -1, -1, -1, -1};
+    const int which = picked[inChord];
+    if (which >= 0 && (inChord == 0 || chance(bar / 8 % 2 == 1 ? 0.35f : 0.82f)))
+    {
+        const int note = heldNotes[which] - (which > 1 ? 12 : 0);
+        startPluck(note < 43 && which > 0 ? note + 12 : note, inChord == 0 ? 1.0f : between(0.55f, 0.85f));
+    }
+    if (inChord == 21 && chance(0.5f))
+    {
+        startPluck(heldNotes[0] + 3, 0.6f);
+    }
+
+    // Every eight bars it changes from a dream to a street at night and back.
+    const bool night = bar / 8 % 2 == 1;
+
+    // A double bass that takes its time in the dream, and walks at night. The last step of a chord
+    // is just above the next one.
+    const int root = heldNotes[0] > 45 ? heldNotes[0] - 12 : heldNotes[0];
+    const int next = chordNotes[static_cast<std::size_t>(synthStep / (2 * velvetBar) + 1) % std::size(chordNotes)][0];
+    const bool leads = inChord == 21;
+    if (inBar == 0 || (night && inBar % 3 == 0) || (inBar == 6 && chance(0.75f)) || leads)
+    {
+        static const int walk[] = {0, 7, 12, 7, 0, 7, 10, 0};
+        const int note = leads ? (next > 45 ? next - 12 : next) + 1 : night ? root + walk[inChord / 3] : inBar == 0 ? root : root + 7;
+        doubleStep = frequencyOf(note) * secondsPerSample;
+        doubleTime = 0.0f;
+        doublePhase = 0.0;
+        doubleLevel = inBar == 0 ? 1.0f : 0.75f;
+    }
+
+    // At night a trumpet with a mute plays short phrases. The last note of each belongs to the
+    // chord, and is held. In between it listens to its own echo.
+    if (night && inChord == 2)
+    {
+        hornNotesLeft = std::uniform_int_distribution<int>(3, 6)(random);
+    }
+    if (hornNotesLeft > 0 && (inBar == 2 || inBar == 3 || inBar == 5 || inBar == 6 || inBar == 9 || inBar == 11))
+    {
+        const int step = std::uniform_int_distribution<int>(-2, 2)(random);
+        hornNote = std::clamp(hornNote + (step == 0 ? -1 : step), 0, hornCount - 1);
+        --hornNotesLeft;
+        int note = hornNotes[hornNote];
+        if (hornNotesLeft == 0)
+        {
+            const auto fits = [this](int wanted)
+            {
+                return std::any_of(std::begin(heldNotes), std::end(heldNotes), [wanted](int held) { return (wanted - held) % 12 == 0; });
+            };
+            while (!fits(note))
+            {
+                --note;
+            }
+        }
+        hornGoal = frequencyOf(note) * secondsPerSample;
+        if (hornWanted <= 0.0f)
+        {
+            hornStep = 0.955 * hornGoal;  // it reaches for the first one from below
+            hornTime = 0.0f;
+        }
+        hornWanted = between(0.75f, 1.0f);
+    }
+    else if (hornNotesLeft == 0 && (inChord == 19 || !night))
+    {
+        hornWanted = 0.0f;
+    }
+
+    // Brushes sweep on the second and the fourth beat, and a cymbal swings in between. They wait
+    // for four bars, and at night somebody snaps their fingers.
+    if (bar >= 4)
+    {
+        if (inBar == 3 || inBar == 9)
+        {
+            brushTime = 0.0f;
+            if (night)
+            {
+                fingerTime = 0.0f;
+            }
+        }
+        if (inBar % 3 == 0 || inBar == 5 || inBar == 11)
+        {
+            rideTime = 0.0f;
+            rideLevel = (inBar % 3 == 0 ? 0.65f : 1.0f) * between(0.7f, 1.0f);
+        }
+    }
+
+    // A vibraphone dreams on top, high notes of the chord with long silences.
+    if (!night && bar >= 2 && bar % 4 != 3 && (inBar == 2 || inBar == 3 || inBar == 6 || inBar == 8) && chance(0.33f))
+    {
+        const int note = heldNotes[std::uniform_int_distribution<int>(1, 4)(random)] + 12;
+        const float pitch = static_cast<float>(frequencyOf(note));
+        const float pan = between(0.3f, 0.7f);
+        const float loudness = between(0.024f, 0.040f);
+        startPing(pitch, pitch, 3.6f, loudness, pan);
+        startPing(4.0f * pitch, 4.0f * pitch, 0.9f, 0.16f * loudness, pan);
+    }
+    ++synthStep;
+}
+
+MusicSynth::Stereo MusicSynth::playVelvet()
+{
+    const float passed = static_cast<float>(secondsPerSample);
+    const float change = passed / 2.5f;
+    velvet += std::clamp((mood == Mood::Velvet ? 1.0f : 0.0f) - velvet, -change, change);
+    if (velvet <= 0.0f)
+    {
+        return {};
+    }
+    if (mood == Mood::Velvet && time >= nextStepTime)
+    {
+        startVelvetStep();
+        nextStepTime += velvetStepSeconds;
+    }
+
+    // The bass is round, and growls for a moment when the string is plucked.
+    doublePhase = std::fmod(doublePhase + doubleStep * (1.0 + 0.012 * std::exp(-static_cast<double>(doubleTime) / 0.05)), 1.0);
+    const float turn = static_cast<float>(twoPi * doublePhase);
+    const float growl = std::exp(-doubleTime / 0.16f);
+    const float string = std::sin(turn) + (0.22f + 0.40f * growl) * std::sin(2.0f * turn) + 0.22f * growl * std::sin(3.0f * turn);
+    const float bass = doubleLevel * string * std::min(doubleTime / 0.012f, 1.0f) * std::exp(-doubleTime / 0.95f);
+
+    const float noise = between(-1.0f, 1.0f);
+    brushState[0] += 0.34f * (noise - brushState[0]);
+    brushState[1] += 0.09f * (brushState[0] - brushState[1]);
+    const float sweep = std::min(brushTime / 0.07f, 1.0f) * std::exp(-brushTime / 0.16f);
+    const float brush = sweep * (brushState[0] - brushState[1]);
+    rideState += 0.55f * (noise - rideState);
+    const float ride = rideLevel * (noise - rideState) * std::min(rideTime / 0.002f, 1.0f) * std::exp(-rideTime / 0.12f);
+
+    // The trumpet: a narrow pulse that the mute squeezes through two nasal filters, with a little
+    // breath. The longer a note is held, the more it trembles.
+    hornLevel += (hornWanted > hornLevel ? 9.0f : 3.2f) * passed * (hornWanted - hornLevel);
+    hornStep += 0.00045 * (hornGoal - hornStep);
+    const double vibrato = 0.006 * static_cast<double>(std::clamp((hornTime - 0.5f) / 1.2f, 0.0f, 1.0f)) * std::sin(twoPi * 4.9 * time);
+    const double hornNow = hornStep * (1.0 + vibrato);
+    hornPhase = std::fmod(hornPhase + hornNow, 1.0);
+    const float blown = 0.5f * sawAt(hornPhase, hornNow) + 0.35f * pulseAt(hornPhase, hornNow, 0.22) + 0.10f * noise;
+    const float pitches[] = {780.0f, 1500.0f + 500.0f * hornLevel};
+    float horn = 0.0f;
+    for (int i = 0; i < 2; ++i)
+    {
+        const float speed = 2.0f * std::sin(3.14159f * pitches[i] * passed);
+        float* state = hornState + 2 * i;
+        state[0] += speed * state[1];
+        state[1] += speed * (blown - state[0] - 0.8f * state[1]);
+        horn += (i == 0 ? 0.75f : 0.42f) * state[1];
+    }
+    horn *= hornLevel * hornLevel;
+    hornTime += passed;
+
+    // Two fingers: noise through a filter that rings.
+    const float ring = 2.0f * std::sin(3.14159f * 1650.0f * passed);
+    fingerState[0] += ring * fingerState[1];
+    fingerState[1] += ring * (noise * std::exp(-fingerTime / 0.010f) * (fingerTime < 0.1f ? 1.0f : 0.0f) - fingerState[0] - 0.32f * fingerState[1]);
+    for (float* since : {&doubleTime, &brushTime, &rideTime, &fingerTime})
+    {
+        *since += passed;
+    }
+
+    const float middle = 0.085f * bass + 0.055f * fingerState[0] + 0.050f * horn;
+    return {velvet * (middle + 0.060f * brush + 0.007f * ride), velvet * (middle + 0.045f * brush + 0.012f * ride)};
+}
+
 MusicSynth::Stereo MusicSynth::echo(Stereo input)
 {
     // Eight delays that feed each other. The mixing below keeps the total energy the
@@ -683,7 +883,7 @@ void MusicSynth::render(float* samples, std::size_t frames)
 {
     for (std::size_t i = 0; i < frames; ++i)
     {
-        const bool stepByStep = mood == Mood::Synthetic || mood == Mood::Deep;  // then everything starts on the beat
+        const bool stepByStep = mood == Mood::Synthetic || mood == Mood::Deep || mood == Mood::Velvet;  // then everything starts on the beat
         if (!stepByStep && time >= nextChordTime && hasSilentChord())
         {
             startChord();
@@ -697,17 +897,21 @@ void MusicSynth::render(float* samples, std::size_t frames)
         const Stereo rainfall = playRain();
         const Stereo synths = playSynthesizers();
         const Stereo slow = playDeep();
-        const Stereo drops = playPings();  // of both, so it comes after them
+        const Stereo smoky = playVelvet();
+        const Stereo drops = playPings();  // of all of them, so it comes after them
         const Stereo wet = {rainfall.left + drops.left, rainfall.right + drops.right};
         const Stereo chord = quieter(playChords(), 1.0f - 0.4f * deep);  // leaves room for the rest
-        const Stereo pluck = playPlucks();
-        const Stereo wind = quieter(playWind(), 1.0f - synthetic);  // there is none indoors
-        const Stereo far = echo({0.45f * chord.left + 0.9f * pluck.left + (0.25f + 1.1f * deep) * wet.left + 0.45f * synths.left + 0.16f * slow.left,
-                                 0.45f * chord.right + 0.9f * pluck.right + (0.25f + 1.1f * deep) * wet.right + 0.45f * synths.right + 0.16f * slow.right});
+
+        // The amplifier of the guitar trembles.
+        const float tremble = 1.0f - velvet * (0.36f + 0.36f * static_cast<float>(std::sin(twoPi * 5.1 * time)));
+        const Stereo pluck = quieter(playPlucks(), tremble * (1.0f + 0.9f * velvet));
+        const Stereo wind = quieter(playWind(), (1.0f - synthetic) * (1.0f - velvet));  // there is none indoors
+        const Stereo far = echo({0.45f * chord.left + 0.9f * pluck.left + (0.25f + 1.1f * deep + 1.0f * velvet) * wet.left + 0.45f * synths.left + 0.16f * slow.left + 0.35f * smoky.left,
+                                 0.45f * chord.right + 0.9f * pluck.right + (0.25f + 1.1f * deep + 1.0f * velvet) * wet.right + 0.45f * synths.right + 0.16f * slow.right + 0.35f * smoky.right});
         const float loudness = (2.6f - 0.9f * synthetic - 0.8f * deep) * static_cast<float>(std::min(time / 4.0, 1.0));
-        samples[2 * i] = std::tanh(loudness * (0.8f * chord.left + 0.6f * pluck.left + wind.left + wet.left + synths.left + slow.left + far.left));
+        samples[2 * i] = std::tanh(loudness * (0.8f * chord.left + 0.6f * pluck.left + wind.left + wet.left + synths.left + slow.left + smoky.left + far.left));
         samples[2 * i + 1] =
-            std::tanh(loudness * (0.8f * chord.right + 0.6f * pluck.right + wind.right + wet.right + synths.right + slow.right + far.right));
+            std::tanh(loudness * (0.8f * chord.right + 0.6f * pluck.right + wind.right + wet.right + synths.right + slow.right + smoky.right + far.right));
         time += secondsPerSample;
     }
 }

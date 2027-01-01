@@ -24,7 +24,7 @@ void Film::draw(Look look, int width, int height)
     glDisable(GL_BLEND);
 }
 
-void Film::whiten(float white, bool blackout, int width, int height)
+void Film::whiten(float white, float black, int width, int height)
 {
     glViewport(0, 0, width, height);
     glDisable(GL_DEPTH_TEST);
@@ -33,7 +33,7 @@ void Film::whiten(float white, bool blackout, int width, int height)
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     const GLuint program = whitePrograms.use(Look::Simple);  // the same for all of them
     setUniform(program, "white", white);
-    setUniform(program, "blackout", blackout);
+    setUniform(program, "black", black);
     setUniform(program, "aspect", static_cast<float>(width) / static_cast<float>(height));
     screen.draw();
     glDisable(GL_BLEND);

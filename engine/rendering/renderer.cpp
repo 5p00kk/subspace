@@ -92,14 +92,16 @@ const Nature& Renderer::natureFor(const RenderSettings& settings, Geometry geome
     }
     nature->showTerminals(settings.showTerminals);
     nature->prepare(geometry);
-    nature->setScreen(screen, buttonLight);
+    nature->setScreen(screen, buttonLight, cableLight);
+    nature->setOutage(settings.outage, settings.curtain);
     return *nature;
 }
 
-void Renderer::setScreen(GLuint picture, float button)
+void Renderer::setScreen(GLuint picture, float button, float cable)
 {
     screen = picture;
     buttonLight = button;
+    cableLight = cable;
 }
 
 void Renderer::snapFingers(bool left)
@@ -167,9 +169,10 @@ void Renderer::draw(const Camera& camera, const RenderSettings& settings, int wi
     {
         film.draw(settings.look, width, height);
     }
-    if (settings.white > 0.0f || settings.blackout)
+    const float black = settings.blackout ? 1.0f : settings.black;
+    if (settings.white > 0.0f || black > 0.0f)
     {
-        film.whiten(settings.white, settings.blackout, width, height);
+        film.whiten(settings.white, black, width, height);
     }
 }
 
