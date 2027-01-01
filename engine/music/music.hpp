@@ -42,8 +42,8 @@ public:
     static constexpr double timeToWhite = 1.4;
     static constexpr double timeToRing = 0.3;  // after the click
 
-    // Rocks that fall and tumble.
-    void playRocks(float volume);
+    // The computer comes on, or goes off.
+    void playBeep(bool on, float volume);
 
     // The shutter of an old camera.
     void playShutter(float volume);
@@ -80,7 +80,8 @@ private:
     std::atomic<float> wantedPowerCut{0.0f};
     std::atomic<float> wantedStep{0.0f};
     std::atomic<float> wantedShutter{0.0f};
-    std::atomic<float> wantedRocks{0.0f};
+    std::atomic<bool> beepsUp{false};
+    std::atomic<float> wantedBeep{0.0f};
     std::mutex captureMutex;
     std::ofstream capture;
     std::thread thread;

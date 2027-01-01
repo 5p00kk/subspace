@@ -205,69 +205,43 @@ private:
     int sample = 0;
 };
 
-// Rocks that fall: a heavy one first, then smaller ones that bounce and roll, over a rumble.
-class Rocks
+// The small beep of an old computer: two soft notes, upwards when it comes on and downwards when
+// it goes off.
+class Beep
 {
 public:
-    void start(float volume)
+    void start(bool on, float volume)
     {
+        goesUp = on;
         loudness = volume;
         sample = 0;
-        std::uniform_real_distribution<float> anywhere(0.0f, 1.0f);
-        float time = 0.0f;
-        for (int i = 0; i < rockCount; ++i)
-        {
-            // Every time different, and closer together towards the end like bouncing things.
-            const float later = static_cast<float>(i) / static_cast<float>(rockCount);
-            Rock& rock = rocks[i];
-            rock.start = time;
-            rock.pitch = i == 0 ? 75.0f : (130.0f + 490.0f * later) * (0.7f + 0.6f * anywhere(random));
-            rock.strength = i == 0 ? 1.0f : (0.35f + 0.45f * anywhere(random)) * (1.0f - 0.8f * later);
-            time += (0.04f + 0.13f * anywhere(random)) * (1.0f - 0.5f * later);
-        }
+        turn = 0.0f;
     }
 
     float next()
     {
-        const float seconds = static_cast<float>(sample) / static_cast<float>(MusicSynth::sampleRate);
-        if (loudness <= 0.0f || seconds > 1.8f)
+        const float rate = static_cast<float>(MusicSynth::sampleRate);
+        const float seconds = static_cast<float>(sample) / rate;
+        const float noteLength = 0.085f;
+        if (loudness <= 0.0f || seconds > 2.0f * noteLength + 0.15f)
         {
             return 0.0f;
         }
         ++sample;
-        const float noise = std::uniform_real_distribution<float>(-1.0f, 1.0f)(random);
-        low += 0.030f * (noise - low);
-        high += 0.22f * (noise - high);
-        float sum = 1.6f * low * std::exp(-3.2f * seconds);
-        for (const Rock& rock : rocks)
-        {
-            const float since = seconds - rock.start;
-            if (since > 0.0f && since < 0.4f)
-            {
-                // Stone is hard but dull: tones that do not fit together, and gone at once.
-                const float turn = 6.2832f * rock.pitch * since;
-                const float fading = 14.0f + 0.10f * rock.pitch;
-                sum += rock.strength * (0.42f * std::sin(turn) * std::exp(-fading * since) +
-                                        0.24f * std::sin(2.76f * turn) * std::exp(-2.0f * fading * since) +
-                                        0.90f * high * std::exp(-4.0f * fading * since));
-            }
-        }
-        return loudness * std::tanh(sum) * std::min((1.8f - seconds) / 0.2f, 1.0f);
+        const bool second = seconds >= noteLength;
+        turn += 6.2832f * (second == goesUp ? 659.3f : 440.0f) / rate;
+        turn -= turn > 6.2832f ? 6.2832f : 0.0f;
+
+        // The first note stops short, and the second one fades.
+        const float since = second ? seconds - noteLength : seconds;
+        const float end = second ? std::exp(-since / 0.05f) * std::min((noteLength + 0.15f - since) / 0.02f, 1.0f) : std::min((noteLength - since) / 0.012f, 1.0f);
+        return 0.30f * loudness * std::min(since / 0.006f, 1.0f) * end * (std::sin(turn) + 0.18f * std::sin(3.0f * turn));
     }
 
 private:
-    struct Rock
-    {
-        float start = 0.0f;  // seconds
-        float pitch = 0.0f;
-        float strength = 0.0f;
-    };
-    static constexpr int rockCount = 13;
-    std::minstd_rand random{std::random_device{}()};
-    Rock rocks[rockCount];
+    bool goesUp = false;
     float loudness = 0.0f;
-    float low = 0.0f;
-    float high = 0.0f;
+    float turn = 0.0f;
     int sample = 0;
 };
 
@@ -417,9 +391,10 @@ void Music::playPowerCut(float volume)
     wantedPowerCut = volume;
 }
 
-void Music::playRocks(float volume)
+void Music::playBeep(bool on, float volume)
 {
-    wantedRocks = volume;
+    beepsUp = on;
+    wantedBeep = volume;
 }
 
 void Music::playStep(Ground ground, float volume)
@@ -504,8 +479,8 @@ void Music::play()
     Passage passage;
     Switch lightSwitch;
     Shutter shutter;
-    Rocks rocks;
     PowerCut powerCut;
+    Beep beep;
     Footsteps footsteps(std::random_device{}());
     Keyboard keyboard(std::random_device{}());
     while (!stopping)
@@ -537,10 +512,10 @@ void Music::play()
         {
             passage.start(passing);
         }
-        const float falling = wantedRocks.exchange(0.0f);
-        if (falling > 0.0f)
+        const float beeping = wantedBeep.exchange(0.0f);
+        if (beeping > 0.0f)
         {
-            rocks.start(falling);
+            beep.start(beepsUp, beeping);
         }
         const float failing = wantedPowerCut.exchange(0.0f);
         if (failing > 0.0f)
@@ -582,7 +557,7 @@ void Music::play()
             {
                 samples[i + ear] = (1.0f - roomShare) * musicLoudness * samples[i + ear] + roomShare * loudnessOf(Mood::Room) * roomSamples[i + ear];
             }
-            const float loud = passage.next() + lightSwitch.next() + shutter.next() + rocks.next() + powerCut.next() + keyboard.next();
+            const float loud = passage.next() + lightSwitch.next() + shutter.next() + beep.next() + powerCut.next() + keyboard.next();
             const float music = volume * passage.musicShare();
             const float click = snap.next();          // the left hand
             const float deepClick = deepSnap.next();  // the right one

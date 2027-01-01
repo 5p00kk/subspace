@@ -471,7 +471,7 @@ public:
         }
         if (left <= 0.0)
         {
-            music.playRocks(volume);
+            music.playBeep(wanted, volume);
             left = Music::delay;
         }
         left -= seconds;
