@@ -3,6 +3,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <cmath>
 
 namespace engine
 {
@@ -68,6 +69,39 @@ void Camera::stayOutside(const glm::dvec2& middle, double reach)
         const glm::dvec2 step = way * ((reach - away) / away);
         body = translation(space, glm::dvec3(step.x, 0.0, step.y)) * body;
     }
+}
+
+double Camera::beyondWall(const glm::dvec2& way, double distance) const
+{
+    const double along = way.x * body[3].x + way.y * body[3].z;
+    if (space == Geometry::Flat)
+    {
+        return along - distance;
+    }
+    const double d = distance * radiiPerUnit();
+    return std::asinh(along * std::cosh(d) - body[3].w * std::sinh(d)) / radiiPerUnit();
+}
+
+void Camera::goToWall(const glm::dvec2& way, double distance)
+{
+    const double beyond = beyondWall(way, distance);
+    glm::dvec4 goal = body[3];
+    if (space == Geometry::Flat)
+    {
+        goal -= beyond * glm::dvec4(way.x, 0.0, way.y, 0.0);
+    }
+    else
+    {
+        // The foot of the line that meets the wall at a right angle.
+        const double d = distance * radiiPerUnit();
+        const double away = beyond * radiiPerUnit();
+        const glm::dvec4 normal(way.x * std::cosh(d), 0.0, way.y * std::cosh(d), std::sinh(d));
+        goal = (goal - std::sinh(away) * normal) / std::cosh(away);
+    }
+
+    // As a step in our own frame, because then we do not turn on the way.
+    const glm::dvec3 step = offsetOf(space, inverseMovement(space, body) * goal);
+    body = straighten(space, body * translation(space, glm::dvec3(step.x, 0.0, step.z)));
 }
 
 void Camera::turn(double yaw, double pitch)

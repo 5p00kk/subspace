@@ -718,6 +718,15 @@ static void run(GLFWwindow* window, const LSystem& start)
         {
             walker.update(camera, steps, groundIn(picture.look), input.seconds);
         }
+        if (picture.look == Look::Lab && !held)
+        {
+            stayInLab(camera);
+            if (picture.showTerminals)
+            {
+                const glm::vec3 computer = terminalPlace(picture.look).position;
+                camera.stayOutside({computer.x, computer.z}, 0.75);
+            }
+        }
         if (picture.look == Look::Moon)
         {
             for (const MoonStone& stone : moonStones())

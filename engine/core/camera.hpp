@@ -23,6 +23,13 @@ public:
     // Or this far away from a place on the floor, at a distance along x and z from the origin.
     void stayOutside(const glm::dvec2& middle, double reach);
 
+    // How far we are beyond a straight, upright wall, in units, or less than 0 before it. The wall is at
+    // a right angle to "way", a direction along x and z of length 1, and this far from the origin.
+    double beyondWall(const glm::dvec2& way, double distance) const;
+
+    // Goes straight back to it, or straight on to it if we were before it. The view does not turn.
+    void goToWall(const glm::dvec2& way, double distance);
+
     // Moves us somewhere else on the floor, in units. The view stays as it is.
     void setFloorPlace(double x, double z);
 

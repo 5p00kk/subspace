@@ -95,6 +95,45 @@ float labDoorDistance(Geometry geometry)
     return geometry == Geometry::Hyperbolic ? static_cast<float>(toWall / radiiPerUnit()) : 8.0f;  // must match lab_size.glsl
 }
 
+void stayInLab(Camera& camera)
+{
+    const double margin = 0.5;  // the curtain opens closer to us than that, see CinemaVisit
+    const bool curved = camera.geometry() == Geometry::Hyperbolic;
+    const int count = curved ? wallCount : 4;
+
+    // Far outside, going back to one wall can lead beyond another.
+    for (int round = 0; round < 4; ++round)
+    {
+        for (int i = 0; i < count; ++i)
+        {
+            const double angle = glm::two_pi<double>() * i / count;
+            const glm::dvec2 way(std::sin(angle), -std::cos(angle));
+            const double toWall = curved || i % 2 == 0 ? static_cast<double>(labDoorDistance(camera.geometry())) : 9.0;  // must match lab_size.glsl
+            if (camera.beyondWall(way, toWall - margin) > 0.0)
+            {
+                camera.goToWall(way, toWall - margin);
+            }
+        }
+    }
+
+    // The planter lets us out through its nearest side.
+    const double size = static_cast<double>(planterWidth) + 0.35;
+    glm::dvec2 nearest(0.0);
+    double least = -1e9;
+    for (const glm::dvec2& way : {glm::dvec2(1.0, 0.0), glm::dvec2(-1.0, 0.0), glm::dvec2(0.0, 1.0), glm::dvec2(0.0, -1.0)})
+    {
+        if (const double beyond = camera.beyondWall(way, size); beyond > least)
+        {
+            least = beyond;
+            nearest = way;
+        }
+    }
+    if (least < 0.0)
+    {
+        camera.goToWall(nearest, size);
+    }
+}
+
 static const double switchReach = 3.5;  // units
 
 bool aimsAtSwitch(const Camera& camera)

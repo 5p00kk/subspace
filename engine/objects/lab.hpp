@@ -21,6 +21,9 @@ std::vector<Vertex> makeCurvedLab();
 // How far the door is from the middle of the lab, straight ahead of where we start, in units.
 float labDoorDistance(Geometry geometry);
 
+// Keeps us inside the walls, and out of the planter. In both labs.
+void stayInLab(Camera& camera);
+
 // Whether we look at the light switch beside the door, from close by. In both labs.
 bool aimsAtSwitch(const Camera& camera);
 
