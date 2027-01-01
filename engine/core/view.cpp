@@ -5,6 +5,10 @@ namespace engine
 
 glm::vec3 lightDirection(Look look)
 {
+    if (look == Look::Cave)
+    {
+        return glm::normalize(glm::vec3(-0.30f, 0.75f, -0.72f));  // must match cave.cpp
+    }
     return glm::normalize(isRoom(look) ? glm::vec3(0.16f, 1.0f, 0.10f) : glm::vec3(-0.30f, 0.19f, -1.0f));
 }
 

@@ -113,7 +113,7 @@ bool Panel::draw(Settings& settings, bool mouseCaptured, double drawingTime, con
         const bool onlyDark = settings.growth == Growth::Mold;
         ImGui::BeginDisabled(onlyDark);
         widgets::heading("Place");
-        const char* places[] = {"Lab", "Beach", "Jungle"};
+        const char* places[] = {"Lab", "Beach", "Jungle", "Cave"};
         static_assert(std::size(places) == placeCount);
         const int none = -1;  // the choice for trees is kept, but does not count now
         int place = onlyDark ? none : settings.place;
@@ -123,13 +123,16 @@ bool Panel::draw(Settings& settings, bool mouseCaptured, double drawingTime, con
         }
         widgets::gap();
 
+        const bool onlyFlat = onlyDark || !existsIn(placeLooks[settings.place], Space::Hyperbolic);
+        ImGui::BeginDisabled(onlyFlat);
         widgets::heading("Space");
         const char* spaces[] = {"Flat", "Hyperbolic"};
-        Space space = onlyDark ? Space::Flat : settings.space;
+        Space space = onlyFlat ? Space::Flat : settings.space;
         if (widgets::choice("space", spaces, space))
         {
             settings.space = space;
         }
+        ImGui::EndDisabled();
         ImGui::EndDisabled();
         widgets::gap();
 
@@ -150,7 +153,7 @@ bool Panel::draw(Settings& settings, bool mouseCaptured, double drawingTime, con
             widgets::nextCell();
             widgets::toggle("Music", nullptr, settings.music);
             widgets::nextCell();
-            widgets::toggle("Full screen", nullptr, settings.fullscreen);
+            widgets::toggle("Full screen", "F11", settings.fullscreen);
             widgets::nextCell();
             widgets::toggle("Computer", nullptr, settings.showTerminal);
             widgets::endColumns();

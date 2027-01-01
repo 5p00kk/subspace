@@ -138,6 +138,11 @@ void main()
         lit *= sunlightAt((worldFromCamera * vec4(p, 1.0)).xyz, sunDirection);
     }
 
+    if (cave)
+    {
+        lit *= caveBeam((worldFromCamera * vec4(p, 1.0)).xyz);
+    }
+
     float facingSun = dot(normal, cameraSun);
     vec3 halfway = normalize(cameraSun - direction);
     float grazing = pow(1.0 - max(dot(normal, -direction), 0.0), 5.0);

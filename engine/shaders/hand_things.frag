@@ -91,6 +91,10 @@ void main()
     {
         lit = sunlightAt((worldFromCamera * vec4(inCamera, 1.0)).xyz, sunDirection);
     }
+    if (cave)
+    {
+        lit *= caveBeam((worldFromCamera * vec4(inCamera, 1.0)).xyz);
+    }
     float facingSun = dot(normal, cameraSun);
     vec3 halfway = normalize(cameraSun - direction);
     float shine = gloss * 0.6 * pow(max(dot(normal, halfway), 0.0), 60.0) * step(0.0, facingSun);

@@ -7,6 +7,7 @@ in vec2 onSurface;
 
 uniform vec3 cameraSun;
 uniform vec3 cameraUp;
+uniform mat4 worldFromCamera;
 
 out vec4 outColor;
 
@@ -69,10 +70,11 @@ void main()
         color = mix(vec3(0.060, 0.036, 0.022), vec3(0.200, 0.130, 0.080), bark);
     }
 
+    float lit = cave ? caveBeam((worldFromCamera * vec4(inCamera, 1.0)).xyz) : 0.85;
     float facingSun = dot(normal, cameraSun);
     vec3 halfway = normalize(cameraSun - direction);
     float shine = gloss * pow(max(dot(normal, halfway), 0.0), 40.0) * step(0.0, facingSun);
-    vec3 light = lightSurface(color, facingSun, dot(normal, cameraUp), 0.85, open, shine);
+    vec3 light = lightSurface(color, facingSun, dot(normal, cameraUp), lit, open, shine);
     light += mirror * skyLight(reflect(direction, normal), cameraUp, cameraSun);
     if (onSurface.x < 5.0 && !dark)
     {

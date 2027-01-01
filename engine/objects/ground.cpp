@@ -1,5 +1,7 @@
 #include "engine/objects/ground.hpp"
 
+#include "engine/objects/cave.hpp"
+
 #include <glm/gtc/constants.hpp>
 
 #include <cmath>
@@ -49,6 +51,10 @@ float groundHeight(float x, float z)
 
 GroundShape groundIn(Look look)
 {
+    if (look == Look::Cave)
+    {
+        return GroundShape(caveGround);
+    }
     return look == Look::Simple || isRoom(look) ? GroundShape() : GroundShape(groundHeight);
 }
 

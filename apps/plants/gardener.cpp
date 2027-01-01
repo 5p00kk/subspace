@@ -33,7 +33,7 @@ void Gardener::update(Settings& settings, bool hold, double seconds, Renderer& r
 {
     const Look place = placeLooks[settings.place];
     const bool mold = settings.growth == Growth::Mold;
-    const Kind wanted{settings.growth, mold ? Space::Flat : settings.space};
+    const Kind wanted{settings.growth, mold || !existsIn(place, settings.space) ? Space::Flat : settings.space};
     if (wanted != kind && !(mold && hold))
     {
         if (mold && kind.growth != Growth::Mold)

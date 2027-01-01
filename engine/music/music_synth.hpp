@@ -13,7 +13,8 @@ enum class Mood
     Calm,
     Gloomy,   // half steps that never settle
     Rainy,    // rain, dripping leaves, and now and then a bird or a frog
-    Synthetic  // the chords of the calm mood, on restless synthesizers
+    Synthetic,  // the chords of the calm mood, on restless synthesizers
+    Deep        // slow and dark: a bubbling synthesizer, a deep bass, soft drums and drops of water
 };
 
 // Composes and plays slow ambient music, one sample at a time: warm chords over a
@@ -95,6 +96,9 @@ private:
     Stereo playWind();
     Stereo playRain();
     Stereo playSynthesizers();
+    Stereo playPings();
+    Stereo playDeep();
+    void startDeepStep();
     static Stereo quieter(Stereo sound, float share);
     void startSynthStep();
     void startPing(float pitch, float endPitch, float seconds, float loudness, float pan);
@@ -144,6 +148,31 @@ private:
     float leadTime = 9.0f;
     float leadState = 0.0f;
     float padState[2][2] = {};  // left and right
+
+    // The deep mood. It shares the steps and the notes of the synthesizers.
+    float deep = 0.0f;  // from 0 to 1, how much of it is heard
+    float bassShare = 0.0f;  // these two come and go every few bars
+    float drumShare = 0.0f;
+    double acidPhase = 0.0;
+    double acidStep = 0.0;  // slides towards the next one
+    double acidGoal = 0.0;
+    float acidTime = 9.0f;
+    float acidAccent = 0.0f;
+    float acidState[4] = {};
+    double subPhase = 0.0;
+    double subStep = 0.0;
+    float subTime = 9.0f;
+    double kickPhase = 0.0;
+    float kickTime = 9.0f;
+    float kickLevel = 0.0f;
+    float snareTime = 9.0f;
+    float snareState[2] = {};
+    float hatTime = 9.0f;
+    float hatLevel = 0.0f;
+    float hatState = 0.0f;
+    std::vector<float> repeats[2];  // an echo on the beat, from ear to ear
+    std::size_t repeatPosition = 0;
+    float repeatState[2] = {};
 };
 
 } // namespace engine

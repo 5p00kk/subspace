@@ -51,6 +51,10 @@ vec3 skyLight(vec3 direction, vec3 up, vec3 sun)
     {
         return vec3(0.0011, 0.0012, 0.0014);
     }
+    if (cave)
+    {
+        return mix(vec3(0.0012, 0.0022, 0.0042), vec3(0.10, 0.17, 0.32), smoothstep(0.35, 0.95, height));
+    }
     if (lab)
     {
         return mix(vec3(0.55, 0.57, 0.59), vec3(1.10, 1.14, 1.18), smoothstep(0.0, 0.8, height));
@@ -233,6 +237,12 @@ vec3 lightSurface(vec3 color, float facingSun, float facingUp, float lit, float 
         // Clouds spread the light, so most of it comes from above.
         sun = vec3(0.52, 0.58, 0.44) * lit;
         sky = mix(vec3(0.13, 0.16, 0.12), vec3(0.64, 0.73, 0.65), 0.5 + 0.5 * facingUp);
+    }
+    if (cave)
+    {
+        // The sun through the hole, blue sky from above, and what the bright floor sends back up.
+        sun = vec3(4.6, 2.95, 1.60) * lit;
+        sky = mix(vec3(0.075, 0.060, 0.045), vec3(0.070, 0.098, 0.140), 0.5 + 0.5 * facingUp);
     }
     if (lab)
     {
