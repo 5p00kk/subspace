@@ -36,6 +36,7 @@ add_engine_part(core
   core/mesh.cpp
   core/ray_nodes.cpp
   core/recorder.cpp
+  core/draw_target.cpp
   core/screenshot.cpp
   core/shader.cpp
   core/shape_mesh.cpp

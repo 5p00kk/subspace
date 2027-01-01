@@ -1,5 +1,6 @@
 #include "engine/objects/sun_map.hpp"
 
+#include "engine/core/draw_target.hpp"
 #include "engine/core/shader.hpp"
 #include "engine/core/uniforms.hpp"
 #include "engine/core/view.hpp"
@@ -135,7 +136,7 @@ SunMap makeSunMap(Look look, const std::function<void(GLuint)>& drawAll)
     drawAll(program);
     glUseProgram(0);
     glDeleteProgram(program);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    bindDrawTarget();
     glDeleteFramebuffers(1, &framebuffer);
     return sun;
 }

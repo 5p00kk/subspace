@@ -17,6 +17,7 @@
 // brings it back. The left and right buttons and the wheel change the photo, and walking
 // stands up again. The gap in the curtain behind you leads back.
 
+#include "engine/core/draw_target.hpp"
 #include "engine/engine.hpp"
 #include "engine/objects/lab.hpp"
 #include "engine/objects/moon.hpp"
@@ -37,8 +38,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <optional>
+#include <stdexcept>
 
 using namespace engine;
 
@@ -519,6 +522,27 @@ static float musicShareOf(Look look)
     return look == Look::Moon ? 0.6f : 1.0f;
 }
 
+// A photo is sharp on a large screen too, however small the window is.
+static Picture takePhoto(Renderer& renderer, const Camera& camera, RenderSettings settings, int width, int height)
+{
+    const int leastHeight = 1440;
+    const int photoHeight = std::max(height, leastHeight);
+    const int photoWidth = static_cast<int>(std::lround(static_cast<double>(photoHeight) * width / height));
+    settings.warping = false;  // that needs pictures of the window
+    try
+    {
+        LargePicture large(photoWidth, photoHeight);
+        renderer.draw(camera, settings, large.drawWidth(), large.drawHeight());
+        return large.read();
+    }
+    catch (const std::runtime_error& error)
+    {
+        std::fprintf(stderr, "a photo as large as the window: %s\n", error.what());
+    }
+    renderer.draw(camera, settings, width, height);
+    return readScreen(width, height);
+}
+
 static void run(GLFWwindow* window, const LSystem& start)
 {
     App app;
@@ -772,8 +796,7 @@ static void run(GLFWwindow* window, const LSystem& start)
             // The world as we see it now, but without our hands. The camera comes out afterwards.
             RenderSettings photo = picture;
             photo.showHands = false;
-            renderer.draw(camera, photo, width, height);
-            app.photos.take(gardener.shown(), width, height);
+            app.photos.take(gardener.shown(), takePhoto(renderer, camera, photo, width, height));
             shoot.start(renderer);
             app.shooting = true;
         }

@@ -1,5 +1,6 @@
 #include "engine/rendering/cloud_breaks.hpp"
 
+#include "engine/core/draw_target.hpp"
 #include "engine/core/uniforms.hpp"
 
 #include <stdexcept>
@@ -25,7 +26,7 @@ CloudBreaks::CloudBreaks()
     glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
     const bool complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    bindDrawTarget();
     if (!complete)
     {
         throw std::runtime_error("cannot draw the gaps in the clouds");
@@ -47,7 +48,7 @@ void CloudBreaks::draw(const glm::vec3& eyePlace)
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
     screen.draw();
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    bindDrawTarget();
 }
 
 GLuint CloudBreaks::map() const

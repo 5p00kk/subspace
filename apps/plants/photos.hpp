@@ -29,8 +29,8 @@ public:
     Photos(const Photos&) = delete;
     Photos& operator=(const Photos&) = delete;
 
-    // Takes one of what has been drawn so far this frame. It is written on another thread.
-    void take(const PlantRecord& plant, int width, int height);
+    // Keeps this picture as a photo. It is written on another thread.
+    void take(const PlantRecord& plant, engine::Picture picture);
 
     // Call once per frame. Whatever other threads have finished arrives here.
     void update();
