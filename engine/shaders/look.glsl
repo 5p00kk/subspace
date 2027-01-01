@@ -127,13 +127,6 @@ vec3 skyLight(vec3 direction, vec3 up, vec3 sun)
     return color + vec3(0.85, 0.36, 0.10) * pow(towardSun, 45.0);
 }
 
-// Where the planet stands in the sky of the moon look, in the same frame as the other two.
-vec3 towardPlanet(vec3 up, vec3 sun)
-{
-    vec3 side = normalize(cross(up, sun));
-    return normalize(-0.62 * side + 0.50 * up - cross(side, up));  // behind us, far from the sun
-}
-
 // The mist of the ugly look swallows everything a few steps away. In the jungle it is thinner.
 vec3 addMist(vec3 color, float distance, vec3 direction, vec3 up, vec3 sun)
 {

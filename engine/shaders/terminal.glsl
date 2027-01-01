@@ -12,7 +12,7 @@ const vec2 screenHalf = vec2(0.4584, 0.36);
 const float screenTilt = 0.12;
 const float screenBulge = 0.035;
 
-const vec3 phosphor = dark ? vec3(0.56, 0.17, 1.0) : vec3(0.13, 1.0, 0.27);
+const vec3 phosphor = dark ? vec3(0.56, 0.17, 1.0) : onMoon ? vec3(0.12, 0.48, 1.0) : vec3(0.13, 1.0, 0.27);
 
 bool isTerminal(vec2 uv)
 {
@@ -33,6 +33,11 @@ vec3 mossPaint(vec3 local)
     if (dark)
     {
         return mix(vec3(0.10, 0.09, 0.12), vec3(0.62, 0.60, 0.66), tufts * tufts);  // mold
+    }
+    if (onMoon)
+    {
+        vec3 blue = mix(vec3(0.003, 0.007, 0.018), vec3(0.016, 0.036, 0.082), tufts);
+        return mix(blue, vec3(0.022, 0.042, 0.064) * (0.4 + tufts), 0.45 * softNoise(local * 9.0 + 20.0));
     }
     vec3 color = mix(vec3(0.030, 0.052, 0.010), vec3(0.115, 0.170, 0.030), tufts);
     return mix(color, color.grb * vec3(0.9, 0.8, 0.6), 0.35 * softNoise(local * 9.0 + 20.0));
@@ -90,18 +95,19 @@ vec3 terminalColor(vec3 local, vec2 uv, vec2 wide, float facingSun, float facing
     float kind = round(uv.x);
     float rough = softNoise(local * 38.0);
     float dirt = 0.55 * softNoise(local * 4.0 + 7.0) + 0.45 * softNoise(local * vec3(23.0, 3.0, 23.0));
-    vec3 color = vec3(0.33, 0.29, 0.20);  // yellowed plastic
+    vec3 color = onMoon ? vec3(0.040, 0.050, 0.066) : vec3(0.33, 0.29, 0.20);  // bluish metal, or yellowed plastic
     if (kind == 21.0)
     {
         color = vec3(0.022, 0.022, 0.020);
     }
     else if (kind == 22.0)
     {
-        color = vec3(0.115, 0.105, 0.085);
+        color = onMoon ? vec3(0.022, 0.028, 0.038) : vec3(0.115, 0.105, 0.085);
     }
     else if (kind == 23.0)
     {
         color = mix(vec3(0.105, 0.115, 0.105), vec3(0.17, 0.065, 0.024), smoothstep(0.42, 0.62, 0.6 * dirt + 0.4 * rough));  // rust
+        color = onMoon ? vec3(0.026, 0.032, 0.042) * (0.6 + 0.7 * rough) : color;
     }
     else if (kind == 25.0)
     {
@@ -130,5 +136,5 @@ vec3 terminalColor(vec3 local, vec2 uv, vec2 wide, float facingSun, float facing
     float glow = screenIsOn && fromScreen.z > -0.10 ? (kind == 21.0 ? 0.45 : 0.25) * exp(-7.0 * away) : 0.0;
     light += kind == 25.0 ? vec3(0.10, 0.03, 0.20) * buttonLight : vec3(0.0);
     light += kind == 24.0 ? vec3(0.24, 0.035, 0.020) * cableLight : vec3(0.0);
-    return light + color * phosphor * glow;
+    return light + color * phosphor * glow * (onMoon ? 3.0 : 1.0);  // it is darker there
 }

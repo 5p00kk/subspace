@@ -6,8 +6,6 @@ in vec2 screen;
 uniform vec2 halfView;  // tangents of half the field of view, across and up
 uniform vec3 cameraUp;
 uniform vec3 cameraSun;
-uniform vec3 planetDirection;
-uniform float planetAngle;  // radians from its middle to its rim
 
 out vec4 outColor;
 
@@ -75,14 +73,6 @@ vec3 addEclipse(vec3 color, vec3 direction, vec3 up, vec3 sun)
     return color + vec3(5.2, 7.2, 9.5) * ring;
 }
 
-// The glow in the air around the planet of mold, which itself is drawn on top of this.
-vec3 addPlanetGlow(vec3 color, vec3 direction)
-{
-    float r = acos(clamp(dot(direction, planetDirection), -1.0, 1.0)) / planetAngle;
-    vec3 glow = vec3(0.016, 0.012, 0.027) * exp(-2.6 * max(r - 1.0, 0.0));
-    return mix(vec3(0.0), color, smoothstep(0.95, 1.10, r)) + glow;  // no stars in front of it
-}
-
 void main()
 {
     vec3 direction = normalize(vec3((screen * 2.0 - 1.0) * halfView, -1.0));
@@ -102,6 +92,5 @@ void main()
     float clear = smoothstep(0.02, 0.30, height) * (1.0 - smoothstep(0.90, 0.99, dot(direction, cameraSun)));
     color += clear * (starsAt(place) + milkyWay(place));
     color = addEclipse(color, direction, cameraUp, cameraSun);
-    color = addPlanetGlow(color, direction);
     outColor = vec4(toScreen(color), 1.0);
 }

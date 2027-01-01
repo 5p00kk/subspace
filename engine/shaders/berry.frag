@@ -39,12 +39,6 @@ void main()
     float shine = smoothstep(0.965, 0.99, dot(normal, normalize(vec3(-0.45, 0.60, 0.66)))) +
                   0.5 * smoothstep(0.985, 0.996, dot(normal, normalize(vec3(-0.10, 0.75, 0.65))));
     shine *= 0.55;
-    if (radius > 1.0)
-    {
-        // A whole planet: dry, and dark between its threads.
-        shine = 0.0;
-        bright *= 0.45 * (0.35 + 1.3 * softNoise(7.0 * normal + 3.0));
-    }
 
     vec3 place = middle * (1.0 - radius * depth / max(length(middle), 1e-3));
 

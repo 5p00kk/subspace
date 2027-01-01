@@ -19,7 +19,7 @@ enum class Look
     Lab,     // a closed white room with a planter in the middle
     Dark,    // night, where only mold gives light
     Cave,    // the evening sun falls through a hole in the roof
-    Moon     // gray craters under a black sky, with a planet of mold and an eclipse that never ends
+    Moon     // gray craters under a black sky, with an eclipse that never ends
 };
 constexpr int lookCount = 8;
 

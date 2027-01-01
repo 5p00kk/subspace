@@ -30,12 +30,13 @@ void main()
         float shade = fract(number * 0.618);
         color = mix(vec3(0.055, 0.125, 0.030), vec3(0.135, 0.215, 0.050), shade);
         color = mix(color, vec3(0.270, 0.150, 0.035), 0.8 * step(0.80, fract(number * 0.377)));
+        color = onMoon ? mix(vec3(0.020, 0.028, 0.044), vec3(0.060, 0.074, 0.098), shade) : color;  // silver there
         color *= 0.80 + 0.4 * grit;
         color *= 1.0 + 0.6 * (1.0 - smoothstep(0.03, 0.12, abs(across)));  // a pale rib
         float veins = abs(fract(7.0 * onSurface.x - 2.2 * abs(across)) - 0.5);
         color *= 1.0 - 0.22 * smoothstep(0.38, 0.5, veins);
         open = mix(0.45, 1.0, smoothstep(0.0, 0.6, onSurface.x));  // the stems lie under other leaves
-        gloss = 0.05;
+        gloss = onMoon ? 0.15 : 0.05;
     }
     else if (kind == 12.0)
     {
@@ -44,7 +45,7 @@ void main()
     }
     else if (kind == 15.0)
     {
-        outColor = vec4(toScreen(vec3(0.75, 0.68, 0.42) * (ugly ? 0.4 : 1.0)), 1.0);
+        outColor = vec4(toScreen((onMoon ? vec3(0.30, 0.55, 0.85) : vec3(0.75, 0.68, 0.42)) * (ugly ? 0.4 : 1.0)), 1.0);
         return;
     }
     else if (kind == 13.0)
@@ -55,19 +56,20 @@ void main()
     }
     else if (kind == 14.0)
     {
-        color = vec3(0.42, 0.018, 0.012);
+        color = onMoon ? vec3(0.012, 0.070, 0.300) : vec3(0.42, 0.018, 0.012);
         mirror = vec3(0.06);
         gloss = 0.5;
     }
     else if (kind == 11.0)
     {
-        color = vec3(0.040, 0.065, 0.020) * (0.4 + 1.2 * grit);
+        color = (onMoon ? vec3(0.012, 0.024, 0.050) : vec3(0.040, 0.065, 0.020)) * (0.4 + 1.2 * grit);
         open = 0.6;
     }
     else
     {
         float bark = softNoise(vec3(local.x * 500.0, local.y * 500.0, local.z * 500.0) + 3.0 * softNoise(local * 160.0));
         color = mix(vec3(0.060, 0.036, 0.022), vec3(0.200, 0.130, 0.080), bark);
+        color = onMoon ? mix(vec3(0.012, 0.015, 0.021), vec3(0.044, 0.051, 0.063), bark) : color;
     }
 
     float lit = cave ? caveBeam(placeFromCamera(worldFromCamera, inCamera)) : 0.85;
@@ -79,7 +81,7 @@ void main()
     if (onSurface.x < 5.0 && !dark)
     {
         // Leaves are thin, and some light comes through them.
-        light += color * (jungle || lab ? vec3(0.10) : vec3(0.9, 0.7, 0.25)) * (ugly ? 0.1 : 1.0) * max(-facingSun, 0.0);
+        light += color * (jungle || lab ? vec3(0.10) : onMoon ? vec3(0.5, 0.6, 0.75) : vec3(0.9, 0.7, 0.25)) * (ugly ? 0.1 : 1.0) * max(-facingSun, 0.0);
     }
     if (dark)
     {

@@ -5,7 +5,6 @@
 #include "engine/core/view.hpp"
 #include "engine/objects/cave.hpp"
 #include "engine/objects/lab.hpp"
-#include "engine/objects/mold_planet.hpp"
 #include "engine/objects/rocks.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -142,13 +141,6 @@ void RasterRenderer::draw(const Camera& camera, const Nature* nature, const Rend
 void RasterRenderer::drawWorld(const Frame& frame, World& world)
 {
     const RenderSettings& settings = frame.settings;
-    if (settings.look == Look::Moon)
-    {
-        // The planet has soft edges and its own depth, so it comes first, and everything else covers it.
-        drawMoonSky(frame);
-        drawPlanet(frame);
-        glClear(GL_DEPTH_BUFFER_BIT);
-    }
     drawTrees(frame);
     if (settings.look == Look::Lab)
     {
@@ -158,6 +150,7 @@ void RasterRenderer::drawWorld(const Frame& frame, World& world)
     if (settings.look == Look::Moon)
     {
         drawMoonLand(frame);
+        drawMoonSky(frame);
         return;
     }
     drawSand(frame, world);
@@ -339,41 +332,12 @@ void RasterRenderer::drawSky(const Frame& frame)
     drawBackground();
 }
 
-// Where the planet of mold is, seen from the camera. Its radius is planetSize.
-static const float planetDistance = 45.0f;  // units from the middle of the world
-static const float planetSize = 0.16f * planetDistance;
-
-static glm::mat4 planetInCamera(Geometry geometry, const glm::dmat4& view, const ViewInWorld& world)
-{
-    // The way there, from the directions up and to the sun. Must match towardPlanet() in look.glsl.
-    const auto placeFrom = [](const glm::vec3& up, const glm::vec3& sun)
-    {
-        const glm::vec3 side = glm::normalize(glm::cross(up, sun));
-        const glm::vec3 toward = glm::normalize(-0.62f * side + 0.50f * up - glm::cross(side, up));
-        const glm::vec3 right = glm::normalize(glm::cross(toward, up));
-        return glm::mat4(glm::vec4(right, 0.0f), glm::vec4(up, 0.0f), glm::vec4(glm::cross(right, up), 0.0f),
-                         glm::vec4(planetDistance * toward, 1.0f));
-    };
-    if (geometry == Geometry::Flat)
-    {
-        // It has a real place, so that it moves past the stars when we walk.
-        return glm::mat4(view) * placeFrom(glm::vec3(0.0f, 1.0f, 0.0f), lightDirection(Look::Moon));
-    }
-
-    // In hyperbolic space nothing could be that far away and still look big. There it stays with the sky.
-    return placeFrom(world.cameraUp, world.cameraSun);
-}
-
 void RasterRenderer::drawMoonSky(const Frame& frame)
 {
-    const glm::vec3 planetPlace(planetInCamera(frame.geometry, frame.view, frame.world)[3]);
-    const float away = glm::length(planetPlace);
     const GLuint program = moonSkyPrograms.use(Look::Moon);
     setUniform(program, "halfView", tanHalfView * glm::vec2(frame.aspect, 1.0f));
     setUniform(program, "cameraUp", frame.world.cameraUp);
     setUniform(program, "cameraSun", frame.world.cameraSun);
-    setUniform(program, "planetDirection", planetPlace / away);
-    setUniform(program, "planetAngle", std::asin(std::min(planetSize / away, 1.0f)));
     drawBackground();
 }
 
@@ -385,23 +349,6 @@ static bool isBallVisible(const glm::vec3& middle, float radius, float aspect)
     const float ahead = -middle.z;
     return ahead > -radius && std::abs(middle.x) < half.x * ahead + radius * std::sqrt(1.0f + half.x * half.x) &&
            std::abs(middle.y) < half.y * ahead + radius * std::sqrt(1.0f + half.y * half.y);
-}
-
-void RasterRenderer::drawPlanet(const Frame& frame)
-{
-    if (planet.isEmpty())
-    {
-        planet.upload(makeMoldPlanet());
-    }
-    MoldPainter::Place place;
-    place.projection = makeProjection(Geometry::Flat, frame.aspect);
-    place.modelView = planetInCamera(frame.geometry, frame.view, frame.world);
-    place.scale = planetSize;
-    if (!isBallVisible(glm::vec3(place.modelView[3]), 2.1f * planetSize, frame.aspect))  // with its loose threads
-    {
-        return;
-    }
-    moldPainter.draw(planet, frame.nature, place, 1.0f, frame.height);
 }
 
 void RasterRenderer::prepareMoon()

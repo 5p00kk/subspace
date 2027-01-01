@@ -94,7 +94,6 @@ private:
     void drawMold(const Frame& frame);
     void drawCave(const Frame& frame, World& world);
     void drawMoonSky(const Frame& frame);
-    void drawPlanet(const Frame& frame);
     void drawMoonLand(const Frame& frame);
     void drawBackground();
 
@@ -115,7 +114,6 @@ private:
     LookProgram moonStonePrograms;
     std::future<MoonMeshes> moonMeshes;
     std::unique_ptr<MoonLand> moon;
-    MoldMesh planet;  // made once it is needed
     MoldPainter& moldPainter;
     EmptyVertices emptyVertices;
     World flatWorld;

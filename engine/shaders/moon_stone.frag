@@ -59,8 +59,7 @@ void main()
     lit *= lit > 0.0 ? moonShadow(point, normal) : 1.0;
     vec3 light = lightSurface(color, dot(bumpy, toSun), bumpy.y, lit, open, 0.0);
 
-    // From below, the bright ground lights it a little. And then there is the planet.
+    // From below, the bright ground lights it a little.
     light += color * vec3(0.080, 0.096, 0.120) * open * (0.5 - 0.5 * bumpy.y);
-    light += color * vec3(0.150, 0.138, 0.190) * open * max(dot(bumpy, towardPlanet(vec3(0.0, 1.0, 0.0), toSun)), 0.0);
     outColor = vec4(toScreen(addDust(light, point)), 1.0);
 }

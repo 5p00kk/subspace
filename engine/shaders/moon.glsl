@@ -85,8 +85,5 @@ vec3 moonAt(vec2 position, vec2 pixel, vec3 ground, vec3 sun, float lit, float o
     color *= mix(1.0, 0.30 + 1.35 * grains.b, near);
     color *= mix(1.0, 0.55 + 0.60 * smoothstep(0.25, 0.65, soil.x), near);
 
-    // The planet of mold is a second, weak lamp.
-    vec3 planet = towardPlanet(vec3(0.0, 1.0, 0.0), sun);
-    vec3 light = lightSurface(color, dot(normal, sun), normal.y, lit, open, 0.0);
-    return light + color * vec3(0.120, 0.098, 0.175) * open * max(dot(normal, planet), 0.0);
+    return lightSurface(color, dot(normal, sun), normal.y, lit, open, 0.0);
 }
