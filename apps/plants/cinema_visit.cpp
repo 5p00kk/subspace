@@ -168,7 +168,7 @@ void CinemaVisit::flipSwitch(Music& music, float volume)
         music.playPowerCut(volume);
         stage = Stage::Pressing;
         time = 0.0;
-        index = photos.all().empty() ? 0 : photos.all().size() - 1;  // the newest photo is the first
+        showNewest();
     }
     else if (stage == Stage::Dark && time > timeToFail)
     {
@@ -176,6 +176,47 @@ void CinemaVisit::flipSwitch(Music& music, float volume)
         stage = Stage::PowerOn;
         time = -Music::delay;
     }
+}
+
+// Where our eyes are in the seat.
+static const double seatedZ = static_cast<double>(Cinema::seatZ) + 0.10;
+static double seatedHeight()
+{
+    return static_cast<double>(Cinema::floorHeight(0.0f, Cinema::seatZ)) + 1.45;
+}
+
+void CinemaVisit::goInside()
+{
+    showNewest();
+    enterVoid();
+
+    // We sit already, and look at the middle of the screen, but are free to look around.
+    body = Body::Sitting;
+    camera.setFloorPlace(0.0, seatedZ);
+    camera.setEyeHeight(seatedHeight());
+    locked = true;
+    holdView(glm::dvec2(0.0), 10.0);
+    locked = asking = false;
+    screenOn = true;
+    straight = 1.0f;
+}
+
+void CinemaVisit::showNewest()
+{
+    index = photos.all().empty() ? 0 : photos.all().size() - 1;
+}
+
+void CinemaVisit::enterVoid()
+{
+    stage = Stage::Void;
+    time = 0.0;
+    camera = Camera(Geometry::Flat, glm::dvec3(0.0, 0.0, static_cast<double>(Cinema::curtainZ) - 1.2), glm::radians(-8.0));
+    walker.stand(camera, Cinema::floorHeight);
+    body = Body::Walking;
+    screenOn = false;
+    straight = 0.0f;
+    spot = 0.0f;
+    ready = 0;
 }
 
 bool CinemaVisit::isUnderWay() const
@@ -329,14 +370,7 @@ void CinemaVisit::update(const Input& input, double seconds, Music& music, float
     }
     else if (stage == Stage::Entering && time > timeToEnter)
     {
-        enter(Stage::Void);
-        camera = Camera(Geometry::Flat, glm::dvec3(0.0, 0.0, static_cast<double>(Cinema::curtainZ) - 1.2), glm::radians(-8.0));
-        walker.stand(camera, Cinema::floorHeight);
-        body = Body::Walking;
-        screenOn = false;
-        straight = 0.0f;
-        spot = 0.0f;
-        ready = 0;
+        enterVoid();
     }
     else if (stage == Stage::Void)
     {
@@ -374,6 +408,10 @@ void CinemaVisit::update(const Input& input, double seconds, Music& music, float
         return;
     }
     projector.update(index < photos.all().size() ? photos.all()[index].path : std::string(), screenOn, seconds);
+    if (stage == Stage::Void && body != Body::Walking)
+    {
+        return;
+    }
     if (stage == Stage::Void)
     {
         // Our feet go on, but there is no place that we could get to.
@@ -444,8 +482,6 @@ void CinemaVisit::walk(const Input& input, double seconds, Music& music, float v
 void CinemaVisit::sit(const Input& input, double seconds, Music& music, float volume)
 {
     const double timeToSit = 1.2;
-    const double eyeHeight = static_cast<double>(Cinema::floorHeight(0.0f, Cinema::seatZ)) + 1.45;
-    const double eyeZ = static_cast<double>(Cinema::seatZ) + 0.10;
     sitting += seconds;
     if (input.lock)
     {
@@ -469,8 +505,8 @@ void CinemaVisit::sit(const Input& input, double seconds, Music& music, float vo
         // Glide there, while holdView() turns us to the middle of the screen.
         const double part = 1.0 - std::exp(-(1.0 + 7.0 * std::min(sitting / timeToSit, 1.0)) * seconds);
         const glm::dvec3 place = camera.floorOffset();
-        camera.setFloorPlace(place.x * (1.0 - part), glm::mix(place.z, eyeZ, part));
-        camera.setEyeHeight(glm::mix(camera.eyeHeight(), eyeHeight, part));
+        camera.setFloorPlace(place.x * (1.0 - part), glm::mix(place.z, seatedZ, part));
+        camera.setEyeHeight(glm::mix(camera.eyeHeight(), seatedHeight(), part));
         if (sitting > timeToSit)
         {
             body = Body::Sitting;
@@ -580,7 +616,7 @@ void CinemaVisit::draw(int width, int height)
     {
         // The same number as on the display beside us.
         const std::string note = std::to_string(index + 1) + "/" + std::to_string(photos.all().size());
-        const std::string question = !asking ? "" : isVideo(photos.all()[index].path) ? "Delete this video?" : "Delete this photo?";
-        overlay->draw(note, question, "Enter  delete      Esc  keep", width, height);
+        const std::string question = !asking ? "" : isVideo(photos.all()[index].path) ? "Do you want to delete this video?" : "Do you want to delete this photo?";
+        overlay->draw(note, question, "[enter] delete  [esc] keep", width, height);
     }
 }

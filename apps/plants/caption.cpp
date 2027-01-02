@@ -6,6 +6,7 @@
 #include <imgui_impl_opengl3.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <stdexcept>
@@ -252,7 +253,7 @@ Overlay::Overlay()
 {
     const UseContext use(context);
     ImGui::GetIO().IniFilename = nullptr;
-    font = findFont();
+    font = ImGui::GetIO().Fonts->AddFontDefaultVector();  // the letters of our computers, but smooth at any size
     ImGui_ImplOpenGL3_Init("#version 330 core");
 }
 
@@ -274,10 +275,10 @@ void Overlay::draw(const std::string& note, const std::string& question, const s
     ImGui_ImplOpenGL3_NewFrame();
     ImGui::NewFrame();
     ImDrawList* list = ImGui::GetBackgroundDrawList();
-    const float size = 0.040f * io.DisplaySize.y;
+    const float size = 0.024f * io.DisplaySize.y;
 
     // With a soft shadow, as there may be a bright picture behind it.
-    const float tiny = 0.45f * size;
+    const float tiny = 0.018f * io.DisplaySize.y;
     const ImVec2 wide = font->CalcTextSizeA(tiny, 1e6f, 0.0f, note.c_str());
     const ImVec2 corner(io.DisplaySize.x - wide.x - tiny, io.DisplaySize.y - wide.y - 0.6f * tiny);
     list->AddText(font, tiny, ImVec2(corner.x + 0.07f * tiny, corner.y + 0.07f * tiny), IM_COL32(0, 0, 0, 150), note.c_str());
@@ -285,15 +286,27 @@ void Overlay::draw(const std::string& note, const std::string& question, const s
 
     if (!question.empty())
     {
-        const float small = 0.6f * size;
-        const float middle = 0.5f * io.DisplaySize.x;
-        const float top = 0.80f * io.DisplaySize.y;
-        const ImVec2 large = font->CalcTextSizeA(size, 1e6f, 0.0f, question.c_str());
+        // Like a line in a terminal that waits for an answer.
+        const float small = 0.7f * size;
+        const std::string line = "> " + question + " ";
+        const ImVec2 large = font->CalcTextSizeA(size, 1e6f, 0.0f, line.c_str());
         const ImVec2 below = font->CalcTextSizeA(small, 1e6f, 0.0f, keys.c_str());
-        const float half = 0.5f * std::max(large.x, below.x) + size;
-        list->AddRectFilled(ImVec2(middle - half, top - 0.5f * size), ImVec2(middle + half, top + 2.5f * size), IM_COL32(0, 0, 0, 215), 0.3f * size);
-        list->AddText(font, size, ImVec2(middle - 0.5f * large.x, top - 0.1f * size), IM_COL32(255, 255, 255, 255), question.c_str());
-        list->AddText(font, small, ImVec2(middle - 0.5f * below.x, top + 1.35f * size), IM_COL32(180, 180, 180, 255), keys.c_str());
+        const float letter = font->CalcTextSizeA(size, 1e6f, 0.0f, "M").x;
+        const float indent = 2.0f * letter;  // the keys are under the question, and not under the prompt
+        const float wide = std::max(large.x + letter, indent + below.x);
+        const float left = std::round(0.5f * (io.DisplaySize.x - wide));
+        const float top = std::round(0.85f * io.DisplaySize.y);
+        const ImVec2 from(left - size, top - 0.7f * size);
+        const ImVec2 to(left + wide + size, top + 2.9f * size);
+        list->AddRectFilled(from, to, IM_COL32(0, 0, 0, 225));
+        list->AddRect(from, to, IM_COL32(255, 255, 255, 90), 0.0f, 0, std::max(1.0f, 0.04f * size));
+        list->AddText(font, size, ImVec2(left, top), IM_COL32(255, 255, 255, 255), line.c_str());
+        list->AddText(font, small, ImVec2(left + indent, top + 1.5f * size), IM_COL32(170, 170, 170, 255), keys.c_str());
+        if (std::fmod(glfwGetTime(), 1.0) < 0.55)
+        {
+            const float start = left + large.x;
+            list->AddRectFilled(ImVec2(start, top + 0.05f * size), ImVec2(start + 0.9f * letter, top + 0.95f * size), IM_COL32(255, 255, 255, 255));
+        }
     }
     ImGui::Render();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);

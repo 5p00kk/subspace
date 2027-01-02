@@ -1,6 +1,8 @@
 // A corridor with two labs. In one of them grows a plant from rules, and in the other one a slime mold.
 //
-//     ./run-nvidia.sh plants [flat]
+//     ./run-nvidia.sh plants [lab1 | lab2 | cinema]
+//
+// We start in the corridor, or right away in one of these places. Esc asks whether to exit.
 //
 // The doors open by themselves, but that of the lab stays shut while space is curved. The terminal beside the plant shows its rules. Look at its screen to change them with the
 // mouse and the keyboard, and click anywhere else to grow the result, or with the right button
@@ -28,6 +30,7 @@
 #include "engine/objects/moon.hpp"
 #include "engine/objects/mountain.hpp"
 #include "engine/objects/terminal.hpp"
+#include "caption.hpp"
 #include "cinema_visit.hpp"
 #include "corridor_visit.hpp"
 #include "crossing.hpp"
@@ -47,11 +50,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstring>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <stdexcept>
+#include <string_view>
 
 using namespace engine;
 
@@ -62,6 +65,15 @@ enum class Magic
     Grow,        // what the terminal says, exactly
     Vary,        // the same rules, but with some chance
     ChangeSpace  // flat or hyperbolic
+};
+
+// Where the program starts.
+enum class Start
+{
+    Corridor,
+    PlantsLab,
+    MoldLab,
+    Cinema
 };
 
 // What the callbacks can reach.
@@ -91,6 +103,7 @@ struct App
     bool lock = false;           // the same for L, which rests our view on the screen of the cinema or the mold
     bool shoot = false;          // so did the wheel, or Print Screen, for a photo
     bool shooting = false;       // the camera is out, and nothing else can be done
+    bool askToExit = false;      // the question is on the screen
 };
 
 static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int mods)
@@ -101,6 +114,17 @@ static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int
         if (action == GLFW_PRESS)
         {
             app.controls.onKey(window, key, app.settings);  // at any time, even while typing
+        }
+        return;
+    }
+    if (app.askToExit && action != GLFW_RELEASE)
+    {
+        // Nothing but the answer, and a key that is still held down is none.
+        const bool enter = key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER;
+        if (action == GLFW_PRESS && (enter || key == GLFW_KEY_ESCAPE))
+        {
+            app.askToExit = false;
+            glfwSetWindowShouldClose(window, enter ? GLFW_TRUE : GLFW_FALSE);
         }
         return;
     }
@@ -165,8 +189,7 @@ static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int
         app.controls.onKey(window, key, app.settings);
         break;
     case GLFW_KEY_ESCAPE:
-        // The menu is only for debugging here, so do not show it first.
-        glfwSetWindowShouldClose(window, GLFW_TRUE);
+        app.askToExit = true;
         break;
     default:
         break;  // the mouse does everything else
@@ -194,6 +217,10 @@ static void onMouseButton(GLFWwindow* window, int button, int action, int /*mods
         {
             app.physarum->onMouseButton(false);
         }
+    }
+    if (down)
+    {
+        app.askToExit = false;  // we go on instead
     }
     if (down && app.shooting)
     {
@@ -749,8 +776,9 @@ static Picture takePhoto(const std::function<void(int width, int height)>& draw,
     return readScreen(width, height);
 }
 
-static void run(GLFWwindow* window, const LSystem& start)
+static void run(GLFWwindow* window, Start place)
 {
+    const LSystem start = roundPlant();
     App app;
     app.controls.showMenu = false;
     app.controls.steering = true;
@@ -795,6 +823,31 @@ static void run(GLFWwindow* window, const LSystem& start)
     app.physarum->updateFromOutside(0.0);
     app.physarum->draw(renderer, 64, 64);
     bool plantsReady = true;
+
+    if (place == Start::PlantsLab)
+    {
+        app.room = app.settings.room = Room::Plants;
+        camera = enteringLab();
+        walker.stand(camera, groundIn(picture.look));
+    }
+    else if (place == Start::MoldLab)
+    {
+        app.room = app.settings.room = Room::Physarum;
+    }
+    else if (place == Start::Cinema)
+    {
+        app.cinema.goInside();  // its curtain leads back to the corridor
+    }
+
+    // Over everything else, in every room.
+    Overlay overlay;
+    const auto drawQuestion = [&](int width, int height)
+    {
+        if (app.askToExit)
+        {
+            overlay.draw("", "Do you want to exit?", "[enter] exit  [esc] stay", std::max(width, 1), std::max(height, 1));
+        }
+    };
 
     // The rooms as we see them, with what is behind an open door.
     const auto drawCorridor = [&](int width, int height, bool hands)
@@ -887,6 +940,7 @@ static void run(GLFWwindow* window, const LSystem& start)
                 gardener.plant(design.plant());  // it grows once we are back
                 app.screen.changed = false;
             }
+            drawQuestion(width, height);
             glfwSwapBuffers(window);
             continue;
         }
@@ -1075,6 +1129,7 @@ static void run(GLFWwindow* window, const LSystem& start)
                 gardener.plant(design.plant());  // it grows once we are back
                 app.screen.changed = false;
             }
+            drawQuestion(width, height);
             glfwSwapBuffers(window);
             continue;
         }
@@ -1273,15 +1328,23 @@ static void run(GLFWwindow* window, const LSystem& start)
             gardener.plant(design.plant());
             app.screen.changed = false;
         }
+        drawQuestion(width, height);
         glfwSwapBuffers(window);
     }
 }
 
 int main(int argumentCount, char** arguments)
 {
-    const bool flat = argumentCount > 1 && std::strcmp(arguments[1], "flat") == 0;
-    return runInWindow("plants", [flat](GLFWwindow* window)
+    const std::string_view word = argumentCount > 1 ? arguments[1] : "";
+    const bool known = word.empty() || word == "lab1" || word == "lab2" || word == "cinema";
+    if (argumentCount > 2 || !known)
     {
-        run(window, flat ? flatPlant() : roundPlant());
+        std::fprintf(stderr, "usage: plants [lab1 | lab2 | cinema]\n");
+        return 1;
+    }
+    const Start place = word == "lab1" ? Start::PlantsLab : word == "lab2" ? Start::MoldLab : word == "cinema" ? Start::Cinema : Start::Corridor;
+    return runInWindow("plants", [place](GLFWwindow* window)
+    {
+        run(window, place);
     });
 }
