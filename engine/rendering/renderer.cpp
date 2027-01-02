@@ -78,6 +78,16 @@ void Renderer::prepareTrees(std::vector<Tree> trees, std::vector<TreeModel> mode
     next = Next{std::move(trees), std::move(models), look, space, nullptr};
 }
 
+bool Renderer::nextTreesAreReady() const
+{
+    return next && next->ready;
+}
+
+bool Renderer::isPreparingTrees() const
+{
+    return next && !next->ready;
+}
+
 void Renderer::showNextTrees()
 {
     if (!next)
@@ -237,6 +247,11 @@ void Renderer::draw(const Camera& camera, const RenderSettings& settings, int wi
     }
     else
     {
+        std::optional<OnlyInArea> part;
+        if (settings.area)
+        {
+            part.emplace(*settings.area);
+        }
         rasterRenderer.draw(camera, nature, settings, width, height);
     }
 
@@ -251,6 +266,7 @@ void Renderer::draw(const Camera& camera, const RenderSettings& settings, int wi
         else if (next->nature->prepareABit(geometryOf(next->space)))
         {
             rasterRenderer.prepare(next->look, geometryOf(next->space));
+            next->ready = true;
         }
         glViewport(0, 0, width, height);
         glEnable(GL_DEPTH_TEST);

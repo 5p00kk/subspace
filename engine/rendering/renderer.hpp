@@ -52,6 +52,8 @@ public:
     // they are not ready by then, that takes as long as setTrees().
     void prepareTrees(std::vector<Tree> trees, std::vector<TreeModel> models, Look look, Space space);
     void showNextTrees();
+    bool nextTreesAreReady() const;  // so that it takes no time
+    bool isPreparingTrees() const;  // there are some, but not ready yet
 
     // See terminal.hpp. The picture on the screens stays yours.
     void setTerminals(const TerminalState& state);
@@ -115,6 +117,7 @@ private:
         Look look = Look::Simple;
         Space space = Space::Flat;
         std::unique_ptr<Nature> nature;
+        bool ready = false;
     };
     std::optional<Next> next;
     MoldPainter moldPainter;

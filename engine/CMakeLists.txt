@@ -31,6 +31,7 @@ target_link_libraries(engine_music PUBLIC Threads::Threads PRIVATE ${CMAKE_DL_LI
 add_engine_part(core
   core/camera.cpp
   core/child_program.cpp
+  core/door_place.cpp
   core/floor.cpp
   core/geometry.cpp
   core/look.cpp
@@ -64,6 +65,7 @@ add_engine_part(objects
   objects/leaf.cpp
   objects/lsystem.cpp
   objects/mold.cpp
+  objects/mold_desk.cpp
   objects/mold_hands.cpp
   objects/mold_mesh.cpp
   objects/mold_painter.cpp

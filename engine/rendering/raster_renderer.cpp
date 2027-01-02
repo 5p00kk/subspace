@@ -124,7 +124,7 @@ void RasterRenderer::draw(const Camera& camera, const Nature* nature, const Rend
 
     glViewport(0, 0, width, height);
     glClearColor(skyColor.r, skyColor.g, skyColor.b, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glClear(settings.overCorridor ? GL_DEPTH_BUFFER_BIT : GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);  // nearer surfaces hide farther ones
     const glm::dmat4 view = camera.view();
     const glm::mat4 projection = makeProjection(geometry, aspect, settings.look);
@@ -644,7 +644,18 @@ void RasterRenderer::drawLab(const Frame& frame)
     const int planter = 1;
     glEnable(GL_CULL_FACE);
     drawBox(planter, GL_BACK);
-    drawBox(room, GL_FRONT);  // we are inside
+
+    // We are inside, or look in through the door. In the door the wall is closer than the near plane.
+    const bool seesThrough = frame.settings.doorOpen > 0.0f;
+    if (seesThrough)
+    {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    }
+    glEnable(GL_DEPTH_CLAMP);
+    drawBox(room, GL_FRONT);
+    glDisable(GL_DEPTH_CLAMP);
+    glDisable(GL_BLEND);
     glCullFace(GL_BACK);
     glDisable(GL_CULL_FACE);
 }

@@ -3,6 +3,7 @@
 
 uniform vec3 eye;
 uniform sampler2D screenPicture;  // only its green counts
+uniform float power;  // from 0 for off to 1, and the picture opens up between that
 
 in vec3 local;
 in vec3 worldPosition;
@@ -23,7 +24,8 @@ vec3 tubeLight(vec2 way)
     vec2 wide = fwidth(way);
     vec2 p = 2.0 * way - 1.0;
     p *= 1.0 + screenBulge * p.yx * p.yx;
-    if (max(abs(p.x), abs(p.y)) > 1.0)
+    p.y /= max(smoothstep(0.25, 0.8, power), 0.01);
+    if (power <= 0.0 || max(abs(p.x), abs(p.y)) > 1.0)
     {
         return vec3(0.0);
     }
@@ -37,7 +39,7 @@ vec3 tubeLight(vec2 way)
     float lines = 0.5 + 0.5 * cos(6.2832 * place.y * 133.0);
     float seen = 1.0 - smoothstep(0.12, 0.45, wide.y * 133.0);
     float edge = 1.0 - 0.45 * dot(p * p, p * p);
-    return phosphor * (1.3 * text * (1.0 - 0.38 * seen * lines) + 0.13 * halo + 0.012) * edge;
+    return phosphor * (1.3 * text * (1.0 - 0.38 * seen * lines) + 0.13 * halo + 0.012 + 1.5 * (1.0 - smoothstep(0.25, 0.7, power))) * edge * smoothstep(0.0, 0.2, power);
 }
 
 void main()
@@ -77,6 +79,6 @@ void main()
     // The tube shines on what is around it.
     vec2 outside = max(abs(fromScreen.xy) - glassHalf, 0.0);
     float away = length(vec3(outside, max(fromScreen.z, 0.0)));
-    float glow = fromScreen.z > -0.10 ? 0.11 * exp(-6.0 * away) : 0.0;
+    float glow = fromScreen.z > -0.10 ? 0.11 * power * exp(-6.0 * away) : 0.0;
     outColor = vec4(toScreen(color + paint * phosphor * glow), 1.0);
 }

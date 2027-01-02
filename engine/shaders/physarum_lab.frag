@@ -3,6 +3,8 @@
 
 uniform vec3 eye;
 uniform vec2 computerPlace;  // along x and z
+uniform vec2 deskPlace;      // the same
+uniform float deskYaw;
 uniform float doorOpen;      // from 0 to 1
 uniform float dimmed;  // from 0 to 1, for everything but the big screen
 
@@ -26,26 +28,13 @@ float lampAt(vec2 place, float blur)
     return inside.x * inside.y;
 }
 
-// What the polished floor shows.
-vec3 inFloor(vec3 place, vec3 direction)
-{
-    vec3 color = vec3(0.004, 0.005, 0.006);
-    if (direction.z < 0.0)
-    {
-        float far = (screenMiddle.z - place.z) / direction.z;
-        vec2 hit = (place + far * direction - screenMiddle).xy;
-        float blur = 0.02 + 0.03 * far;  // the floor is not quite even
-        vec2 inside = smoothstep(-blur, blur, screenHalf - abs(hit));
-        color += inside.x * inside.y * screenAt(clamp(hit, -screenHalf, screenHalf), blur);
-    }
-    float up = (2.0 * roomHalf.y - place.y) / max(direction.y, 1e-3);
-    vec2 above = (place + up * direction).xz;
-    return color + lampColor * lampAt(above, 0.02 + 0.015 * up) * 0.8;
-}
-
 void main()
 {
     vec3 direction = normalize(worldPosition - eye);
+    if (part == 0 && dot(direction, normal) > 0.0)
+    {
+        discard;  // we look in from the corridor
+    }
     if (part == 1)
     {
         vec2 place = (worldPosition - screenMiddle).xy;
@@ -64,6 +53,7 @@ void main()
 
     vec3 paint;
     float gloss = 0.0;
+    float beyond = 0.0;  // how much we see of the corridor
     float under = 1.0;  // the computer keeps some light away from the floor
     if (normal.y > 0.5)
     {
@@ -72,6 +62,9 @@ void main()
         paint = mix(vec3(0.060, 0.066, 0.072), vec3(0.012), gap);
         gloss = 1.0 - 0.9 * gap;
         under = 1.0 - 0.75 * exp(-3.5 * max(length(worldPosition.xz - computerPlace) - 0.18, 0.0));
+        vec2 toDesk = worldPosition.xz - deskPlace;
+        toDesk = vec2(cos(deskYaw) * toDesk.x - sin(deskYaw) * toDesk.y, sin(deskYaw) * toDesk.x + cos(deskYaw) * toDesk.y);
+        under *= 1.0 - 0.70 * exp(-4.5 * length(max(abs(toDesk) - vec2(0.44, 0.22), 0.0)));
     }
     else if (normal.y < -0.5)
     {
@@ -87,7 +80,7 @@ void main()
         if (normal.z < -0.5)
         {
             float pixel = max(max(fwidth(worldPosition.x), fwidth(worldPosition.y)), 1e-4);
-            addSlidingDoor(worldPosition.xy, direction.xy / max(direction.z, 1e-3), doorOpen, pixel, paint);
+            addSlidingDoor(worldPosition.xy, direction.xy / max(direction.z, 1e-3), doorDepth(roomHalf.z - eye.z), doorOpen, pixel, paint, beyond);
         }
     }
 
@@ -105,11 +98,15 @@ void main()
     if (gloss > 0.0)
     {
         float share = gloss * (0.05 + 0.75 * pow(1.0 - max(-dot(direction, normal), 0.0), 4.0));
-        color = mix(color, inFloor(worldPosition, reflect(direction, normal)), share);
+
+        // It only mirrors the lamps. The screen just lights it up.
+        vec3 mirrored = reflect(direction, normal);
+        float up = (2.0 * roomHalf.y - worldPosition.y) / max(mirrored.y, 1e-3);
+        color += share * 0.8 * lampColor * lampAt((worldPosition + up * mirrored).xz, 0.02 + 0.015 * up);
     }
     if (normal.y < -0.5)
     {
         color += lampColor * lampAt(worldPosition.xz, max(fwidth(worldPosition.x), 1e-3));
     }
-    outColor = vec4(toScreen(color * (1.0 - dimmed)), 1.0);
+    outColor = vec4(toScreen(color * (1.0 - dimmed)), 1.0 - beyond);
 }

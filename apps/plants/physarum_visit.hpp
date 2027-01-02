@@ -10,19 +10,22 @@
 #include "physarum_computer.hpp"
 #include "shared/full_view.hpp"
 #include "steps.hpp"
+#include "visitor.hpp"
 
 #include <glm/glm.hpp>
 
 #include <optional>
 
 // The other lab, where a slime mold grows on a big screen. The plants stand still while we are here, and the
-// mold does while we are not.
+// computer goes off once we are gone.
 class PhysarumVisit
 {
 public:
     PhysarumVisit();
 
-    void enter();             // through the door
+    void enter();  // by the menu
+    void enter(const Visitor& visitor);  // on foot
+    Visitor leave(const engine::DoorPlace& there) const;  // the same door in the corridor
     bool wantsToLeave() const;  // has gone through it
 
     struct Input
@@ -35,7 +38,13 @@ public:
         bool held = false;       // we cannot move now, as a photo is taken
     };
     void update(const Input& input, double aspect, double seconds, engine::Renderer& renderer, engine::Music& music, float volume);
-    void draw(engine::Renderer& renderer, int width, int height, bool hands = true);
+    void draw(engine::Renderer& renderer, int width, int height, bool hands = true);  // over the corridor, if the door is open
+    float doorOpen() const;  // from 0 to 1
+
+    // While the door to the corridor is open and we are still out there, the mold grows too. "eye" is there, before the door
+    // "there", and sees as much as is open.
+    void updateFromOutside(double seconds);
+    void drawFrom(const engine::Camera& eye, const engine::DoorPlace& there, float open, int width, int height);
 
     // Whether a photo should show the mold alone, because we look at it and it grows. And that photo.
     bool aimsAtMold() const;
@@ -49,19 +58,23 @@ public:
     bool aims() const;
     void onMouseButton(bool down);
 
-    void leave();  // finishes the film, if there is one
+    void switchOff();  // when nobody can see it any more. It comes on again as we enter
+    void stopFilm();  // finishes the film, if there is one
     void startOrStopFilm();
     std::optional<PhysarumComputer::Film> takeFilm();  // also call this while we are elsewhere
 
 private:
+    bool isOn() const;  // the computer has started
+
     engine::Physarum mold{{64, 40}};
-    PhysarumComputer computer{mold};  // chooses a better size
+    PhysarumComputer computer{mold};  // chooses a better size once it grows
     engine::PhysarumLab room;
     engine::Camera camera;
     engine::Walker walker;
     FullView fullView;
     Steps footsteps;
     AutoDoor door;
+    float power = 0.0f;  // of the computer, from 0 to 1
     bool aiming = false;
     bool held = false;
     float darkness = 1.0f;  // on our hands, from 0 to 1

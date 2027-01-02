@@ -314,7 +314,7 @@ public:
         }
         ++sample;
         float crackle = 0.0f;
-        for (const double spark : {0.0, 0.021, 0.055, 0.34, 0.352, 0.391, 0.47, 1.13})
+        for (const double spark : {0.0, 0.021, 0.055, 0.34, 0.352, 0.391, 0.47, 1.02})
         {
             crackle += seconds < spark + 0.05 ? 0.42f * knock(random, static_cast<float>(seconds - spark), 420.0f) : 0.0f;
         }

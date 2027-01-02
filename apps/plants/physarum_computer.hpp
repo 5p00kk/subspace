@@ -30,6 +30,7 @@ public:
     // Lets it grow from nothing at once. What was chosen on the computer waits for startOrPause() instead.
     void restart();
     void startOrPause();
+    void switchOff();  // the mold is gone then, but not what was chosen
     void startOrStopFilm();  // a video of the mold, in the folder of the photos
     void stopFilm();
 
@@ -59,6 +60,7 @@ private:
     void changeRules();
     void drawMold(float high) const;
     void choose(std::size_t number);
+    void waitForStart();
     void drawGrowthButtons();
     void drawFilmButton();
 
@@ -66,12 +68,13 @@ private:
     engine::MoldFilm film{PROJECT_FOLDER "/recordings"};
     PhotoNotes filmNotes;  // of the last one
     engine::PhysarumRules rules;
+    glm::ivec2 size{0};  // in cells, once it grows
     std::optional<std::size_t> preset;  // unless a rule was changed since
     std::size_t colorNumber = 0;
     Page page = Page::Presets;
     float millions = 0.0f;  // of cells
     float speed = 120.0f;   // steps per second
     bool paused = true;
-    bool hurry = false;  // it grows as fast as it can, and the room moves less smoothly
+    bool fast = false;  // it grows as fast as it can, and the room moves less smoothly
     TubeScreen tube;
 };

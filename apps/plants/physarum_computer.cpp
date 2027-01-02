@@ -10,6 +10,9 @@
 using namespace engine;
 using namespace tube;
 
+// Many cells need a lot of memory on the graphics card, so there are only these few until the mold grows. Nobody sees them.
+static const glm::ivec2 restingSize(64, 40);
+
 // The height that belongs to a width, in the shape of the big screen.
 static glm::ivec2 sizeFor(int width)
 {
@@ -61,13 +64,33 @@ void PhysarumComputer::onMouseButton(bool down)
 
 void PhysarumComputer::restart()
 {
-    mold.restart(rules);
+    mold.restart(rules, size);
     paused = false;
 }
 
 void PhysarumComputer::startOrPause()
 {
+    if (waits())
+    {
+        restart();
+        return;
+    }
     paused = !paused;
+}
+
+void PhysarumComputer::switchOff()
+{
+    stopFilm();
+    if (!waits())
+    {
+        waitForStart();
+    }
+}
+
+void PhysarumComputer::waitForStart()
+{
+    mold.restart(rules, restingSize);
+    paused = true;
 }
 
 void PhysarumComputer::startOrStopFilm()
@@ -119,7 +142,7 @@ PhotoNotes PhysarumComputer::notes() const
     notes.facts = {{"Biome", "Slime mold"},
                    {"Kind", preset ? presets()[*preset].name : "OWN RULES"},
                    {"Colour", moldColors()[colorNumber].name},
-                   {"Cells", std::to_string(mold.size().x) + " x " + std::to_string(mold.size().y)},
+                   {"Cells", std::to_string(size.x) + " x " + std::to_string(size.y)},
                    {"Steps", std::to_string(mold.age())},
                    {"Sensor angle", number("%.4g\u00b0", rules.sensorAngle)},
                    {"Sensor reach", number("%.3g", rules.sensorReach)},
@@ -139,10 +162,9 @@ void PhysarumComputer::choose(std::size_t number)
 {
     preset = number;
     rules = presets()[number].rules;
-    const glm::ivec2 size = sizeFor(presets()[number].width);
+    size = sizeFor(presets()[number].width);
     millions = 1e-6f * static_cast<float>(size.x) * static_cast<float>(size.y);
-    mold.restart(rules, size);
-    paused = true;
+    waitForStart();
 }
 
 void PhysarumComputer::update(const std::optional<glm::vec2>& pointer, double seconds)
@@ -151,7 +173,7 @@ void PhysarumComputer::update(const std::optional<glm::vec2>& pointer, double se
     if (!paused)
     {
         const double most = 1e5;  // more than there is time for
-        mold.grow(seconds, hurry ? most : static_cast<double>(speed), hurry ? 0.030 : 0.007);
+        mold.grow(seconds, fast ? most : static_cast<double>(speed), fast ? 0.030 : 0.007);
     }
     film.update(mold, moldColors()[colorNumber].color, seconds);
 }
@@ -191,7 +213,7 @@ void PhysarumComputer::draw(const std::optional<glm::vec2>& pointer, double seco
         break;
     }
 
-    ImGui::SetCursorScreenPos(ImVec2(margin, height - 2.5f * row - 12.0f));
+    ImGui::SetCursorScreenPos(ImVec2(margin, height - 1.3f * row - 12.0f));
     line();
     const std::string news = film.news();
     std::string status = waits() ? "READY. LOOK UP AND CLICK TO GROW" : (paused ? "PAUSED AT STEP " : "GROWING. STEP ") + std::to_string(mold.age());
@@ -203,7 +225,7 @@ void PhysarumComputer::draw(const std::optional<glm::vec2>& pointer, double seco
     {
         status = news;
     }
-    writeStatus(status, page == Page::Presets ? "CLICK A WORD" : "CLICK A WORD, DRAG A BAR");
+    writeStatus(status, "");
     tube.end();
 }
 
@@ -230,9 +252,9 @@ void PhysarumComputer::drawGrowthButtons()
     {
         startOrPause();
     }
-    if (word("HURRY", hurry, true))
+    if (word("FAST", fast, true))
     {
-        hurry = !hurry;
+        fast = !fast;
     }
 }
 
@@ -308,8 +330,7 @@ void PhysarumComputer::drawRules()
         {
             rules.start = start;
             preset.reset();
-            mold.restart(rules);
-            paused = true;
+            waitForStart();
         }
     }
     goTo(1);
@@ -327,11 +348,11 @@ void PhysarumComputer::drawRules()
 
     // Each size begins anew, so this waits until the bar is released.
     slider("CELLS", millions, 0.3f, 16.0f, 0.1f, "%.1fM", true);
-    if (ImGui::IsItemDeactivated() && sizeForMillions(millions) != mold.size())
+    if (ImGui::IsItemDeactivated() && sizeForMillions(millions) != size)
     {
         preset.reset();
-        mold.restart(rules, sizeForMillions(millions));
-        paused = true;
+        size = sizeForMillions(millions);
+        waitForStart();
     }
 
     // All others change the mold while it grows.

@@ -47,7 +47,10 @@ void Corridor::draw(const Camera& camera, const State& state, int width, int hei
         setUniform(program, "curtainPlace", state.curtain->position);
         setUniform(program, "curtainFacing", glm::vec2(std::sin(state.curtain->yaw), std::cos(state.curtain->yaw)));
     }
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     screen.draw();
+    glDisable(GL_BLEND);
     if (state.curtain)
     {
         drawCurtain(camera, *state.curtain, aspect);
@@ -56,7 +59,7 @@ void Corridor::draw(const Camera& camera, const State& state, int width, int hei
 
 void Corridor::drawCurtain(const Camera& camera, const Curtain& curtain, float aspect)
 {
-    // Nothing else in here has any depth. The signs hang higher, so they never cover it.
+    // Nothing else in here has any depth.
     const GLuint program = curtainPrograms.use(Look::Simple);
     setUniform(program, "hyperbolic", false);
     setUniform(program, "unitsPerRadius", unitsPerRadius(Geometry::Flat));
@@ -124,6 +127,11 @@ Camera Corridor::comingFrom(Door door)
     return camera;
 }
 
+DoorPlace Corridor::doorPlace(Door door)
+{
+    return {before(door), {doorSide[static_cast<int>(door)], 0.0}};
+}
+
 glm::dvec2 Corridor::before(Door door)
 {
     const int i = static_cast<int>(door);
@@ -157,7 +165,7 @@ std::optional<Corridor::Door> Corridor::passed(glm::dvec2 place)
 {
     for (int i = 0; i < doorCount; ++i)
     {
-        if (place.x * doorSide[i] > corridorHalf.x + 0.05)
+        if (place.x * doorSide[i] > corridorHalf.x)
         {
             return static_cast<Door>(i);
         }

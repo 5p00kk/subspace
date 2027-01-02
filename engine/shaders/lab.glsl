@@ -6,6 +6,10 @@ uniform vec3 sunDirection;  // towards the lamps
 uniform float pixelAngle;   // radians that one pixel covers
 uniform float doorOpen;     // the same for the door
 
+// How much we see of the corridor at the last place that was painted. It has been drawn already.
+float beyondDoor = 0.0;
+const vec3 corridorPaint = vec3(0.70, 0.71, 0.72);  // where a mirror shows it
+
 struct LabHit
 {
     float distance;
@@ -95,7 +99,7 @@ float fineNoise(vec2 place)
     return 0.5 * softNoise(place) + 0.5 * softNoise(place * 2.7 + 5.0);
 }
 
-// The door slides open to both sides, and behind it is nothing but the dark. There is another one like it in sliding_door.glsl.
+// The door slides open to both sides. There is another one like it in sliding_door.glsl.
 void addDoor(vec2 place, float pixel, inout vec3 color, inout float gloss)
 {
     const vec2 size = vec2(1.15, 1.45);  // half its width and height
@@ -118,7 +122,8 @@ void addDoor(vec2 place, float pixel, inout vec3 color, inout float gloss)
         metal *= 1.0 - 0.45 * exp(-14.0 * max(size.x - abs(middle.x), 0.0)) - 0.35 * exp(-14.0 * max(size.y - middle.y, 0.0));
 
         float shut = doorOpen > 0.0 ? smoothstep(-pixel, pixel, slid) : 1.0;
-        color = mix(color, metal * shut, leaf);
+        color = mix(color, mix(corridorPaint, metal, shut), leaf);
+        beyondDoor = leaf * (1.0 - shut);
         gloss = mix(gloss, 0.35 * shut, leaf);
     }
 }

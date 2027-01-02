@@ -155,7 +155,12 @@ bool isNearLabDoor(const Camera& camera)
 
 bool isThroughLabDoor(const Camera& camera)
 {
-    return camera.geometry() == Geometry::Flat && camera.floorOffset().z > 8.05;
+    return camera.geometry() == Geometry::Flat && camera.floorOffset().z > 8.0;
+}
+
+DoorPlace labDoorPlace()
+{
+    return {{0.0, 8.0}, {0.0, 1.0}};
 }
 
 Camera enteringLab()

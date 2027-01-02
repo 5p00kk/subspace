@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/core/camera.hpp"
+#include "engine/core/door_place.hpp"
 #include "engine/core/empty_vertices.hpp"
 #include "engine/core/gl.hpp"
 #include "engine/core/look.hpp"
@@ -21,7 +22,8 @@ struct MoldColor
 };
 
 // A dim room without windows. A slime mold lives on the big screen ahead, along -z, which gives most of
-// the light, and an old computer controls it. Only in flat space, in units.
+// the light, and an old computer controls it. It really grows in a dish on a small desk, and the screen shows what the camera
+// above it sees. Only in flat space, in units.
 class PhysarumLab
 {
 public:
@@ -38,16 +40,22 @@ public:
 
     // Where the computer stands, see terminal.hpp for how to use it.
     static Tree computer();
+    static Tree desk();
 
     // "mold" is what the big screen shows, see Physarum::picture(), and "computerScreen" the small one. Only the green
-    // of that counts. Both need mipmaps. "dimmed" is how dark it gets around the big screen, from 0 to 1.
-    void draw(const Camera& camera, GLuint mold, const MoldColor& color, GLuint computerScreen, int width, int height, float dimmed = 0.0f, float doorOpen = 0.0f);
+    // of that counts. Both need mipmaps. "dimmed" is how dark it gets around the big screen, from 0 to 1. With "overCorridor" the
+    // picture already has what we see through the open door, and it stays there.
+    void draw(const Camera& camera, GLuint mold, const MoldColor& color, GLuint computerScreen, int width, int height, float dimmed = 0.0f, float doorOpen = 0.0f, bool overCorridor = false);
+
+    // How far the computer and the camera are switched on, from 0 to 1.
+    void setPower(float share);
 
     // The nearest place where we can walk. The door is behind us when we look at the screen. If it is open, from 0 to 1, that
     // leads a little way into it.
     static glm::dvec2 walkable(glm::dvec2 place, float doorOpen = 0.0f);
     static bool isNearDoor(glm::dvec2 place);
     static bool isThroughDoor(glm::dvec2 place);
+    static DoorPlace doorPlace();
 
     // Someone who has just come in.
     static Camera entering();
@@ -55,8 +63,14 @@ public:
 private:
     LookProgram programs;
     LookProgram computerPrograms;
+    LookProgram deskPrograms;
     Mesh computerMesh;
+    Mesh deskMesh;
+    Mesh glassMesh;
+    Mesh cordMesh;
+    Mesh cordShadowMesh;
     EmptyVertices emptyVertices;
+    float power = 1.0f;
 };
 
 } // namespace engine

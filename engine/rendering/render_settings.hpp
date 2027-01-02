@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/core/door_place.hpp"
 #include "engine/core/look.hpp"
 #include "engine/core/space.hpp"
 #include "engine/core/whirlpool.hpp"
@@ -7,6 +8,7 @@
 #include <glm/glm.hpp>
 
 #include <array>
+#include <optional>
 
 namespace engine
 {
@@ -27,6 +29,8 @@ struct RenderSettings
 
     // What we can use in the lab and the dark, see lab.hpp
     float doorOpen = 0.0f;  // from 0 to 1, how far the lab's door is open
+    bool overCorridor = false;  // what we see through it is in the picture already, and stays there
+    std::optional<PictureArea> area;  // only draw there, as we look in from the corridor
     float cordGlow = 0.0f;  // the same for how brightly the cord in the dark shines; at least as much as the mold
     float cordPull = 0.0f;  // units it is pulled down
 

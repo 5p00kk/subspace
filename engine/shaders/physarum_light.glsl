@@ -12,6 +12,10 @@ const vec3 lampColor = vec3(0.62, 0.80, 1.0);
 
 vec3 moldColor(float amount)
 {
+    if (moldSome == vec3(0.0) && moldMost == vec3(0.0))
+    {
+        return moldEmpty;  // nothing grows yet
+    }
     float square = amount * amount;
     return moldEmpty * (1.0 - amount) * (1.0 - amount) + moldSome * amount * sqrt(amount) + moldMost * square * square;
 }

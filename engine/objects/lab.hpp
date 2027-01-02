@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/core/camera.hpp"
+#include "engine/core/door_place.hpp"
 #include "engine/core/mesh.hpp"
 #include "engine/objects/tree_model.hpp"
 
@@ -25,6 +26,7 @@ void stayInLab(Camera& camera, float doorOpen = 0.0f);
 // Whether we are near the door of the flat lab, and whether we have gone through it.
 bool isNearLabDoor(const Camera& camera);
 bool isThroughLabDoor(const Camera& camera);
+DoorPlace labDoorPlace();
 
 // Someone who has just come in through it.
 Camera enteringLab();

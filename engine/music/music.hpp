@@ -55,7 +55,7 @@ public:
     // The plug is pulled: it crackles, and all that is heard slows down like a tape until it stands still, and a relay lets go. What comes then is silence, if
     // the music is hushed by then.
     void playWindDown(float volume);
-    static constexpr double timeToStop = 3.2;  // seconds
+    static constexpr double timeToStop = 1.4;  // seconds
 
     // The computer comes on, or goes off.
     void playBeep(bool on, float volume);

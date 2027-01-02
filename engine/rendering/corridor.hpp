@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/core/camera.hpp"
+#include "engine/core/door_place.hpp"
 #include "engine/core/empty_vertices.hpp"
 #include "engine/core/look.hpp"
 #include "engine/objects/curtain.hpp"
@@ -14,7 +15,7 @@
 namespace engine
 {
 
-// A long, dim corridor along z, with a door on each side and a sign of small lamps at each. Somewhere on its walls is a light
+// A long, white corridor along z, with a door on each side and a small plate beside each. Somewhere on its walls is a light
 // switch, and a curtain can hang at the far end. Only in flat space, in units.
 class Corridor
 {
@@ -45,6 +46,7 @@ public:
 
     Corridor();
 
+    // Where a door is open, what is in the picture already stays there: the room behind it.
     void draw(const Camera& camera, const State& state, int width, int height);
 
     // Somewhere else each time, but near the far end and not at a door.
@@ -58,6 +60,8 @@ public:
 
     // At one end, with everything ahead of us.
     static Camera start();
+
+    static DoorPlace doorPlace(Door door);
 
     // Someone who has just come out of a door.
     static Camera comingFrom(Door door);
