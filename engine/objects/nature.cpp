@@ -76,6 +76,10 @@ Nature::Nature(const std::vector<Tree>& trees, const std::vector<TreeModel>& tre
         {
             models.back().mold.upload(model.mold);
         }
+        if (look == Look::Glitch)
+        {
+            models.back().drawing.upload(model.drawing);
+        }
         vertices.insert(vertices.end(), model.mesh.vertices.begin(), model.mesh.vertices.end());
     }
     for (const Tree& tree : placed)
@@ -157,6 +161,10 @@ int Nature::shadowPasses() const
 
 void Nature::prepare(Geometry geometry)
 {
+    if (look == Look::Glitch)
+    {
+        return;
+    }
     Sunlight& light = sunlightIn(geometry);
     if (light.shadow == 0 || light.treeLight == 0)
     {
@@ -179,6 +187,10 @@ void Nature::prepare(Geometry geometry)
 
 bool Nature::prepareABit(Geometry geometry)
 {
+    if (look == Look::Glitch)
+    {
+        return true;  // there is no light
+    }
     Sunlight& light = sunlightIn(geometry);
     if (light.shadow != 0 && light.treeLight != 0)
     {
@@ -502,6 +514,11 @@ const std::vector<Tree>& Nature::trees() const
 const TerminalState& Nature::terminalState() const
 {
     return terminals;
+}
+
+const LineMesh& Nature::drawing(std::size_t index) const
+{
+    return models[static_cast<std::size_t>(placed[index].model)].drawing;
 }
 
 TreeKind Nature::kind(std::size_t index) const

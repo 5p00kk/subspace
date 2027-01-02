@@ -5,6 +5,7 @@
 #include "engine/core/walker.hpp"
 #include "engine/objects/ground_textures.hpp"
 #include "engine/objects/hands.hpp"
+#include "engine/objects/line_painter.hpp"
 #include "engine/objects/mold_painter.hpp"
 #include "engine/objects/nature.hpp"
 #include "engine/rendering/cloud_breaks.hpp"
@@ -121,6 +122,7 @@ private:
     };
     std::optional<Next> next;
     MoldPainter moldPainter;
+    LinePainter linePainter;
     RasterRenderer rasterRenderer;
     RayRenderer rayRenderer;
     Hands hands;

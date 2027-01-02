@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/core/mesh_data.hpp"
+#include "engine/objects/line_drawing.hpp"
 #include "engine/objects/mold.hpp"
 
 #include <glm/glm.hpp>
@@ -36,6 +37,9 @@ struct TreeModel
     std::vector<RayNode> nodes;  // the first one holds the whole tree
     glm::vec3 crownCenter{0.0f};
     float crownRadius = 1.0f;
+
+    // A plant as the glitch look shows it. Only made by growPlant().
+    LineDrawing drawing = {};
 
     // A tree of mold has only this. Only drawn in the dark look, and rays do not see it.
     Mold mold = {};

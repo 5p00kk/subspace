@@ -16,7 +16,8 @@ enum class Ground
     Soft,   // hardly to be heard
     Carpet,  // a thick one: a dull thump, and the fibres that give way
     Dust,    // on the moon: fine and deep, and heard through a space suit
-    Snow     // cold and dry: it is pressed together, and scratches and creaks
+    Snow,    // cold and dry: it is pressed together, and scratches and creaks
+    Grid     // nothing but lines: the step on tiles, on a cheap synthesizer
 };
 
 // The sound of our own feet, kept quiet: we hear a lot of it. No two steps are the same.
@@ -46,6 +47,10 @@ private:
     float pitch = 1.0f;       // these two differ a little with every step
     float toeDelay = 0.07f;   // seconds from the heel to the toes
     float grain = 0.0f;
+    float note = 1.0f;        // the last four are only for the grid
+    float heldNoise = 0.0f;
+    float round = 0.0f;
+    bool stutters = false;
     float low = 0.0f;
     float high[2] = {};
     double turn = 0.0;

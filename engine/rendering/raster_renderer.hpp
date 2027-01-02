@@ -8,6 +8,7 @@
 #include "engine/core/mesh.hpp"
 #include "engine/core/painting.hpp"
 #include "engine/core/view.hpp"
+#include "engine/objects/line_painter.hpp"
 #include "engine/objects/mold_painter.hpp"
 #include "engine/objects/mountain_land.hpp"
 #include "engine/objects/nature.hpp"
@@ -26,8 +27,8 @@ namespace engine
 class RasterRenderer
 {
 public:
-    // Keeps a reference to "painter".
-    RasterRenderer(const std::vector<Box>& boxes, MoldPainter& painter);
+    // Keeps references to both painters.
+    RasterRenderer(const std::vector<Box>& boxes, MoldPainter& moldPainter, LinePainter& linePainter);
     ~RasterRenderer();
     RasterRenderer(const RasterRenderer&) = delete;
     RasterRenderer& operator=(const RasterRenderer&) = delete;
@@ -64,6 +65,7 @@ private:
         Mesh startTile;
         Mesh tile;
         Mesh solidTile;
+        LineMesh lineTile;  // for the glitch look
         std::vector<glm::dmat4> tileModels;
     };
 
@@ -102,6 +104,7 @@ private:
     void drawCurvedLab(const Frame& frame);
     void drawSparks(const Frame& frame, int width);  // out of the socket of a terminal
     void drawMold(const Frame& frame);
+    void drawLines(const Frame& frame, const World& world, int width);  // all of the glitch look
     void drawMoonSky(const Frame& frame);
     void drawMoonLand(const Frame& frame);
     void drawMountain(const Frame& frame);
@@ -114,6 +117,7 @@ private:
     static void setSight(GLuint program, const Frame& frame);
     void drawBackground();
 
+    LinePainter& linePainter;
     LookProgram simplePrograms;
     LookProgram sandPrograms;
     LookProgram treePrograms;

@@ -722,6 +722,37 @@ void placeLeaves(const std::vector<Joint>& joints, const Chart& chart, float len
 
 } // namespace
 
+// Stems are this much thinner here than in the other looks, so that they stay lines.
+static const float lineShare = 0.16f;
+
+// Only the middle of every stem, and a dot on a short stalk for every leaf.
+static LineDrawing drawPlant(const std::vector<Joint>& joints, const Chart& chart, float leafLength)
+{
+    LineDrawing drawing;
+    int highest = 1;
+    for (const Joint& joint : joints)
+    {
+        highest = std::max(highest, joint.order);
+    }
+    for (std::size_t i = 0; i < joints.size(); ++i)
+    {
+        const Joint& joint = joints[i];
+        if (i > 0)
+        {
+            // Twigs are a bit darker, or a dense crown would be one white patch.
+            const float light = glm::mix(0.6f, 1.0f, static_cast<float>(joint.order - 1) / static_cast<float>(std::max(highest - 1, 1)));
+            drawing.lines.push_back({glm::vec4(joints[joint.parent].position, 1.0f), glm::vec4(joint.position, 1.0f), light, lineShare * joint.radius});
+        }
+        for (const LeafPlace& leaf : joint.leaves)
+        {
+            const glm::vec3 place = joint.position + chart.shrink(joint.position, 0.5f * leafLength * leaf.direction);
+            drawing.lines.push_back({glm::vec4(joint.position, 1.0f), glm::vec4(place, 1.0f), 0.6f});
+            drawing.dots.push_back({place, 0.015f * leafLength});
+        }
+    }
+    return drawing;
+}
+
 std::string expand(const LSystem& system)
 {
     std::string orders = system.axiom;
@@ -782,7 +813,7 @@ static Plant makePlant(const LSystem& system, const Chart& chart)
         throw std::runtime_error("the plant gets too big, try a shorter F");
     }
     const float thickest = system.thickness * plant.size;
-    setThickness(plant.joints, thickest, std::min(0.00133f * plant.size, thickest));
+    setThickness(plant.joints, thickest, 0.095f * thickest);  // so all of it scales, down to the last twigs
     return plant;
 }
 
@@ -793,6 +824,8 @@ TreeModel growPlant(const LSystem& system, Geometry geometry)
     TreeModel model;
     model.mesh = StemBuilder(plant.joints, chart).build();
     placeLeaves(plant.joints, chart, system.leafSize * plant.size, model);
+    model.drawing = drawPlant(plant.joints, chart, system.leafSize * plant.size);
+    model.drawing.boldness = system.thickness / LSystem().thickness;
     model.nodes = sortForRays(model.mesh);
     return model;
 }

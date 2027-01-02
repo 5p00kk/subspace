@@ -152,8 +152,12 @@ LSystem randomPlant(std::mt19937& random, RandomKind kind)
 std::vector<Tree> plantPlaces(Look look)
 {
     const glm::vec3 green(0.085f, 0.165f, 0.030f);
-    const float ground = look == Look::Dark ? 0.0f : look == Look::Lab ? labPlanterTop : groundIn(look)(0.0f, 0.0f);
+    const float ground = look == Look::Dark || look == Look::Glitch ? 0.0f : look == Look::Lab ? labPlanterTop : groundIn(look)(0.0f, 0.0f);
     std::vector<Tree> places = {{{0.0f, ground - 0.08f, 0.0f}, 0.0f, 1.0f, 0, green}};
+    if (look == Look::Glitch)
+    {
+        places.front().position.y = ground;  // the floor would not hide what is below it
+    }
     places.push_back(terminalPlace(look));
     if (look == Look::Dark)
     {
@@ -165,7 +169,7 @@ std::vector<Tree> plantPlaces(Look look)
 Tree terminalPlace(Look look)
 {
     const glm::vec2 beside(3.9f, 2.2f);  // it faces where we start
-    const float floor = isRoom(look) ? 0.0f : groundIn(look)(beside.x, beside.y) - 0.03f;
+    const float floor = isRoom(look) || look == Look::Glitch ? 0.0f : groundIn(look)(beside.x, beside.y) - 0.03f;
     const glm::vec3 leaves = look == Look::Pretty ? glm::vec3(0.300f, 0.205f, 0.085f) : glm::vec3(0.075f, 0.150f, 0.028f);  // dry in the desert
     return {{beside.x, floor, beside.y}, -0.68f, 1.0f, look == Look::Dark ? 2 : 1, leaves};
 }

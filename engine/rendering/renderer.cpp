@@ -25,9 +25,9 @@ Renderer::Renderer(Scene newScene)
       dunes(std::async(std::launch::async, makeGroundMap, Look::Pretty)),
       craters(std::async(std::launch::async, makeGroundMap, Look::Moon)),
       mountain(std::async(std::launch::async, makeGroundMap, Look::Mountain)),
-      rasterRenderer(scene.boxes, moldPainter),
+      rasterRenderer(scene.boxes, moldPainter, linePainter),
       rayRenderer(scene.boxes),
-      hands(moldPainter)
+      hands(moldPainter, linePainter)
 {
     if (scene.treeModels.empty())
     {

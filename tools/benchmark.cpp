@@ -113,6 +113,7 @@ static void measurePlants(const Output& output)
                            {"jungle", Look::Jungle, Growth::Tree},
                            {"moon", Look::Moon, Growth::Tree},
                            {"mountain", Look::Mountain, Growth::Tree},
+                           {"glitch", Look::Glitch, Growth::Tree},
                            {"mold", Look::Dark, Growth::Mold}};
     for (const Place& place : places)
     {
