@@ -32,14 +32,14 @@ private:
     void moveCamera(engine::Camera& camera, const engine::RenderSettings& picture, double aspect) const;
 
     // Seconds. First since the key, and then since the computer starts again.
-    static constexpr double timeToZoom = 0.8;
+    static constexpr double timeToZoom = 0.5;
     static constexpr double screenShare = 0.72;  // of the height of our view
     static constexpr double timeToCut = engine::Music::timeToCut + engine::Music::delay;
     static constexpr double timeToCollapse = 0.22;
-    static constexpr double timeToChange = timeToCut + 0.40;
-    static constexpr double timeToLoad = 1.8;  // a bit more than the slowest place needs
-    static constexpr double timeToRead = 1.40;
-    static constexpr double timeToLeave = 1.00;
+    static constexpr double timeToChange = timeToCut + 0.26;
+    static constexpr double timeToLoad = 0.35;  // once the place is there, only so that the bar is seen
+    static constexpr double timeToRead = 0.85;
+    static constexpr double timeToLeave = 0.60;
 
     bool isOn = false;
     bool changed = false;

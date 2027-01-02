@@ -40,8 +40,9 @@ public:
     // geometryOf(settings.space).
     void draw(const Camera& camera, const RenderSettings& settings, int width, int height);
 
-    // Some looks take seconds to make when they are first used. This begins early, in the background.
-    void prepare(Look look);
+    // For a look that we are about to go to, with these trees but the same models. It is made ready bit by bit over the next
+    // frames, while the old one is still shown, and setTrees() without models then takes what is there.
+    void prepare(Look look, std::vector<Tree> trees, Space space);
 
     // Changes which trees there are, from the next frame on. Without models of your own, they
     // choose from the same ones as before. The light on the trees is worked out anew, so this
@@ -121,6 +122,8 @@ private:
         bool ready = false;
     };
     std::optional<Next> next;
+    std::optional<Next> ahead;  // see prepare(). It has no models of its own
+    void prepareABit(Next& wanted, const std::vector<TreeModel>& models, bool showTerminals);
     MoldPainter moldPainter;
     LinePainter linePainter;
     RasterRenderer rasterRenderer;

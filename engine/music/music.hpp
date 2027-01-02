@@ -47,10 +47,10 @@ public:
     // another buzz in which it winds down. Then it all stops with a clunk. What comes then is silence,
     // if the music is hushed by then.
     void playBreakdown(float volume);
-    static constexpr double firstBuzz = 0.76;  // seconds after the start
-    static constexpr double firstBuzzEnd = 1.08;
-    static constexpr double secondBuzz = 1.52;
-    static constexpr double timeToCut = 1.88;
+    static constexpr double firstBuzz = 0.40;  // seconds after the start
+    static constexpr double firstBuzzEnd = 0.58;
+    static constexpr double secondBuzz = 0.76;
+    static constexpr double timeToCut = 1.02;
 
     // The plug is pulled: it crackles, and all that is heard slows down like a tape until it stands still, and a relay lets go. What comes then is silence, if
     // the music is hushed by then.

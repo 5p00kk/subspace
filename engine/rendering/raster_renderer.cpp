@@ -10,6 +10,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <iterator>
 #include <stdexcept>
@@ -786,8 +787,18 @@ void RasterRenderer::drawCurvedLab(const Frame& frame)
     glDisable(GL_CULL_FACE);
 }
 
-void RasterRenderer::prepare(Look look, Geometry geometry)
+template <typename T>
+static bool isMade(const std::future<T>& thing)
 {
+    return !thing.valid() || thing.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+}
+
+bool RasterRenderer::prepare(Look look, Geometry geometry)
+{
+    if ((look == Look::Moon && !isMade(moonMeshes)) || (look == Look::Mountain && !(isMade(mountainMeshes) && isMade(cloudMap))))
+    {
+        return false;
+    }
     World& world = geometry == Geometry::Flat ? flatWorld : hyperbolicWorld;
     if (look == Look::Lab)
     {
@@ -809,6 +820,7 @@ void RasterRenderer::prepare(Look look, Geometry geometry)
     {
         world.rocks = makeRockObjects(geometry);
     }
+    return true;
 }
 
 void RasterRenderer::drawSparks(const Frame& frame, int width)

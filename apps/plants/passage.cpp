@@ -76,7 +76,7 @@ void Passage::show(Camera& camera, double aspect, RenderSettings& picture, Termi
     if (arrived)
     {
         const double awake = sinceStart - Music::delay;
-        picture.blackAround = static_cast<float>(1.0 - glm::smoothstep(timeToRead - 0.20, timeToRead + 0.52, sinceStart) + 1.0 - glm::smoothstep(0.0, 0.30, awake));
+        picture.blackAround = static_cast<float>(1.0 - glm::smoothstep(timeToRead - 0.15, timeToRead + 0.35, sinceStart) + 1.0 - glm::smoothstep(0.0, 0.30, awake));
         terminals.alone = std::min(picture.blackAround, 1.0f);
         terminals.glitch = static_cast<float>(0.4 * (1.0 - glm::smoothstep(0.05, 0.45, awake)));
         terminals.power = static_cast<float>(glm::smoothstep(0.0, 0.22, awake));
