@@ -234,7 +234,7 @@ void addWeeds(MeshData& mesh)
 
 } // namespace
 
-static MeshData makeCase(bool withColouredKeys)
+static MeshData makeCase(bool withColouredKeys, bool withPost = true)
 {
     Builder builder;
     using Rectangle = Builder::Rectangle;
@@ -290,8 +290,11 @@ static MeshData makeCase(bool withColouredKeys)
     {
         return v + glm::vec3(0.0f, 0.0f, -0.08f);
     };
-    builder.addBox({0.085f, 1.05f, 0.07f}, 0.015f, steel, onGround);
-    builder.addBox({0.24f, 0.10f, 0.20f}, 0.03f, steel, onGround);
+    if (withPost)
+    {
+        builder.addBox({0.085f, 1.05f, 0.07f}, 0.015f, steel, onGround);
+        builder.addBox({0.24f, 0.10f, 0.20f}, 0.03f, steel, onGround);
+    }
     const std::size_t first = builder.mesh.vertices.size();
     const std::vector<glm::vec3> path = cablePath();
     builder.addTube(path, 0.020f, rubber);
@@ -310,7 +313,7 @@ static MeshData makeCase(bool withColouredKeys)
 
 MeshData makeCleanTerminal()
 {
-    return makeCase(false);
+    return makeCase(false, false);
 }
 
 TreeModel makeTerminal()

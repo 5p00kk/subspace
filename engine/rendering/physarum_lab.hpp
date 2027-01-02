@@ -10,6 +10,9 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
+#include <string_view>
+
 namespace engine
 {
 
@@ -53,6 +56,11 @@ public:
     // How far someone has come to read the computer's screen, from 0 to 1. It bulges less then.
     void setNearScreen(float share);
 
+    // The radio beside the computer. Its display shows a name of up to 8 capital letters, and is off without one. "glow" is from 0 to 1, for when
+    // someone looks at it.
+    static glm::dvec3 radio();
+    void setRadio(std::string_view name, float glow);
+
     // The nearest place where we can walk. The door is behind us when we look at the screen. If it is open, from 0 to 1, that
     // leads a little way into it.
     static glm::dvec2 walkable(glm::dvec2 place, float doorOpen = 0.0f);
@@ -70,11 +78,16 @@ private:
     Mesh computerMesh;
     Mesh deskMesh;
     Mesh glassMesh;
+    Mesh radioMesh;
+    Mesh computerDeskMesh;
     Mesh cordMesh;
     Mesh cordShadowMesh;
     EmptyVertices emptyVertices;
     float power = 1.0f;
     float nearScreen = 0.0f;
+    std::array<int, 48> radioColumns{};  // of dots on its display, with one bit for each, from the top down
+    bool radioIsOn = false;
+    float radioGlow = 0.0f;
 };
 
 } // namespace engine
