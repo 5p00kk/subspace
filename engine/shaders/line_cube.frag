@@ -34,5 +34,5 @@ void main()
     float stripe = floor(place.y * 23.0);
     place.x += step(1.0 - 0.5 * screenGlitch, randomIn(vec2(stripe, moment))) * screenGlitch * 0.3 * (randomIn(vec2(stripe, moment + 40.0)) - 0.5);
     float text = textureLod(screenPicture, place, max(log2(max(wide.x, wide.y)), 0.0)).g;
-    outColor.rgb = vec3(min(1.15 * text, 1.0));
+    outColor.rgb = vec3(0.95 * pow(max(text, 0.0), 0.65));  // so that the dim words are easy to read too
 }
