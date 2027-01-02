@@ -85,7 +85,8 @@ static double frequencyOf(int note)
 
 MusicSynth::MusicSynth(unsigned seed)
     : random(seed),
-      breakBeat(seed + 1)
+      breakBeat(seed + 1),
+      machine(seed + 2)
 {
     // Few and weak overtones make a soft, warm sound.
     const int size = 2048;
@@ -134,6 +135,7 @@ void MusicSynth::setMood(Mood newMood)
         nextBowlTime = time + 2.0;
         nextGongTime = time + 24.0;
         callsLeft = 0;
+        beepsLeft = 0;
         synthStep = 0;
         nextStepTime = time;
     }
@@ -240,7 +242,21 @@ void MusicSynth::chooseMelody()
         nextPluckTime = time + synthStepSeconds * (between(0.0f, 1.0f) < 0.65f ? 4.0 : 14.0) - 0.01;
         return;
     }
-    startPluck(notes[melodyStep], between(0.45f, 1.0f));
+    if (mood == Mood::Broken)
+    {
+        Beep& beep = beeps[nextBeep];
+        nextBeep = (nextBeep + 1) % beeps.size();
+        beep.step = frequencyOf(notes[melodyStep]) * secondsPerSample;
+        beep.time = 0.0f;
+        beep.level = between(0.45f, 1.0f);
+        beep.pan = between(0.2f, 0.8f);
+        beepsLeft = between(0.0f, 1.0f) < 0.22f ? std::uniform_int_distribution<int>(2, 4)(random) : 0;
+        nextBeepTime = time + 0.11;
+    }
+    else
+    {
+        startPluck(notes[melodyStep], between(0.45f, 1.0f));
+    }
     nextPluckTime = time + static_cast<double>(between(0.0f, 1.0f) < 0.45f ? between(0.45f, 1.1f)
                                                                          : between(2.5f, 6.5f)) *
                            (gloomy ? 2.2 : 1.0);
@@ -280,6 +296,8 @@ MusicSynth::Stereo MusicSynth::playChords()
 {
     Stereo out;
     float saws[2] = {};
+    float squares[2] = {};
+    const double squareWidth = 0.5 + 0.22 * std::sin(twoPi * time / 7.0);
     for (Chord& chord : chords)
     {
         const float change = static_cast<float>(secondsPerSample) / (mood == Mood::Synthetic ? 0.8f : (mood == Mood::Velvet ? 1.8f : (mood == Mood::Temple ? 8.0f : chordFade)));
@@ -300,6 +318,11 @@ MusicSynth::Stereo MusicSynth::playChords()
             {
                 saws[0] += loudness * sawAt(tone.phase[0], tone.step[0]);
                 saws[1] += loudness * sawAt(tone.phase[1], tone.step[1]);
+            }
+            if (broken > 0.0f)
+            {
+                squares[0] += loudness * pulseAt(tone.phase[0], tone.step[0], squareWidth);
+                squares[1] += loudness * pulseAt(tone.phase[1], tone.step[1], squareWidth);
             }
             tone.phase[0] = std::fmod(tone.phase[0] + tone.step[0], 1.0);
             tone.phase[1] = std::fmod(tone.phase[1] + tone.step[1], 1.0);
@@ -336,6 +359,19 @@ MusicSynth::Stereo MusicSynth::playChords()
         }
         out.left += synthetic * (0.95f * duck * padState[0][1] - out.left);
         out.right += synthetic * (0.95f * duck * padState[1][1] - out.right);
+    }
+
+    // For the broken mood they are half square waves, behind a filter that slowly opens and closes.
+    if (broken > 0.0f)
+    {
+        const float cutoff = 0.15f + 0.08f * static_cast<float>(std::sin(twoPi * time / 31.0));
+        for (int ear = 0; ear < 2; ++ear)
+        {
+            squareState[ear][0] += cutoff * (squares[ear] - squareState[ear][0]);
+            squareState[ear][1] += cutoff * (squareState[ear][0] - squareState[ear][1]);
+        }
+        out.left += broken * (0.46f * squareState[0][1] - 0.72f * out.left);
+        out.right += broken * (0.46f * squareState[1][1] - 0.72f * out.right);
     }
 
     // The drone: a low D that breathes slowly under everything.
@@ -1032,6 +1068,44 @@ MusicSynth::Stereo MusicSynth::playTemple()
     return {temple * out.left, temple * out.right};
 }
 
+// The melody of the broken mood.
+MusicSynth::Stereo MusicSynth::playBroken()
+{
+    const float passed = static_cast<float>(secondsPerSample);
+    const float change = passed / 3.0f;
+    broken += std::clamp((mood == Mood::Broken ? 1.0f : 0.0f) - broken, -change, change);
+    if (broken <= 0.0f)
+    {
+        return {};
+    }
+    if (beepsLeft > 0 && time >= nextBeepTime)
+    {
+        // The same note once more, and weaker.
+        Beep& last = beeps[(nextBeep + beeps.size() - 1) % beeps.size()];
+        last.time = 0.0f;
+        last.level *= 0.72f;
+        --beepsLeft;
+        nextBeepTime += 0.11;
+    }
+    Stereo out;
+    for (Beep& beep : beeps)
+    {
+        if (beep.time > 4.0f)
+        {
+            continue;
+        }
+        beep.phase = std::fmod(beep.phase + beep.step, 1.0);
+        const float opening = 0.13f + 0.20f * std::exp(-beep.time / 0.15f);
+        beep.state[0] += opening * (pulseAt(beep.phase, beep.step, 0.5) - beep.state[0]);
+        beep.state[1] += opening * (beep.state[0] - beep.state[1]);
+        const float value = beep.level * beep.state[1] * std::min(beep.time / 0.006f, 1.0f) * std::exp(-beep.time / 0.55f);
+        beep.time += passed;
+        out.left += value * (1.0f - beep.pan);
+        out.right += value * beep.pan;
+    }
+    return {0.10f * broken * out.left, 0.10f * broken * out.right};
+}
+
 MusicSynth::Stereo MusicSynth::echo(Stereo input)
 {
     // Eight delays that feed each other. The mixing below keeps the total energy the
@@ -1084,16 +1158,25 @@ void MusicSynth::render(float* samples, std::size_t frames)
         const Stereo slow = playDeep();
         const Stereo smoky = playVelvet();
         const Stereo ringing = playTemple();
+        const Stereo beeping = playBroken();
         const Stereo drops = playPings();  // of all of them, so it comes after them
         const Stereo wet = {rainfall.left + drops.left, rainfall.right + drops.right};
-        const Stereo chord = quieter(playChords(), (1.0f - 0.4f * deep - 0.15f * rain) * chordGate * (1.0f - rain * std::min(0.9f * breakLoud, 0.5f)));  // leaves room for the rest
+        Stereo chord = quieter(playChords(), (1.0f - 0.4f * deep - 0.15f * rain) * chordGate * (1.0f - rain * std::min(0.9f * breakLoud, 0.5f)));  // leaves room for the rest
+
+        // The machine plays the chords and the melody of the broken mood. The echo after it stays whole, and fills the gaps.
+        if (broken > 0.0f)
+        {
+            Stereo played = {chord.left + 1.3f * beeping.left, chord.right + 1.3f * beeping.right};
+            machine.process(played.left, played.right);
+            chord = {(1.0f - broken) * chord.left + broken * played.left, (1.0f - broken) * chord.right + broken * played.right};
+        }
 
         // The amplifier of the guitar trembles.
         const float tremble = 1.0f - velvet * (0.36f + 0.36f * static_cast<float>(std::sin(twoPi * 5.1 * time)));
         const Stereo pluck = quieter(playPlucks(), tremble * (1.0f + 0.9f * velvet));
-        const Stereo wind = quieter(playWind(), (1.0f - synthetic) * (1.0f - velvet) * (1.0f - 0.5f * temple));  // there is none indoors
-        const Stereo far = echo({0.45f * chord.left + 0.9f * pluck.left + (0.25f + 1.1f * deep + 1.0f * velvet) * wet.left + 0.45f * synths.left + 0.16f * slow.left + 0.35f * smoky.left + 0.40f * ringing.left + 0.10f * drumming.left,
-                                 0.45f * chord.right + 0.9f * pluck.right + (0.25f + 1.1f * deep + 1.0f * velvet) * wet.right + 0.45f * synths.right + 0.16f * slow.right + 0.35f * smoky.right + 0.40f * ringing.right + 0.10f * drumming.right});
+        const Stereo wind = quieter(playWind(), (1.0f - synthetic) * (1.0f - velvet) * (1.0f - broken) * (1.0f - 0.5f * temple));  // there is none indoors
+        const Stereo far = echo({0.45f * chord.left + 0.9f * pluck.left + (0.25f + 1.1f * deep + 1.0f * velvet) * wet.left + 0.45f * synths.left + 0.16f * slow.left + 0.35f * smoky.left + 0.40f * ringing.left + 0.10f * drumming.left + 0.55f * beeping.left,
+                                 0.45f * chord.right + 0.9f * pluck.right + (0.25f + 1.1f * deep + 1.0f * velvet) * wet.right + 0.45f * synths.right + 0.16f * slow.right + 0.35f * smoky.right + 0.40f * ringing.right + 0.10f * drumming.right + 0.55f * beeping.right});
         const float loudness = (2.6f - 0.9f * synthetic - 0.8f * deep) * static_cast<float>(std::min(time / 4.0, 1.0));
         samples[2 * i] = std::tanh(loudness * (0.8f * chord.left + 0.6f * pluck.left + wind.left + wet.left + synths.left + slow.left + smoky.left + ringing.left + drumming.left + far.left));
         samples[2 * i + 1] =

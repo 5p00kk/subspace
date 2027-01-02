@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/music/break_beat.hpp"
+#include "engine/music/broken_machine.hpp"
 
 #include <array>
 #include <cstddef>
@@ -19,6 +20,7 @@ enum class Mood
     Deep,       // slow and dark: a bubbling synthesizer, a deep bass, soft drums and drops of water
     Velvet,     // a slow swing for the cinema: a trembling guitar and strings, and then a lonely trumpet
     Temple,     // slow, open chords, singing bowls, and now and then a deep gong
+    Broken,     // the calm mood on cheap synthesizers, played by a machine that fails now and then
     Room        // no music, only a fan and small glitches, see LabRoom
 };
 
@@ -105,6 +107,17 @@ private:
         bool rings = false;
     };
 
+    // One note of the melody in the broken mood, on a square wave.
+    struct Beep
+    {
+        double phase = 0.0;
+        double step = 0.0;
+        float time = 9.0f;  // seconds since it started
+        float level = 0.0f;
+        float pan = 0.5f;
+        float state[2] = {};
+    };
+
     float between(float low, float high);
     float toneAt(double phase) const;
     bool hasSilentChord() const;
@@ -124,6 +137,7 @@ private:
     Stereo playVelvet();
     void startVelvetStep();
     Stereo playTemple();
+    Stereo playBroken();
     void strike(float pitch, bool gong, float loudness);
     static Stereo quieter(Stereo sound, float share);
     void startSynthStep();
@@ -245,6 +259,15 @@ private:
     std::size_t nextBowl = 0;
     double nextBowlTime = 0.0;
     double nextGongTime = 0.0;
+
+    // The broken mood.
+    float broken = 0.0f;  // from 0 to 1, how much of it is heard
+    BrokenMachine machine;
+    std::array<Beep, 4> beeps;
+    std::size_t nextBeep = 0;
+    int beepsLeft = 0;    // the last note hangs, and comes again
+    double nextBeepTime = 0.0;
+    float squareState[2][2] = {};  // left and right
 
     std::vector<float> repeats[2];  // an echo on the beat, from ear to ear
     std::size_t repeatPosition = 0;

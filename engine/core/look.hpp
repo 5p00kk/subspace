@@ -19,9 +19,10 @@ enum class Look
     Lab,     // a closed white room with a planter in the middle
     Dark,    // night, where only mold gives light
     Moon,    // gray craters under a black sky, with an eclipse that never ends
-    Mountain  // a snowy top above the clouds in the morning, with a mandala of coloured powder
+    Mountain,  // a snowy top above the clouds in the morning, with a mandala of coloured powder
+    Glitch    // nothing but white lines on black
 };
-constexpr int lookCount = 8;
+constexpr int lookCount = 9;
 
 // The lab and the dark: small places for a single plant. They have a level floor and light
 // from above.
@@ -30,11 +31,11 @@ constexpr bool isRoom(Look look)
     return look == Look::Lab || look == Look::Dark;
 }
 
-// The lab, the moon and the mountain also exist in hyperbolic space but nowhere else, and the dark only in
+// The lab, the moon, the mountain and the glitch also exist in hyperbolic space but nowhere else, and the dark only in
 // flat space.
 constexpr bool existsIn(Look look, Space space)
 {
-    const bool anywhere = !isRoom(look) && look != Look::Moon && look != Look::Mountain;
+    const bool anywhere = !isRoom(look) && look != Look::Moon && look != Look::Mountain && look != Look::Glitch;
     return anywhere || space == Space::Flat || (look != Look::Dark && space == Space::Hyperbolic);
 }
 

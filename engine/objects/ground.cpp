@@ -59,7 +59,7 @@ GroundShape groundIn(Look look)
     {
         return GroundShape(mountainGround);
     }
-    return look == Look::Simple || isRoom(look) ? GroundShape() : GroundShape(groundHeight);
+    return look == Look::Simple || look == Look::Glitch || isRoom(look) ? GroundShape() : GroundShape(groundHeight);
 }
 
 GroundMap makeGroundMap(Look look)

@@ -28,6 +28,6 @@ From the `subspace` folder:
 ./run-nvidia.sh minimal      # the smallest example
 ```
 
-`plants` starts in the corridor. Add `lab1`, `lab2` or `cinema` to start right there.
+`plants` starts in the corridor. Add `lab1`, `lab2`, `cinema` or `glitch` to start right there.
 
 On other graphics cards, run `build/bin/hyperspace` and so on.

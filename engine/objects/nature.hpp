@@ -4,6 +4,7 @@
 #include "engine/core/gl.hpp"
 #include "engine/core/look.hpp"
 #include "engine/objects/ground_textures.hpp"
+#include "engine/objects/line_mesh.hpp"
 #include "engine/objects/mold_mesh.hpp"
 #include "engine/objects/moon_land.hpp"
 #include "engine/objects/terminal.hpp"
@@ -72,6 +73,9 @@ public:
     // Empty if the tree is not mold.
     const MoldMesh& mold(std::size_t index) const;
 
+    // Empty in all but the glitch look.
+    const LineMesh& drawing(std::size_t index) const;
+
     TreeKind kind(std::size_t index) const;
 
     const std::vector<Tree>& trees() const;
@@ -92,6 +96,7 @@ private:
         glm::vec3 low;  // box around it
         glm::vec3 high;
         MoldMesh mold = {};
+        LineMesh drawing = {};
     };
 
     // These trace many rays towards the sun once, so that drawing needs none.

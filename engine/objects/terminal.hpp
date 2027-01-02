@@ -9,6 +9,7 @@
 
 #include <array>
 #include <optional>
+#include <vector>
 
 namespace engine
 {
@@ -43,6 +44,18 @@ MeshData makeCleanTerminal();
 
 // How wide the screen is compared to its height.
 constexpr float terminalScreenShape = 340.0f / 267.0f;
+constexpr float terminalScreenHalf = 0.36f;  // half its height, in units
+
+// From the screen's own frame, with its middle at the origin and z towards us, to the terminal's.
+glm::vec3 besideScreen(const glm::vec3& place);
+
+// The boxes that its keyboard is made of, in the terminal's own frame: first the shelf, and then all keys.
+struct KeyboardBox
+{
+    std::array<glm::vec3, 8> corners;  // the last four are those of its top. One bit of the number for each of right, up and out
+    std::optional<int> key;            // one of the coloured ones, see aimsAtKey()
+};
+std::vector<KeyboardBox> keyboardBoxes();
 
 // Where on the screen of a terminal the middle of our view is: from (0, 0) at the upper left
 // to (1, 1). Beyond that we look past the screen. Empty if we are behind it or too far away to

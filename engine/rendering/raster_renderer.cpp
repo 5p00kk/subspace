@@ -10,6 +10,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <iterator>
 #include <stdexcept>
@@ -17,6 +18,27 @@
 
 namespace engine
 {
+
+// The floor of the glitch look, in short pieces that can follow space while it bends.
+static LineDrawing makeLineTile(Geometry geometry)
+{
+    const int pieces = static_cast<int>(tileSize);
+    const std::vector<Vertex> corners = makeFloorTile(geometry, false);
+    LineDrawing drawing;
+    for (std::size_t i = 0; i + 1 < corners.size(); i += 2)
+    {
+        const auto at = [&](int piece)
+        {
+            const glm::vec4 point = glm::mix(corners[i].position, corners[i + 1].position, static_cast<float>(piece) / static_cast<float>(pieces));
+            return geometry == Geometry::Hyperbolic ? point / std::sqrt(point.w * point.w - point.x * point.x - point.z * point.z) : point;
+        };
+        for (int piece = 0; piece < pieces; ++piece)
+        {
+            drawing.lines.push_back({at(piece), at(piece + 1), 0.55f});
+        }
+    }
+    return drawing;
+}
 
 static const float floorFadeEnd = 29.0f;  // units; the tiles reach a little farther
 
@@ -46,6 +68,7 @@ RasterRenderer::World RasterRenderer::makeWorld(Geometry geometry, const std::ve
     world.startTile = uploadMesh(makeFloorTile(geometry, true), GL_LINES);
     world.tile = uploadMesh(makeFloorTile(geometry, false), GL_LINES);
     world.solidTile = uploadMesh(makeSolidFloorTile(geometry));
+    world.lineTile.upload(makeLineTile(geometry));
     world.tileModels = placeFloorTiles(geometry, floorRadius);
     return world;
 }
@@ -75,8 +98,9 @@ void RasterRenderer::destroyWorld(World& world)
     destroyMesh(world.solidTile);
 }
 
-RasterRenderer::RasterRenderer(const std::vector<Box>& boxes, MoldPainter& painter)
-    : simplePrograms({"basic.vert"}, {"basic.frag"}),
+RasterRenderer::RasterRenderer(const std::vector<Box>& boxes, MoldPainter& newMoldPainter, LinePainter& newLinePainter)
+    : linePainter(newLinePainter),
+      simplePrograms({"basic.vert"}, {"basic.frag"}),
       sandPrograms({"project.glsl", "ground.glsl", "sand.vert"},
                    natureShader({"ash.glsl", "moss.glsl", "ground_color.glsl", "space.glsl", "sand.frag"})),
       treePrograms({"project.glsl", "plant_place.glsl", "tree.vert"}, natureShader({"space.glsl", "tree.frag"})),
@@ -101,7 +125,7 @@ RasterRenderer::RasterRenderer(const std::vector<Box>& boxes, MoldPainter& paint
       mountainCloudPrograms({"fullscreen.vert"}, {"look.glsl", "moon_noise.glsl", "mountain_air.glsl", "mountain_ray.glsl", "mountain_clouds.frag"}),
       mountainSkyPrograms({"fullscreen.vert"}, {"look.glsl", "mountain_air.glsl", "mountain_ray.glsl", "mountain_sky.frag"}),
       mountainFlakePrograms({"project.glsl", "mountain_flakes.vert"}, {"mountain_flakes.frag"}),
-      moldPainter(painter),
+      moldPainter(newMoldPainter),
       flatWorld(makeWorld(Geometry::Flat, boxes)),
       hyperbolicWorld(makeWorld(Geometry::Hyperbolic, boxes))
 {
@@ -126,7 +150,8 @@ void RasterRenderer::draw(const Camera& camera, const Nature* nature, const Rend
     const float aspect = static_cast<float>(width) / static_cast<float>(height);
 
     glViewport(0, 0, width, height);
-    glClearColor(skyColor.r, skyColor.g, skyColor.b, 1.0f);
+    const glm::vec3 behind = settings.look == Look::Glitch ? glm::vec3(0.0f) : skyColor;
+    glClearColor(behind.r, behind.g, behind.b, 1.0f);
     glClear(settings.overCorridor ? GL_DEPTH_BUFFER_BIT : GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);  // nearer surfaces hide farther ones
     const glm::dmat4 view = camera.view();
@@ -147,6 +172,11 @@ void RasterRenderer::draw(const Camera& camera, const Nature* nature, const Rend
         const ViewInWorld bent = viewInWorld(Geometry::Hyperbolic, frame.bentView, settings.look);
         frame.world.cameraSun = bent.cameraSun;
         frame.world.cameraUp = bent.cameraUp;
+    }
+    if (settings.look == Look::Glitch)
+    {
+        drawLines(frame, world, width);
+        return;
     }
     if (settings.look == Look::Mountain)
     {
@@ -221,6 +251,65 @@ void RasterRenderer::drawSimple(const World& world, const glm::dmat4& view,
         drawMesh(world.tile, world.tileModels[i]);
     }
     glDisable(GL_CULL_FACE);
+}
+
+void RasterRenderer::drawLines(const Frame& frame, const World& world, int width)
+{
+    LinePainter::Place place;
+    place.geometry = frame.geometry;
+    place.projection = frame.projection;
+    place.size = glm::vec2(static_cast<float>(width), static_cast<float>(frame.height));
+    place.bentRadius = frame.bentRadius;
+    place.bentView = glm::mat4(frame.bentView);
+
+    // What is solid comes first: it hides the lines behind it.
+    const auto drawEach = [&](const auto& draw)
+    {
+        for (std::size_t i = 0; i < frame.nature.trees().size(); ++i)
+        {
+            if (!isVisible(frame, i))
+            {
+                continue;
+            }
+            const Tree& tree = frame.nature.trees()[i];
+            const glm::dmat4& model = frame.nature.treeModels(frame.geometry)[i];
+            LinePainter::Place own = place;
+            own.model = glm::mat4(model);
+            own.modelView = glm::mat4(frame.view * model);
+            own.bentModelView = glm::mat4(frame.bentView * placeOnFloor(Geometry::Hyperbolic, static_cast<double>(frame.settings.bend) * glm::dvec3(tree.position)));
+            own.scale = tree.scale;
+            own.yaw = tree.yaw;
+            own.rigid = frame.nature.kind(i) != TreeKind::Plant;
+            draw(i, own);
+        }
+    };
+    drawEach([&](std::size_t i, const LinePainter::Place& own)
+    {
+        if (frame.nature.kind(i) == TreeKind::Terminal)
+        {
+            linePainter.drawTerminal(frame.nature.terminalState(), own);
+        }
+        linePainter.drawDots(frame.nature.drawing(i), own);
+    });
+
+    place.fadeEnd = floorFadeEnd;
+    for (const glm::dmat4& tile : world.tileModels)
+    {
+        // Tiles behind us, or too far away to see.
+        const glm::dmat4 toCamera = frame.view * tile;
+        const glm::dvec3 middle = offsetOf(frame.geometry, toCamera[3]);
+        if (glm::length(middle) > static_cast<double>(floorFadeEnd) + tileSize || (middle.z > tileSize && frame.bentRadius == 0.0f))
+        {
+            continue;
+        }
+        place.model = glm::mat4(tile);
+        place.modelView = glm::mat4(toCamera);
+        linePainter.drawLines(world.lineTile, place, 0.0009f);
+    }
+    drawEach([&](std::size_t i, const LinePainter::Place& own)
+    {
+        linePainter.drawLines(frame.nature.drawing(i), own, 0.0014f * frame.nature.drawing(i).boldness());
+    });
 }
 
 GLuint RasterRenderer::prepare(LookProgram& programs, const Frame& frame)
@@ -698,8 +787,18 @@ void RasterRenderer::drawCurvedLab(const Frame& frame)
     glDisable(GL_CULL_FACE);
 }
 
-void RasterRenderer::prepare(Look look, Geometry geometry)
+template <typename T>
+static bool isMade(const std::future<T>& thing)
 {
+    return !thing.valid() || thing.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+}
+
+bool RasterRenderer::prepare(Look look, Geometry geometry)
+{
+    if ((look == Look::Moon && !isMade(moonMeshes)) || (look == Look::Mountain && !(isMade(mountainMeshes) && isMade(cloudMap))))
+    {
+        return false;
+    }
     World& world = geometry == Geometry::Flat ? flatWorld : hyperbolicWorld;
     if (look == Look::Lab)
     {
@@ -721,6 +820,7 @@ void RasterRenderer::prepare(Look look, Geometry geometry)
     {
         world.rocks = makeRockObjects(geometry);
     }
+    return true;
 }
 
 void RasterRenderer::drawSparks(const Frame& frame, int width)

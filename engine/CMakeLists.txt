@@ -17,6 +17,7 @@ endfunction()
 
 add_engine_part(music
   music/break_beat.cpp
+  music/broken_machine.cpp
   music/camera_sound.cpp
   music/footsteps.cpp
   music/keyboard.cpp
@@ -64,6 +65,8 @@ add_engine_part(objects
   objects/hands.cpp
   objects/lab.cpp
   objects/leaf.cpp
+  objects/line_mesh.cpp
+  objects/line_painter.cpp
   objects/lsystem.cpp
   objects/mold.cpp
   objects/mold_desk.cpp

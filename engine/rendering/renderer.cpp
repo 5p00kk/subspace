@@ -25,9 +25,9 @@ Renderer::Renderer(Scene newScene)
       dunes(std::async(std::launch::async, makeGroundMap, Look::Pretty)),
       craters(std::async(std::launch::async, makeGroundMap, Look::Moon)),
       mountain(std::async(std::launch::async, makeGroundMap, Look::Mountain)),
-      rasterRenderer(scene.boxes, moldPainter),
+      rasterRenderer(scene.boxes, moldPainter, linePainter),
       rayRenderer(scene.boxes),
-      hands(moldPainter)
+      hands(moldPainter, linePainter)
 {
     if (scene.treeModels.empty())
     {
@@ -59,6 +59,7 @@ void Renderer::setTrees(std::vector<Tree> trees, std::vector<TreeModel> models)
     if (!models.empty())
     {
         scene.treeModels = std::move(models);
+        ahead.reset();  // it is made of the old ones
     }
 
     // Made again once a look needs them. Sand, sky and hands stay as they are.
@@ -66,6 +67,11 @@ void Renderer::setTrees(std::vector<Tree> trees, std::vector<TreeModel> models)
     {
         nature.reset();
     }
+    if (ahead)
+    {
+        natureOf(ahead->look) = std::move(ahead->nature);
+    }
+    ahead.reset();
 }
 
 std::unique_ptr<Nature>& Renderer::natureOf(Look look)
@@ -141,8 +147,13 @@ const Nature& Renderer::natureFor(const RenderSettings& settings, Geometry geome
     return *nature;
 }
 
-void Renderer::prepare(Look look)
+void Renderer::prepare(Look look, std::vector<Tree> trees, Space space)
 {
+    ahead.reset();
+    if (existsIn(look, space) && space != Space::Wind && space != Space::Morph)
+    {
+        ahead = Next{std::move(trees), {}, look, space, nullptr};
+    }
     if (look == Look::Moon)
     {
         rasterRenderer.prepareMoon();
@@ -150,6 +161,20 @@ void Renderer::prepare(Look look)
     if (look == Look::Mountain)
     {
         rasterRenderer.prepareMountain();
+    }
+}
+
+// One small job in every frame.
+void Renderer::prepareABit(Next& wanted, const std::vector<TreeModel>& models, bool showTerminals)
+{
+    if (!wanted.nature)
+    {
+        wanted.nature = std::make_unique<Nature>(wanted.trees, models, *ground, wanted.look);
+        wanted.nature->showTerminals(showTerminals);
+    }
+    else if (wanted.nature->prepareABit(geometryOf(wanted.space)))
+    {
+        wanted.ready = rasterRenderer.prepare(wanted.look, geometryOf(wanted.space));
     }
 }
 
@@ -255,18 +280,15 @@ void Renderer::draw(const Camera& camera, const RenderSettings& settings, int wi
         rasterRenderer.draw(camera, nature, settings, width, height);
     }
 
-    if (nature != nullptr && next)
+    if (nature != nullptr && (next || (ahead && !ahead->ready)))
     {
-        // One small job in every frame.
-        if (!next->nature)
+        if (next)
         {
-            next->nature = std::make_unique<Nature>(next->trees, next->models, *ground, next->look);
-            next->nature->showTerminals(settings.showTerminals);
+            prepareABit(*next, next->models, settings.showTerminals);
         }
-        else if (next->nature->prepareABit(geometryOf(next->space)))
+        else
         {
-            rasterRenderer.prepare(next->look, geometryOf(next->space));
-            next->ready = true;
+            prepareABit(*ahead, modelsFor(ahead->look), settings.showTerminals);
         }
         glViewport(0, 0, width, height);
         glEnable(GL_DEPTH_TEST);
