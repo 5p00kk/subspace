@@ -6,6 +6,7 @@
 #include <imgui.h>
 
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -92,8 +93,13 @@ ImU32 bright(float part);
 // Text that takes no input, at a place within the line.
 void write(float x, float y, float light, const char* text);
 
-// What goes on, on the last lines.
-void writeStatus(std::string text, const char* help);
+// Every screen looks the same: the computer's name and its pages on top, sections with a heading below, and what goes on in the last
+// line, with a key that helps at its end. tabs() returns the page that is open from now on.
+int tabs(const char* computer, std::span<const char* const> names, int open);
+void heading(const char* text);
+void writeStatus(std::string text, const char* key);
+constexpr float contentTop = 37.0f;
+constexpr float contentEnd = height - 32.0f;
 
 void line();
 void label(const char* text);
@@ -101,8 +107,15 @@ void label(const char* text);
 // A word to click. It is dark on light if it is chosen, or if we look at it.
 bool word(const char* text, bool chosen = false, bool last = false);
 
-// The same for the name of a page. The arrows pass it by, as there is another key for these.
-bool pageName(const char* text, bool chosen = false, bool last = false);
+// Puts the next word at the left edge, so that its letters are below those of the heading.
+void startRow();
+
+// One of some words, or off and on. True if that changed.
+bool choice(const char* name, std::span<const char* const> words, int& chosen);
+bool toggle(const char* name, bool& on);
+
+// Something to leaf through. Returns -1 or 1 for the one before or after it, or more if a key was held down.
+int stepper(const char* name, const char* text);
 
 // For widgets of your own: whether the keyboard is at the last item, and whether Enter was pressed there.
 struct Focus

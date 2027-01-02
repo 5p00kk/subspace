@@ -50,6 +50,11 @@ Tree PhysarumLab::desk()
     return {{-2.3f, 0.0f, 1.6f}, 0.55f, 1.0f, 0, glm::vec3(0.0f)};  // on the other side
 }
 
+void PhysarumLab::setNearScreen(float share)
+{
+    nearScreen = share;
+}
+
 void PhysarumLab::setPower(float share)
 {
     power = share;
@@ -83,6 +88,7 @@ void PhysarumLab::draw(const Camera& camera, GLuint mold, const MoldColor& color
     const GLuint computerProgram = prepare(computerPrograms);
     setUniform(computerProgram, "model", modelOf(place));
     setUniform(computerProgram, "power", power);
+    setUniform(computerProgram, "screenNear", nearScreen);
     setTexture(computerProgram, "screenPicture", 2, GL_TEXTURE_2D, computerScreen);
     computerMesh.draw();
 

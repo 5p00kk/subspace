@@ -4,6 +4,7 @@
 uniform vec3 eye;
 uniform sampler2D screenPicture;  // only its green counts
 uniform float power;  // from 0 for off to 1, and the picture opens up between that
+uniform float screenNear;  // from 0 to 1, how far someone has come to read it. The picture bulges less then
 
 in vec3 local;
 in vec3 worldPosition;
@@ -23,7 +24,7 @@ vec3 tubeLight(vec2 way)
 {
     vec2 wide = fwidth(way);
     vec2 p = 2.0 * way - 1.0;
-    p *= 1.0 + screenBulge * p.yx * p.yx;
+    p *= 1.0 + screenBulge * (1.0 - 0.5 * screenNear) * p.yx * p.yx;
     p.y /= max(smoothstep(0.25, 0.8, power), 0.01);
     if (power <= 0.0 || max(abs(p.x), abs(p.y)) > 1.0)
     {

@@ -56,7 +56,7 @@ private:
 
     // From our seat we look up at the screen, which would make it narrower at the top. Photographers
     // of tall houses have the same trouble. Like them we hold the camera level and move the lens up
-    // instead, and choose one that the photo just fits into. This fades away as we look elsewhere.
+    // instead, and choose one that the photo just fits into. Show::straight says how much, and it fades away as we look elsewhere.
     static Lens straightened(const Camera& camera, const Show& show, float aspect);
 
     struct SeatMesh

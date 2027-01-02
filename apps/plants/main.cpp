@@ -17,7 +17,7 @@
 // The small coloured keys on the terminal lead to other places. Pull the cable at the back of it in the lab, and
 // everything slows down and the lamps go out. A cord in the dark turns the light on again.
 //
-// Somewhere on the walls of the corridor is a light switch. It turns everything off, and then there is a
+// On the wall of the corridor, where a third lab would be, is a light switch. It turns everything off, and then there is a
 // curtain at the far end. It leads to a cinema that shows all photos and videos of the mold. Click the seat under the
 // lamp to sit down. F rests our view on the screen, and Esc frees it again. In between D deletes what we see, after a question.
 // The left and right buttons, the arrows and the wheel change the photo. Walking, while the view is free,
@@ -1001,7 +1001,7 @@ static void run(GLFWwindow* window, Start place)
             else if (panel.draw(app.settings, app.controls.steering, drawTimer.milliseconds(), gardener.message(), gardener.failed()))
             {
                 gardener.plant(design.plant());  // it grows once we are back
-                app.screen.changed = false;
+                app.screen.settle();
             }
             drawQuestion(width, height);
             glfwSwapBuffers(window);
@@ -1197,7 +1197,7 @@ static void run(GLFWwindow* window, Start place)
             else if (panel.draw(app.settings, app.controls.steering, drawTimer.milliseconds(), gardener.message(), gardener.failed()))
             {
                 gardener.plant(design.plant());  // it grows once we are back
-                app.screen.changed = false;
+                app.screen.settle();
             }
             drawQuestion(width, height);
             glfwSwapBuffers(window);
@@ -1206,10 +1206,20 @@ static void run(GLFWwindow* window, Start place)
 
         const Magic magic = gesture.update(input.seconds, app.leftSnap, app.rightSnap, renderer, music, app.settings.musicVolume);
         app.leftSnap = app.rightSnap = false;
-        if (apply(magic, design, app.screen, app.settings))
+        if (magic == Magic::Grow && app.screen.again && !app.screen.changed && !app.screen.surprise)
+        {
+            // Exactly the plant on the photo.
+            if (app.settings.growth == Growth::Tree)
+            {
+                app.settings.space = app.screen.again->space;
+            }
+            gardener.plant(design.plant());
+            app.screen.settle();
+        }
+        else if (apply(magic, design, app.screen, app.settings))
         {
             gardener.plant(design.plant());
-            app.screen.changed = false;
+            app.screen.settle();
             if (magic == Magic::ChangeSpace && app.settings.space != picture.space)
             {
                 crossing.start(app.settings.space, gesture.timeLeft());
@@ -1217,17 +1227,6 @@ static void run(GLFWwindow* window, Start place)
             }
         }
         app.photos.update();
-        if (app.screen.again)
-        {
-            design.restore(app.screen.again->system, app.settings);
-            if (app.settings.growth == Growth::Tree)
-            {
-                app.settings.space = app.screen.again->space;
-            }
-            gardener.plant(design.plant());
-            app.screen.again.reset();
-            app.screen.surprise = app.screen.changed = false;
-        }
         app.shooting = shoot.update(input.seconds, renderer, music, app.settings.musicVolume);
         if (app.travel)
         {
@@ -1353,6 +1352,7 @@ static void run(GLFWwindow* window, Start place)
         Motion motion = locked ? Motion() : walker.motion();
         footsteps.update(motion, slowly, groundOf(picture.look), music, app.settings.musicVolume);
         picture.showHands = app.screenLock.share() < 0.5f || app.shooting;
+        terminals.nearScreen = app.screenLock.share();
         motion.lowered = app.nearKeys || passage.isUnderWay() ? 1.0f : 0.0f;
         renderer.moveHands(motion, glm::vec2(look), static_cast<float>(slowly));
 
@@ -1425,7 +1425,7 @@ static void run(GLFWwindow* window, Start place)
         else if (panel.draw(app.settings, app.controls.steering, drawTimer.milliseconds(), gardener.message(), gardener.failed()))
         {
             gardener.plant(design.plant());
-            app.screen.changed = false;
+            app.screen.settle();
         }
         drawQuestion(width, height);
         glfwSwapBuffers(window);

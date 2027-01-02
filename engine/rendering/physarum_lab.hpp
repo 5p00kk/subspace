@@ -50,6 +50,9 @@ public:
     // How far the computer and the camera are switched on, from 0 to 1.
     void setPower(float share);
 
+    // How far someone has come to read the computer's screen, from 0 to 1. It bulges less then.
+    void setNearScreen(float share);
+
     // The nearest place where we can walk. The door is behind us when we look at the screen. If it is open, from 0 to 1, that
     // leads a little way into it.
     static glm::dvec2 walkable(glm::dvec2 place, float doorOpen = 0.0f);
@@ -71,6 +74,7 @@ private:
     Mesh cordShadowMesh;
     EmptyVertices emptyVertices;
     float power = 1.0f;
+    float nearScreen = 0.0f;
 };
 
 } // namespace engine

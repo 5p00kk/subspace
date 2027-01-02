@@ -432,6 +432,7 @@ void Nature::use(GLuint program, Geometry geometry) const
     setUniforms(program, "keyLights", terminals.keys);
     setUniform(program, "cableLight", terminals.cable);
     setUniform(program, "unplugged", terminals.unplugged);
+    setUniform(program, "screenNear", terminals.nearScreen);
     setUniform(program, "sinceSparks", terminals.sinceSparks);
     setUniform(program, "outage", outage);
     setUniform(program, "shadowReach", shadowReach);

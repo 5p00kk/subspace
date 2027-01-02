@@ -10,6 +10,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
 
 using namespace engine;
 using namespace tube;
@@ -70,7 +71,8 @@ void Screen::onLockedKey(int key, int mods)
 {
     if (key == GLFW_KEY_TAB)
     {
-        turnPage();
+        const int pages = 3;
+        openPage(static_cast<Page>((static_cast<int>(page) + ((mods & GLFW_MOD_SHIFT) != 0 ? pages - 1 : 1)) % pages));
         pressed = Key::Wide;
     }
     else if (tube.onKey(key, (mods & GLFW_MOD_SHIFT) != 0))
@@ -86,12 +88,20 @@ void Screen::stopTyping()
     typing = false;
 }
 
-void Screen::turnPage()
+void Screen::openPage(Page other)
 {
-    const std::size_t count = photos.plants().size();
-    onPhotos = !onPhotos && count > 0;
-    photo = onPhotos ? count - 1 : 0;
+    if (other != page && other == Page::Photos)
+    {
+        photo = std::max<std::size_t>(photos.plants().size(), 1) - 1;
+    }
+    page = other;
     sureUntil = 0.0;
+}
+
+void Screen::settle()
+{
+    changed = false;
+    again.reset();
 }
 
 // Something to type into. True once that is done and something changed.
@@ -116,6 +126,7 @@ static bool field(const char* id, std::string& text, float size)
     }
     if (focus.here && !*active)
     {
+        ImGui::SetScrollHereY();
         ImGui::GetWindowDrawList()->AddRect(ImVec2(corner.x - 4.0f, corner.y - 1.0f), ImVec2(corner.x + area.x, corner.y + area.y), bright(1.0f), 0.0f, 0, 1.5f);
     }
     const ImGuiInputTextFlags flags = ImGuiInputTextFlags_WordWrap | ImGuiInputTextFlags_CtrlEnterForNewLine | ImGuiInputTextFlags_EnterReturnsTrue |
@@ -124,7 +135,7 @@ static bool field(const char* id, std::string& text, float size)
     {
         return data->EventChar > 32 && data->EventChar < 127 ? 0 : 1;
     };
-    // The text is taken over at once, not only after Enter, so that G grows what is seen.
+    // The text is taken over at once, not only after Enter, so that what is seen grows.
     std::string typed = text;
     ImGui::InputTextMultiline(id, &typed, area, flags & ~ImGuiInputTextFlags_EnterReturnsTrue, onlyVisible);
     *active = ImGui::IsItemActive();
@@ -137,38 +148,26 @@ static bool field(const char* id, std::string& text, float size)
     return different;
 }
 
-void Screen::drawContents(Design& design, Settings& settings, const std::string& message, bool failed, bool locked)
+void Screen::drawPlant(Design& design, Settings& settings)
 {
-    const ImVec2 top = ImGui::GetCursorScreenPos();
-    write(top.x, top.y, 1.0f, "FLORA-83");
-    if (const std::size_t count = photos.plants().size(); count > 0)
+    heading("SOURCE");
+    const struct
     {
-        const std::string name = "PHOTOS " + std::to_string(count);
-        ImGui::SetCursorScreenPos(ImVec2(width - margin - ImGui::CalcTextSize(name.c_str()).x - 2.0f * letter, top.y - 2.0f));
-        if (pageName(name.c_str(), false, true))
+        const char* name;
+        bool made;
+        RandomKind kind;
+    } sources[] = {{"THESE RULES", false, design.randomKind}, {"RANDOM", true, RandomKind::Balanced}, {"WILD", true, RandomKind::Wild}};
+    startRow();
+    for (const auto& [name, made, kind] : sources)
+    {
+        if (word(name, surprise == made && design.randomKind == kind, made && kind == RandomKind::Wild))
         {
-            turnPage();
+            surprise = made;
+            design.randomKind = kind;
         }
-        ImGui::SetCursorScreenPos(top);
     }
-    ImGui::Dummy(ImVec2(1.0f, row));
-    line();
 
-    label("GROW");
-    if (word("THIS RULE", !surprise))
-    {
-        surprise = false;
-    }
-    if (word("RANDOM", surprise && design.randomKind == RandomKind::Balanced))
-    {
-        surprise = true;
-        design.randomKind = RandomKind::Balanced;
-    }
-    if (word("WILD", surprise && design.randomKind == RandomKind::Wild, true))
-    {
-        surprise = true;
-        design.randomKind = RandomKind::Wild;
-    }
+    heading("SHAPE");
     float steps = static_cast<float>(design.system.steps);
     if (slider("STEPS", steps, 0.0f, 10.0f, 1.0f, "%.0f"))
     {
@@ -181,6 +180,8 @@ void Screen::drawContents(Design& design, Settings& settings, const std::string&
         changed = true;
     }
     changed = slider("ANGLE", design.system.angle, 0.0f, 90.0f, 0.5f, "%.1f") || changed;
+
+    heading("SIZE");
     float thickness = design.system.thickness / usualThickness;
     if (slider("THICKNESS", thickness, 0.2f, 4.0f, 0.01f, "%.2f", true))
     {
@@ -188,49 +189,100 @@ void Screen::drawContents(Design& design, Settings& settings, const std::string&
         changed = true;
     }
     float leafSize = design.system.leafSize / usualLeafSize;
-    if (slider("LEAF SIZE", leafSize, 0.2f, 4.0f, 0.01f, "%.2f", true))
+    if (slider("LEAVES", leafSize, 0.2f, 4.0f, 0.01f, "%.2f", true))
     {
         design.system.leafSize = leafSize * usualLeafSize;
         changed = true;
     }
+
+    heading("CHANCE");
     float variety = static_cast<float>(design.variety);
     if (slider("VARY", variety, 0.0f, 100.0f, 1.0f, "%.0f"))
     {
         design.variety = static_cast<int>(variety);  // only counts for the next one that varies
     }
-    line();
+}
 
-    // Only the rule that shapes the plant. The menu has the others.
-    const float below = 2.5f * row + 12.0f;
-    ImGui::BeginChild("rule", ImVec2(0.0f, height - below - ImGui::GetCursorScreenPos().y));
-    const auto isMain = [](const Design::Rule& rule)
+void Screen::drawRules(Design& design)
+{
+    const float indent = 4.0f * letter;
+    const auto edit = [&](const char* name, std::string& text)
     {
-        return rule.symbol == "X";
+        const ImVec2 start = ImGui::GetCursorScreenPos();
+        write(start.x, start.y + 1.0f, dim, name);
+        ImGui::SetCursorScreenPos(ImVec2(start.x + indent, start.y));
+        if (field(("##" + std::string(name)).c_str(), text, 39.0f * letter))
+        {
+            surprise = false;
+            changed = true;
+            design.mistake.clear();
+        }
+        ImGui::SetCursorScreenPos(ImVec2(start.x, ImGui::GetCursorScreenPos().y + 1.0f));
+        ImGui::Dummy(ImVec2(0.0f, 0.0f));  // the part that scrolls ends here
     };
-    auto rule = std::find_if(design.rules.begin(), design.rules.end(), isMain);
-    if (rule == design.rules.end())
+    heading("START");
+    edit("", design.axiom);
+
+    // If there are many, this part scrolls.
+    heading("RULES");
+    const float symbols = contentEnd - 4.0f * row - row - 4.0f;
+    ImGui::BeginChild("rules", ImVec2(0.0f, symbols - ImGui::GetCursorScreenPos().y));
+    for (std::size_t i = 0; i < design.rules.size(); ++i)
     {
-        rule = design.rules.insert(rule, {"X", ""});
-    }
-    const ImVec2 start = ImGui::GetCursorScreenPos();
-    write(start.x, start.y + 1.0f, dim, "X =");
-    ImGui::SetCursorScreenPos(ImVec2(start.x + 4.0f * letter, start.y));
-    if (field("##rule", rule->text, 40.0f * letter))
-    {
-        surprise = false;
-        changed = true;
-        design.mistake.clear();
+        ImGui::PushID(static_cast<int>(i));
+        edit((design.rules[i].symbol + " =").c_str(), design.rules[i].text);
+        ImGui::PopID();
     }
     ImGui::EndChild();
 
-    ImGui::SetCursorScreenPos(ImVec2(margin, height - below));
-    line();
-    std::string text = !design.mistake.empty() ? design.mistake
-                       : changed               ? "CHANGED. LMB TO GROW IT"
-                       : failed                ? message
-                       : surprise              ? design.randomKind == RandomKind::Wild ? "LMB FOR A WILD PLANT" : "LMB FOR A RANDOM PLANT"
-                                               : "READY";
-    writeStatus(text, typing ? "ENTER DONE  ESC LEAVE" : !locked ? "LMB GROW  RMB VARY  F KEYBOARD" : photos.plants().empty() ? "ESC LEAVE" : "TAB PHOTOS  ESC LEAVE");
+    ImGui::SetCursorScreenPos(ImVec2(margin, symbols));
+    heading("SYMBOLS");
+    const struct
+    {
+        const char* symbol;
+        const char* meaning;
+    } meanings[] = {{"F", "FORWARD"}, {"L", "LEAF"}, {"[ ]", "BRANCH"}, {"+ -", "LEFT RIGHT"}, {"& ^", "DOWN UP"}, {"\\ /", "ROLL"}, {"|", "TURN BACK"}, {"/(9)", "BY DEGREES"}};
+    const float top = ImGui::GetCursorScreenPos().y;
+    for (std::size_t i = 0; i < std::size(meanings); ++i)
+    {
+        const float x = margin + 23.0f * letter * static_cast<float>(i % 2);
+        const float y = top + row * static_cast<float>(i / 2);
+        write(x, y, normal, meanings[i].symbol);
+        write(x + 6.0f * letter, y, dim, meanings[i].meaning);
+    }
+}
+
+void Screen::drawContents(Design& design, Settings& settings, const std::string& message, bool failed, bool locked)
+{
+    const char* const names[] = {"PLANT", "RULES", "PHOTOS"};
+    if (const int open = tabs("FLORA-83", names, static_cast<int>(page)); open != static_cast<int>(page))
+    {
+        openPage(static_cast<Page>(open));
+    }
+    switch (page)
+    {
+    case Page::Plant:
+        drawPlant(design, settings);
+        break;
+    case Page::Rules:
+        drawRules(design);
+        break;
+    case Page::Photos:
+        drawPhotos(design, settings);
+        break;
+    }
+
+    const bool asking = ImGui::GetTime() < sureUntil;
+    const std::string text = asking                        ? "DELETE IT? ONCE MORE TO CONFIRM"
+                             : !photos.mistake().empty()   ? photos.mistake()
+                             : !design.mistake.empty()     ? design.mistake
+                             : changed                     ? "CHANGED. SNAP TO GROW"
+                             : failed                      ? message
+                             : again                       ? "FROM A PHOTO. SNAP TO GROW"
+                             : !surprise                   ? "READY"
+                             : design.randomKind == RandomKind::Wild ? "SNAP FOR A WILD PLANT"
+                                                                     : "SNAP FOR A RANDOM PLANT";
+    writeStatus(text, typing ? "ENTER DONE" : locked ? "ESC LEAVE" : "F USE");
 }
 
 void Screen::drawBoot() const
@@ -282,52 +334,30 @@ void Screen::drawLoading() const
     write(middle.x - 0.5f * letter * static_cast<float>(number.size()), middle.y + 9.0f, dim, number.c_str());
 }
 
-void Screen::drawPhotos()
+void Screen::drawPhotos(Design& design, Settings& settings)
 {
     const std::vector<std::size_t> all = photos.plants();
+    if (all.empty())
+    {
+        write(margin, contentTop, normal, "NO PHOTOS OF PLANTS YET");
+        return;
+    }
     photo = std::min(photo, all.size() - 1);
     const std::size_t number = all[photo];  // in all photos
     const Photos::Photo& shown = photos.all()[number];
     const PlantRecord& plant = *shown.notes.plant;
     const LSystem& system = plant.system;
 
-    // Which one, and where to go from here.
-    const ImVec2 top = ImGui::GetCursorScreenPos();
-    ImGui::SetCursorScreenPos(ImVec2(top.x - letter, top.y - 2.0f));
-    if (word("<") && photo > 0)
-    {
-        --photo;
-        sureUntil = 0.0;
-    }
-    if (word(">") && photo + 1 < all.size())
-    {
-        ++photo;
-        sureUntil = 0.0;
-    }
-    if (word("GROW THIS"))
-    {
-        again = plant;
-        onPhotos = false;
-    }
-    bool gone = false;
-    const bool asking = ImGui::GetTime() < sureUntil;
-    if (word(asking ? "SURE? " : "DELETE"))
-    {
-        gone = asking;
-        sureUntil = asking ? 0.0 : ImGui::GetTime() + 3.0;
-    }
-    if (word("BACK"))
-    {
-        onPhotos = false;
-        sureUntil = 0.0;
-    }
+    // Which one.
     const std::string place = std::to_string(photo + 1) + "/" + std::to_string(all.size());
-    write(width - margin - ImGui::CalcTextSize(place.c_str()).x, top.y - 1.0f, normal, place.c_str());
+    const int last = static_cast<int>(all.size()) - 1;
+    const int next = std::clamp(static_cast<int>(photo) + stepper("PHOTO", place.c_str()), 0, last);
 
-    const float most = 148.0f;  // of its height
+    const float top = contentTop + row + 5.0f;
+    const float most = 110.0f;  // of its height
     const float left = 0.5f * (width - most * 16.0f / 9.0f);
-    const ImVec2 corner(left, top.y + 1.2f * row);
-    const ImVec2 end(width - left, corner.y + most);
+    const ImVec2 corner(left, top);
+    const ImVec2 end(width - left, top + most);
     ImDrawList* list = ImGui::GetWindowDrawList();
     if (const GLuint picture = photos.picture(number))
     {
@@ -338,25 +368,16 @@ void Screen::drawPhotos()
     }
     else
     {
-        write(left + letter, corner.y + letter, normal, upper(photos.mistake().empty() ? "LOADING" : photos.mistake()).c_str());
+        write(left + letter, corner.y + letter, normal, "LOADING");
     }
     list->AddRect(corner, end, bright(dim));
 
     char text[96];
-    float y = end.y + 5.0f;
-    const auto next = [&](float light)
-    {
-        write(top.x, y, light, upper(text).c_str());
-        y += 13.0f;
-    };
     std::snprintf(text, sizeof(text), "%s  %s %s", shown.date.c_str(), plant.growth == Growth::Mold ? "dark" : placeNames[plant.place],
                   plant.space == Space::Hyperbolic ? "hyperbolic" : "flat");
-    next(normal);
+    write(margin, end.y + 5.0f, normal, upper(text).c_str());
     std::snprintf(text, sizeof(text), "steps %d  angle %.1f  F %.2f", system.steps, static_cast<double>(system.angle), static_cast<double>(system.step));
-    next(normal);
-    std::snprintf(text, sizeof(text), "thickness %.2f  leaf %.2f  vary %d", static_cast<double>(system.thickness / usualThickness),
-                  static_cast<double>(system.leafSize / usualLeafSize), varietyOf(system.variation));
-    next(normal);
+    write(margin, end.y + 18.0f, dim, upper(text).c_str());
 
     // As much of the main rule as fits.
     const auto rule = system.rules.find('X');
@@ -366,15 +387,35 @@ void Screen::drawPhotos()
     {
         line = line.substr(0, letters - 3) + "...";
     }
-    const bool failed = !photos.mistake().empty();
-    write(top.x, y, asking || failed ? 1.0f : dim,
-          asking ? "> CLICK AGAIN TO DELETE IT FOR GOOD" : failed ? upper(photos.mistake()).c_str() : line.c_str());
+    write(margin, end.y + 31.0f, dim, line.c_str());
+
+    // What to do with it.
+    ImGui::SetCursorScreenPos(ImVec2(margin - letter, end.y + 48.0f));
+    const bool taken = word("USE THIS PLANT");
+    const bool asking = ImGui::GetTime() < sureUntil;
+    bool gone = false;
+    if (word("DELETE", asking, true))
+    {
+        gone = asking;
+        sureUntil = asking ? 0.0 : ImGui::GetTime() + 3.0;
+    }
 
     // Only now, because everything above is about this photo.
-    if (gone)
+    if (taken)
+    {
+        again = plant;
+        design.restore(plant.system, settings);
+        changed = surprise = false;
+        openPage(Page::Plant);
+    }
+    else if (gone)
     {
         photos.remove(number);
-        onPhotos = !photos.plants().empty();
+    }
+    else if (next != static_cast<int>(photo))
+    {
+        photo = static_cast<std::size_t>(next);
+        sureUntil = 0.0;
     }
 }
 
@@ -402,10 +443,6 @@ void Screen::draw(Design& design, Settings& settings, const std::optional<glm::v
     else if (boot)
     {
         drawBoot();
-    }
-    else if (onPhotos && !photos.plants().empty())
-    {
-        drawPhotos();
     }
     else
     {

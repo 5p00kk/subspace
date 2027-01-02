@@ -126,17 +126,16 @@ static ImGuiID nextItem(const std::vector<TubeScreen::Keyboard::Item>& items, co
     for (const auto& item : items)
     {
         const float apartX = std::max({item.low.x - from.high.x, from.low.x - item.high.x, 0.0f});
-        const float apartY = std::max({item.low.y - from.high.y, from.low.y - item.high.y, 0.0f});
         const float right = 0.5f * (item.low.x + item.high.x - from.low.x - from.high.x);
         const float down = 0.5f * (item.low.y + item.high.y - from.low.y - from.high.y);
         const float ahead = sign * (upright ? down : right);
-        if (ahead < 4.0f || (!upright && std::abs(down) > 1.5f * row))
+        if (ahead < 4.0f || (!upright && std::abs(down) > 0.5f * row))  // sideways never leads to another row
         {
             continue;
         }
 
         // Straight on comes first, and among those in a row below each other the one that starts at the same place.
-        const float away = upright ? 4.0f * ahead + 2.0f * apartX + 0.02f * std::abs(item.low.x - from.low.x) : ahead + 4.0f * apartY + 2.0f * std::abs(down);
+        const float away = upright ? 4.0f * ahead + 2.0f * apartX + 0.02f * std::abs(item.low.x - from.low.x) : ahead;
         if (away < shortest)
         {
             shortest = away;
@@ -304,9 +303,93 @@ bool word(const char* text, bool chosen, bool last)
     return drawWord(text, chosen, last, true);
 }
 
-bool pageName(const char* text, bool chosen, bool last)
+void startRow()
 {
-    return drawWord(text, chosen, last, false);
+    ImGui::SetCursorScreenPos(ImVec2(margin - letter, ImGui::GetCursorScreenPos().y));
+}
+
+int tabs(const char* computer, std::span<const char* const> names, int open)
+{
+    const ImVec2 top = ImGui::GetCursorScreenPos();
+    write(margin, top.y, 1.0f, computer);
+    float wide = -letter;
+    for (const char* name : names)
+    {
+        wide += ImGui::CalcTextSize(name).x + 3.0f * letter;
+    }
+    ImGui::SetCursorScreenPos(ImVec2(width - margin - wide + letter, top.y - 1.0f));
+    int next = open;
+    ImGui::PushID("tabs");  // something on the page may have the same name
+    for (int i = 0; i < static_cast<int>(names.size()); ++i)
+    {
+        // The arrows pass them by, as there is another key for these.
+        if (drawWord(names[static_cast<std::size_t>(i)], open == i, i + 1 == static_cast<int>(names.size()), false))
+        {
+            next = i;
+        }
+    }
+    ImGui::PopID();
+    ImGui::SetCursorScreenPos(ImVec2(margin, top.y + row));
+    line();
+    ImGui::SetCursorScreenPos(ImVec2(margin, contentTop));
+    return next;
+}
+
+void heading(const char* text)
+{
+    const float y = ImGui::GetCursorScreenPos().y + (ImGui::GetCursorScreenPos().y > contentTop + 1.0f ? 4.0f : 0.0f);
+    write(margin, y, dim, text);
+    const float start = margin + ImGui::CalcTextSize(text).x + letter;
+    ImGui::GetWindowDrawList()->AddLine(ImVec2(start, y + 7.0f), ImVec2(width - margin, y + 7.0f), bright(0.20f), 1.0f);
+    ImGui::SetCursorScreenPos(ImVec2(margin, y + row));
+}
+
+bool choice(const char* name, std::span<const char* const> words, int& chosen)
+{
+    ImGui::PushID(name);
+    const float y = ImGui::GetCursorScreenPos().y;
+    label(name);
+    ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x - letter, y));
+    const int before = chosen;
+    for (int i = 0; i < static_cast<int>(words.size()); ++i)
+    {
+        if (word(words[static_cast<std::size_t>(i)], before == i, i + 1 == static_cast<int>(words.size())))
+        {
+            chosen = i;
+        }
+    }
+    ImGui::SetCursorScreenPos(ImVec2(margin, y + row));
+    ImGui::PopID();
+    return chosen != before;
+}
+
+bool toggle(const char* name, bool& on)
+{
+    const char* const words[] = {"OFF", "ON"};
+    int chosen = on ? 1 : 0;
+    const bool changed = choice(name, words, chosen);
+    on = chosen == 1;
+    return changed;
+}
+
+int stepper(const char* name, const char* text)
+{
+    const ImVec2 corner = ImGui::GetCursorScreenPos();
+    write(corner.x, corner.y + 1.0f, dim, name);
+    ImGui::SetCursorScreenPos(ImVec2(corner.x + ImGui::CalcTextSize(name).x, corner.y));
+    int steps = drawWord("<", false, false, false) ? -1 : 0;
+    const float middle = ImGui::GetCursorScreenPos().x - letter;
+    write(middle, corner.y + 1.0f, normal, text);
+    ImGui::SetCursorScreenPos(ImVec2(middle + ImGui::CalcTextSize(text).x, corner.y));
+    steps += drawWord(">", false, true, false) ? 1 : 0;
+    const ImVec2 end(ImGui::GetItemRectMax().x, corner.y + row - 1.0f);
+    const Focus focus = focusOn(ImGui::GetID(name), corner, end, true);
+    if (focus.here)
+    {
+        ImGui::GetWindowDrawList()->AddRect(ImVec2(corner.x - 3.0f, corner.y - 1.0f), ImVec2(end.x + 1.0f, end.y + 1.0f), bright(1.0f), 0.0f, 0, 1.5f);
+        steps += keys->steps;
+    }
+    return steps;
 }
 
 // Keys move a bar by one step, or by a fiftieth of the value if that is more and equal steps multiply it.
@@ -386,12 +469,19 @@ std::string upper(std::string text)
     return text;
 }
 
-void writeStatus(std::string text, const char* help)
+void writeStatus(std::string text, const char* key)
 {
-    const ImVec2 corner = ImGui::GetCursorScreenPos();
-    text = "> " + upper(text) + (std::fmod(ImGui::GetTime(), 1.0) < 0.5 ? "_" : "");
-    write(corner.x, corner.y, 1.0f, text.c_str());
-    write(corner.x, corner.y + 1.2f * row, dim, help);
+    ImGui::SetCursorScreenPos(ImVec2(margin, contentEnd));
+    line();
+    const float y = ImGui::GetCursorScreenPos().y;
+    text = "> " + upper(text);
+    const float end = margin + ImGui::CalcTextSize(text.c_str()).x;
+    const float start = width - margin - ImGui::CalcTextSize(key).x;
+    write(margin, y, 1.0f, (text + (std::fmod(ImGui::GetTime(), 1.0) < 0.5 ? "_" : "")).c_str());
+    if (end + 2.0f * letter < start)
+    {
+        write(start, y, dim, key);
+    }
 }
 
 } // namespace tube

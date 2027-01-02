@@ -10,13 +10,12 @@
 
 #include <array>
 #include <optional>
-#include <random>
 
 namespace engine
 {
 
-// A long, white corridor along z, with a door on each side and a small plate beside each. Somewhere on its walls is a light
-// switch, and a curtain can hang at the far end. Only in flat space, in units.
+// A long, white corridor along z, with a door on each side and a small plate beside each. Where the next door would
+// be is a light switch, and a curtain can hang at the far end. Only in flat space, in units.
 class Corridor
 {
 public:
@@ -30,8 +29,8 @@ public:
 
     struct Switch
     {
-        double side = -1.0;  // on which wall, as -1 or 1 along x
-        double along = 0.0;  // where on it, in z
+        double side = -1.0;    // on which wall, as -1 or 1 along x
+        double along = -11.4;  // where on it, in z. The doors are on both sides in turn, and about here a third one would be
     };
 
     struct State
@@ -48,9 +47,6 @@ public:
 
     // Where a door is open, what is in the picture already stays there: the room behind it.
     void draw(const Camera& camera, const State& state, int width, int height);
-
-    // Somewhere else each time, but near the far end and not at a door.
-    static Switch switchSomewhere(std::mt19937& random);
 
     // Whether we look at it from close by.
     static bool aimsAt(const Switch& lightSwitch, const Camera& camera);

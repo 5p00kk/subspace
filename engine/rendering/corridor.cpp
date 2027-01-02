@@ -83,25 +83,6 @@ void Corridor::drawCurtain(const Camera& camera, const Curtain& curtain, float a
     glDisable(GL_DEPTH_TEST);
 }
 
-Corridor::Switch Corridor::switchSomewhere(std::mt19937& random)
-{
-    while (true)
-    {
-        Switch place;
-        place.side = std::bernoulli_distribution()(random) ? 1.0 : -1.0;
-        place.along = std::uniform_real_distribution<double>(-12.5, -6.5)(random);
-        bool free = true;
-        for (int i = 0; i < doorCount; ++i)
-        {
-            free = free && (place.side != doorSide[i] || std::abs(place.along - doorAlong[i]) > doorHalf + 0.6);
-        }
-        if (free)
-        {
-            return place;
-        }
-    }
-}
-
 bool Corridor::aimsAt(const Switch& lightSwitch, const Camera& camera)
 {
     return camera.looksAt(glm::dvec4(lightSwitch.side * corridorHalf.x, switchHeight, lightSwitch.along, 1.0), 0.22, 3.5);

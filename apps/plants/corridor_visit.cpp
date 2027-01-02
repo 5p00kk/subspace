@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <random>
 
 using namespace engine;
 
@@ -11,8 +10,6 @@ static const GroundShape levelFloor;
 CorridorVisit::CorridorVisit()
     : camera(Corridor::start())
 {
-    std::mt19937 random(std::random_device{}());
-    state.lightSwitch = Corridor::switchSomewhere(random);
     walker.stand(camera, levelFloor);
 }
 

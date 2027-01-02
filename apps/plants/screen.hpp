@@ -12,8 +12,8 @@
 #include <optional>
 #include <string>
 
-// What the terminal beside the plant shows: the main rule of the next plant and what matters
-// most besides, to be read and changed. The menu has the rest. Another page has the photos. It is a Dear ImGui of its own that draws into a picture instead of the window.
+// What the terminal beside the plant shows: the next plant, its rules, and the photos of earlier ones. All of that is only set here, and
+// grows once we snap our fingers. It is a Dear ImGui of its own that draws into a picture instead of the window.
 class Screen
 {
 public:
@@ -61,22 +61,33 @@ public:
     // Whether something changed that has not grown yet.
     bool changed = false;
 
-    // The plant on a photo that is to grow once more. Whoever does that empties this.
+    // The plant on a photo that was chosen to grow once more, exactly as it was unless something has changed since.
     std::optional<PlantRecord> again;
+
+    // Call once the next plant grows.
+    void settle();
 
     // A key of the computer that is to be heard. Whoever plays it empties this.
     std::optional<engine::Key> pressed;
 
 private:
-    void drawPhotos();
+    enum class Page
+    {
+        Plant,
+        Rules,
+        Photos
+    };
+    void drawPlant(Design& design, Settings& settings);
+    void drawRules(Design& design);
+    void drawPhotos(Design& design, Settings& settings);
     void drawBoot() const;
     void drawLoading() const;
     void drawContents(Design& design, Settings& settings, const std::string& message, bool failed, bool locked);
-    void turnPage();
+    void openPage(Page other);
 
     Photos& photos;
-    bool onPhotos = false;   // that page is open
-    std::size_t photo = 0;   // the one we see there
+    Page page = Page::Plant;
+    std::size_t photo = 0;   // the one we see there, among those of plants
     double sureUntil = 0.0;  // until then, another click deletes it
     TubeScreen tube;
     bool typing = false;
