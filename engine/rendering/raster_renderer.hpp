@@ -48,7 +48,8 @@ public:
     MountainLand& mountainLand();
 
     // Makes what this look needs in this space, so that the first picture takes no longer than others.
-    void prepare(Look look, Geometry geometry);
+    // Returns false while that is still being made in the background.
+    bool prepare(Look look, Geometry geometry);
 
 private:
     struct Object

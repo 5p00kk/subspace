@@ -292,7 +292,7 @@ void Screen::drawBoot() const
     {
         double when;
         const char* text;
-    } lines[] = {{0.08, "FLORA-83"}, {0.18, "64K OK"}, {0.30, "SIGNAL FOUND"}};
+    } lines[] = {{0.04, "FLORA-83"}, {0.10, "64K OK"}, {0.17, "SIGNAL FOUND"}};
     float y = 56.0f;
     for (const auto& [when, text] : lines)
     {
@@ -305,7 +305,7 @@ void Screen::drawBoot() const
 
     // The name is typed, as large as it fits.
     const std::string name = upper(boot->place);
-    const auto typed = static_cast<std::size_t>(std::clamp((since - 0.45) / 0.028, 0.0, static_cast<double>(name.size())));
+    const auto typed = static_cast<std::size_t>(std::clamp((since - 0.24) / 0.018, 0.0, static_cast<double>(name.size())));
     ImFont* font = ImGui::GetFont();
     const float usual = ImGui::GetFontSize();
     const float size = std::min(usual * (width - 56.0f) / ImGui::CalcTextSize(name.c_str()).x, 3.4f * usual);
@@ -314,7 +314,7 @@ void Screen::drawBoot() const
     const std::string shown = name.substr(0, typed);
     ImDrawList* list = ImGui::GetWindowDrawList();
     list->AddText(font, size, corner, bright(1.0f), shown.c_str());
-    if (since > 0.42 && std::fmod(since, 0.5) < 0.3)
+    if (since > 0.22 && std::fmod(since, 0.5) < 0.3)
     {
         const float x = corner.x + ImGui::CalcTextSize(shown.c_str()).x * size / usual + 2.0f;
         list->AddRectFilled(ImVec2(x, corner.y + 0.12f * size), ImVec2(x + 0.45f * size, corner.y + 0.92f * size), bright(1.0f));

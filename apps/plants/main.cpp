@@ -1255,7 +1255,8 @@ static void run(GLFWwindow* window, Start place)
             if (placeLooks[*app.travel] != picture.look && !gesture.isWaiting())
             {
                 passage.start(*app.travel, camera, picture, music, app.settings.musicVolume);
-                renderer.prepare(placeLooks[*app.travel]);
+                const Look goal = placeLooks[*app.travel];
+                renderer.prepare(goal, plantPlaces(goal), picture.space);
                 walker.stand(camera, groundIn(picture.look));
             }
             app.travel.reset();
