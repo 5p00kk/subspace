@@ -109,7 +109,8 @@ public:
         engine::Walker::Input steps;
         bool leftClick = false;
         bool rightClick = false;
-        bool lock = false;
+        bool lock = false;    // rest our view on the screen, or
+        bool unlock = false;  // free it again
         bool askToDelete = false;  // what we see, which only works while the view is locked
         bool yes = false;          // the answers to that
         bool no = false;
@@ -162,7 +163,7 @@ private:
     std::unique_ptr<Overlay> overlay;
     bool asking = false;    // see isAsking()
     bool locked = false;    // our view rests on the photo, whatever the mouse does
-    float straight = 0.0f;  // from 0 to 1, how much the view is straightened
+    float straight = 0.0f;  // from 0 to 1, how much the view is straightened, which it is while it is locked
     std::size_t index = 0;
     float seatGlow = 0.0f;
     float curtainOpen = 0.0f;  // half of the gap's width, in units

@@ -395,16 +395,16 @@ static Gaze gazeAt(const Camera& camera, const Tree& terminal)
     return {eye, toTerminal(fromCamera * glm::dvec4(0.0, 0.0, -0.1, 1.0)) - eye};
 }
 
-static const float reach = 3.5f;  // units
+static const float reach = terminalReach;
 
-std::optional<glm::vec2> aimAtTerminal(const Camera& camera, const Tree& terminal)
+std::optional<glm::vec2> aimAtTerminal(const Camera& camera, const Tree& terminal, float farthest)
 {
     const auto [eye, ahead] = gazeAt(camera, terminal);
 
     const glm::vec3 facing = tilted(glm::vec3(0.0f, 0.0f, 1.0f));
     const float distance = glm::dot(eye - screenCenter, facing);
     const float approach = -glm::dot(ahead, facing);
-    if (distance <= 0.0f || approach <= 1e-6f || glm::distance(eye, screenCenter) > reach)
+    if (distance <= 0.0f || approach <= 1e-6f || glm::distance(eye, screenCenter) > farthest)
     {
         return {};
     }
@@ -412,6 +412,12 @@ std::optional<glm::vec2> aimAtTerminal(const Camera& camera, const Tree& termina
     glm::vec2 way(hit.x / screenWidth, glm::dot(hit, tilted(glm::vec3(0.0f, 1.0f, 0.0f))) / screenHeight);
     way *= 1.0f + screenBulge * glm::vec2(way.y * way.y, way.x * way.x);
     return glm::vec2(0.5f + 0.5f * way.x, 0.5f - 0.5f * way.y);
+}
+
+bool looksAtTerminal(const Camera& camera, const Tree& terminal)
+{
+    const std::optional<glm::vec2> aim = aimAtTerminal(camera, terminal, 9.0f);
+    return aim && aim->x > -0.25f && aim->x < 1.25f && aim->y > -0.25f && aim->y < 1.8f;
 }
 
 std::optional<int> aimsAtKey(const Camera& camera, const Tree& terminal)

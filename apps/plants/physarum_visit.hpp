@@ -8,6 +8,7 @@
 #include "engine/rendering/renderer.hpp"
 #include "doorway.hpp"
 #include "physarum_computer.hpp"
+#include "screen_lock.hpp"
 #include "shared/full_view.hpp"
 #include "steps.hpp"
 #include "visitor.hpp"
@@ -34,7 +35,8 @@ public:
         engine::Walker::Input steps;
         bool leftSnap = false;   // the fingers snapped: it starts to grow, or pauses
         bool rightSnap = false;  // it grows again from nothing
-        bool lock = false;       // go to the big screen, or back
+        bool lock = false;       // go to the screen that we look at, the big one or that of the computer
+        bool unlock = false;     // and back
         bool held = false;       // we cannot move now, as a photo is taken
     };
     void update(const Input& input, double aspect, double seconds, engine::Renderer& renderer, engine::Music& music, float volume);
@@ -53,6 +55,9 @@ public:
 
     const engine::Camera& view() const;
     bool watches() const;  // in the full view
+    bool isLocked() const;      // to one of the screens
+    bool usesKeyboard() const;  // to that of the computer
+    void onKey(int key, int mods);
 
     // Whether we look at the computer's screen, which is who gets the mouse button then.
     bool aims() const;
@@ -72,6 +77,7 @@ private:
     engine::Camera camera;
     engine::Walker walker;
     FullView fullView;
+    ScreenLock screenLock;
     Steps footsteps;
     AutoDoor door;
     float power = 0.0f;  // of the computer, from 0 to 1

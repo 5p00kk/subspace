@@ -1,23 +1,16 @@
 #include "passage.hpp"
 
 #include "plants.hpp"
+#include "screen_lock.hpp"
 #include "settings.hpp"
 
 #include "engine/core/walker.hpp"
 #include "engine/objects/ground.hpp"
 
-#include <glm/gtc/constants.hpp>
-
 #include <algorithm>
 #include <cmath>
 
 using namespace engine;
-
-// Which way a direction goes, in radians: to the left, and up.
-static glm::dvec2 anglesOf(const glm::dvec3& way)
-{
-    return {std::atan2(-way.x, -way.z), std::atan2(way.y, std::hypot(way.x, way.z))};
-}
 
 void Passage::start(int place, const Camera& camera, const RenderSettings& picture, Music& music, float volume)
 {
@@ -120,20 +113,7 @@ void Passage::show(Camera& camera, double aspect, RenderSettings& picture, Termi
 void Passage::moveCamera(Camera& camera, const RenderSettings& picture, double aspect) const
 {
     const double near = arrived ? 1.0 - glm::smoothstep(timeToRead, timeToRead + timeToLeave, sinceStart) : glm::smoothstep(0.0, timeToZoom, time);
-
-    // How we would look at the screen from up close.
-    const ScreenView view = beforeScreen(camera.geometry(), terminalPlace(picture.look), screenShare, aspect);
-    Camera inside = outside;
-    inside.setFloorPlace(view.place.x, view.place.z);
-    inside.setEyeHeight(view.eyeHeight);
-    const glm::dvec3 toScreen = inside.turning() * offsetOf(camera.geometry(), inside.view() * view.middle);
-
-    const glm::dvec3 from = outside.floorOffset();
-    camera = outside;
-    camera.setFloorPlace(glm::mix(from.x, view.place.x, near), glm::mix(from.z, view.place.z, near));
-    camera.setEyeHeight(glm::mix(outside.eyeHeight(), view.eyeHeight, near));
-    const glm::dvec2 change = anglesOf(toScreen) - anglesOf(outside.turning() * glm::dvec3(0.0, 0.0, -1.0));
-    camera.turn(std::remainder(change.x, glm::two_pi<double>()) * near, change.y * near);
+    camera = nearScreen(outside, terminalPlace(picture.look), screenShare, aspect, near);
 }
 
 bool Passage::isUnderWay() const

@@ -167,9 +167,39 @@ void PhysarumComputer::choose(std::size_t number)
     waitForStart();
 }
 
-void PhysarumComputer::update(const std::optional<glm::vec2>& pointer, double seconds)
+void PhysarumComputer::onKey(int key, int mods)
 {
-    draw(pointer, seconds);
+    const bool shift = (mods & GLFW_MOD_SHIFT) != 0;
+    if (key == GLFW_KEY_TAB)
+    {
+        const int pages = 4;
+        openPage(static_cast<Page>((static_cast<int>(page) + (shift ? pages - 1 : 1)) % pages));
+    }
+    else
+    {
+        tube.onKey(key, shift);
+    }
+}
+
+void PhysarumComputer::openPage(Page other)
+{
+    takeSize();  // the bar may not have come to rest yet
+    page = other;
+}
+
+// Each size begins anew.
+void PhysarumComputer::takeSize()
+{
+    if (sizeForMillions(millions) != size && page == Page::System && !preset)
+    {
+        size = sizeForMillions(millions);
+        waitForStart();
+    }
+}
+
+void PhysarumComputer::update(const std::optional<glm::vec2>& pointer, double seconds, bool locked)
+{
+    draw(pointer, seconds, locked);
     if (!paused)
     {
         const double most = 1e5;  // more than there is time for
@@ -178,124 +208,87 @@ void PhysarumComputer::update(const std::optional<glm::vec2>& pointer, double se
     film.update(mold, moldColors()[colorNumber].color, seconds);
 }
 
-void PhysarumComputer::draw(const std::optional<glm::vec2>& pointer, double seconds)
+void PhysarumComputer::draw(const std::optional<glm::vec2>& pointer, double seconds, bool locked)
 {
     const UseContext use(tube.context());
+    tube.useKeyboard(locked);
     tube.begin(pointer, seconds);
 
-    const ImVec2 top = ImGui::GetCursorScreenPos();
-    write(top.x, top.y, 1.0f, "MYXO-85");
-    ImGui::SetCursorScreenPos(ImVec2(width - margin - 24.0f * letter, top.y - 2.0f));
-    const struct
+    const char* const names[] = {"PRESETS", "AGENTS", "TRAILS", "SYSTEM"};
+    if (const int open = tabs("MYXO-85", names, static_cast<int>(page)); open != static_cast<int>(page))
     {
-        const char* name;
-        Page page;
-    } pages[] = {{"PRESETS", Page::Presets}, {"RULES", Page::Rules}, {"MORE", Page::More}};
-    for (const auto& [name, other] : pages)
-    {
-        if (word(name, page == other, other == Page::More))
-        {
-            page = other;
-        }
+        openPage(static_cast<Page>(open));
     }
-    ImGui::SetCursorScreenPos(ImVec2(top.x, top.y + row));
-    line();
     switch (page)
     {
     case Page::Presets:
         drawPresets();
         break;
-    case Page::Rules:
-        drawRules();
+    case Page::Agents:
+        drawAgents();
         break;
-    case Page::More:
-        drawMore();
+    case Page::Trails:
+        drawTrails();
+        break;
+    case Page::System:
+        drawSystem();
         break;
     }
 
-    ImGui::SetCursorScreenPos(ImVec2(margin, height - 1.3f * row - 12.0f));
-    line();
     const std::string news = film.news();
-    std::string status = waits() ? "READY. LOOK UP AND CLICK TO GROW" : (paused ? "PAUSED AT STEP " : "GROWING. STEP ") + std::to_string(mold.age());
+    std::string status = waits() ? "READY. SNAP TO GROW" : (paused ? "PAUSED AT STEP " : "GROWING. STEP ") + std::to_string(mold.age());
     if (film.isRunning())
     {
-        status = waits() ? "WILL RECORD. LOOK UP AND CLICK TO GROW" : news + (paused ? ". PAUSED" : ". STEP " + std::to_string(mold.age()));
+        status = waits() ? "WILL RECORD. SNAP TO GROW" : news + (paused ? ". PAUSED" : ". STEP " + std::to_string(mold.age()));
     }
     else if (!news.empty())
     {
         status = news;
     }
-    writeStatus(status, "");
+    writeStatus(status, locked ? "ESC LEAVE" : "F USE");
     tube.end();
 }
 
 // The same picture as on the wall.
-void PhysarumComputer::drawMold(float high) const
+void PhysarumComputer::drawMold(const ImVec2& corner, float high) const
 {
-    const ImVec2 from = ImGui::GetCursorScreenPos();
-    const ImVec2 to(from.x + high * PhysarumLab::screenShape, from.y + high);
+    const ImVec2 end(corner.x + high * PhysarumLab::screenShape, corner.y + high);
     ImDrawList* list = ImGui::GetWindowDrawList();
     if (!waits())
     {
-        list->AddImage(static_cast<ImTextureID>(mold.picture()), from, to, ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
+        list->AddImage(static_cast<ImTextureID>(mold.picture()), corner, end, ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
     }
-    list->AddRect(from, to, bright(dim));
-}
-
-void PhysarumComputer::drawGrowthButtons()
-{
-    if (word("RESTART"))
-    {
-        restart();
-    }
-    if (word(!paused ? "PAUSE" : waits() ? "GROW" : "GO ON", paused))
-    {
-        startOrPause();
-    }
-    if (word("FAST", fast, true))
-    {
-        fast = !fast;
-    }
-}
-
-void PhysarumComputer::drawFilmButton()
-{
-    if (word(film.isRunning() ? "STOP FILM" : "RECORD", film.isRunning(), true))
-    {
-        startOrStopFilm();
-    }
+    list->AddRect(corner, end, bright(dim));
 }
 
 void PhysarumComputer::drawPresets()
 {
-    const ImVec2 corner = ImGui::GetCursorScreenPos();
-    const float high = 7.0f * row;
-    drawMold(high);
-    const float left = corner.x + high * PhysarumLab::screenShape + 2.0f * letter;
+    // In two columns, beside the mold.
+    heading("KIND");
+    const float top = ImGui::GetCursorScreenPos().y;
+    const std::size_t rows = (presets().size() + 1) / 2;
+    const float high = row * static_cast<float>(rows);
     for (std::size_t i = 0; i < presets().size(); ++i)
     {
-        ImGui::SetCursorScreenPos(ImVec2(left, corner.y + row * static_cast<float>(i)));
+        ImGui::SetCursorScreenPos(ImVec2(margin - letter + 12.5f * letter * static_cast<float>(i / rows), top + row * static_cast<float>(i % rows)));
         if (word(presets()[i].name, preset == i, true))
         {
             choose(i);
         }
     }
+    drawMold(ImVec2(width - margin - high * PhysarumLab::screenShape, top + 3.0f), high - 4.0f);
 
-    // In rows of three, below the picture.
+    ImGui::SetCursorScreenPos(ImVec2(margin, top + high + 6.0f));
+    heading("COLOUR");
+    const float below = ImGui::GetCursorScreenPos().y;
     for (std::size_t i = 0; i < moldColors().size(); ++i)
     {
-        const auto column = static_cast<float>(i % 3);
-        const auto below = static_cast<float>(i / 3);
-        ImGui::SetCursorScreenPos(ImVec2(corner.x + 8.5f * letter * column, corner.y + high + 7.0f + row * below));
+        ImGui::SetCursorScreenPos(ImVec2(margin - letter + 12.5f * letter * static_cast<float>(i % 3), below + row * static_cast<float>(i / 3)));
         if (word(moldColors()[i].name, colorNumber == i, true))
         {
             colorNumber = i;
         }
     }
-    ImGui::SetCursorScreenPos(ImVec2(corner.x, corner.y + high + 12.0f + 2.0f * row));
-    drawGrowthButtons();
-    ImGui::SetCursorScreenPos(ImVec2(width - margin - 11.0f * letter, corner.y + high + 12.0f + 2.0f * row));
-    drawFilmButton();
 }
 
 void PhysarumComputer::changeRules()
@@ -308,82 +301,42 @@ void PhysarumComputer::changeRules()
     }
 }
 
-void PhysarumComputer::drawRules()
+void PhysarumComputer::drawAgents()
 {
-    const ImVec2 corner = ImGui::GetCursorScreenPos();
-    const float high = 3.0f * row;
-    drawMold(high);
-    const float left = corner.x + high * PhysarumLab::screenShape + letter;
-    const auto goTo = [&](int number)
+    heading("START");
+    const char* const starts[] = {"ALL OVER", "SQUARE", "CIRCLE"};
+    static_assert(static_cast<int>(PhysarumStart::Everywhere) == 0 && static_cast<int>(PhysarumStart::Square) == 1 && static_cast<int>(PhysarumStart::Circle) == 2);
+    int start = static_cast<int>(rules.start);
+    if (choice("FROM", starts, start))
     {
-        ImGui::SetCursorScreenPos(ImVec2(left, corner.y + row * static_cast<float>(number)));
-    };
-    const struct
-    {
-        const char* name;
-        PhysarumStart start;
-    } starts[] = {{"ALL OVER", PhysarumStart::Everywhere}, {"SQUARE", PhysarumStart::Square}, {"CIRCLE", PhysarumStart::Circle}};
-    goTo(0);
-    for (const auto& [name, start] : starts)
-    {
-        if (word(name, rules.start == start, start == PhysarumStart::Circle))
-        {
-            rules.start = start;
-            preset.reset();
-            waitForStart();
-        }
-    }
-    goTo(1);
-    drawGrowthButtons();
-    bool changed = false;
-    goTo(2);
-    if (word("SHARE CELLS", rules.crowded))  // many agents in the same one
-    {
-        rules.crowded = !rules.crowded;
-        changed = true;
-    }
-    drawFilmButton();
-    ImGui::SetCursorScreenPos(ImVec2(margin, corner.y + high));
-    line();
-
-    // Each size begins anew, so this waits until the bar is released.
-    slider("CELLS", millions, 0.3f, 16.0f, 0.1f, "%.1fM", true);
-    if (ImGui::IsItemDeactivated() && sizeForMillions(millions) != size)
-    {
+        rules.start = static_cast<PhysarumStart>(start);
         preset.reset();
-        size = sizeForMillions(millions);
         waitForStart();
     }
 
-    // All others change the mold while it grows.
-    changed = slider("SENSOR ANGLE", rules.sensorAngle, 5.0f, 120.0f, 1.0f, "%.0f") || changed;
-    changed = slider("SENSOR REACH", rules.sensorReach, 1.0f, 100.0f, 1.0f, "%.0f", true) || changed;
+    // All of these change the mold while it grows.
+    heading("SENSORS");
+    bool changed = slider("ANGLE", rules.sensorAngle, 5.0f, 120.0f, 1.0f, "%.0f");
+    changed = slider("REACH", rules.sensorReach, 1.0f, 100.0f, 1.0f, "%.0f", true) || changed;
     changed = slider("VARIETY", rules.variety, 1.0f, 10.0f, 0.1f, "%.1f", true) || changed;
+    heading("MOVEMENT");
     changed = slider("TURN", rules.turn, 5.0f, 120.0f, 1.0f, "%.0f") || changed;
-    changed = percent("FADE", rules.fade, 1.0f, 50.0f, true) || changed;
+    changed = slider("STEP LENGTH", rules.speed, 0.5f, 5.0f, 0.1f, "%.1f", true) || changed;
+    heading("CROWD");
     changed = percent("AGENTS", rules.agents, 1.0f, 100.0f * Physarum::mostAgents, true) || changed;
-    slider("SPEED", speed, 10.0f, 1000.0f, 1.0f, "%.0f/S", true);
+    changed = toggle("SHARE CELLS", rules.crowded) || changed;  // many agents in the same one
     if (changed)
     {
         changeRules();
     }
 }
 
-void PhysarumComputer::drawMore()
+void PhysarumComputer::drawTrails()
 {
-    const ImVec2 corner = ImGui::GetCursorScreenPos();
-    const float high = 3.0f * row;
-    drawMold(high);
-    const float left = corner.x + high * PhysarumLab::screenShape + letter;
-    write(left + letter, corner.y + 1.0f, dim, preset ? presets()[*preset].name : "OWN RULES");
-    ImGui::SetCursorScreenPos(ImVec2(left, corner.y + row));
-    drawGrowthButtons();
-    ImGui::SetCursorScreenPos(ImVec2(left, corner.y + 2.0f * row));
-    drawFilmButton();
-    ImGui::SetCursorScreenPos(ImVec2(margin, corner.y + high));
-    line();
-
-    bool changed = percent("BLUR", rules.blur, 0.0f, 100.0f, false);
+    heading("TRAIL");
+    bool changed = percent("FADE", rules.fade, 1.0f, 50.0f, true);
+    changed = slider("LOSS", rules.loss, 0.0f, 0.5f, 0.005f, "%.3f") || changed;
+    changed = percent("BLUR", rules.blur, 0.0f, 100.0f, false) || changed;
 
     // Near the end of its bar there is no limit.
     const float unlimited = 90.0f;
@@ -393,12 +346,34 @@ void PhysarumComputer::drawMore()
         rules.enough = enough < unlimited ? enough : 0.0f;
         changed = true;
     }
-    changed = slider("LOSS", rules.loss, 0.0f, 0.5f, 0.005f, "%.3f") || changed;
-    changed = slider("STEP LENGTH", rules.speed, 0.5f, 5.0f, 0.1f, "%.1f", true) || changed;
+    heading("PICTURE");
     changed = percent("EXPOSURE", rules.exposure, 1.0f, 50.0f, true) || changed;
     changed = slider("CONTRAST", rules.softness, 0.3f, 1.5f, 0.05f, "%.2f") || changed;
     if (changed)
     {
         changeRules();
+    }
+}
+
+void PhysarumComputer::drawSystem()
+{
+    // Each size begins anew, so this waits until the bar is released.
+    heading("SIZE");
+    if (slider("CELLS", millions, 0.3f, 16.0f, 0.1f, "%.1fM", true))
+    {
+        preset.reset();
+    }
+    if (isReleased())
+    {
+        takeSize();
+    }
+    heading("TIME");
+    slider("SPEED", speed, 10.0f, 1000.0f, 1.0f, "%.0f/S", true);
+    toggle("FAST", fast);
+    heading("FILM");
+    bool filming = film.isRunning();
+    if (toggle("RECORD", filming))
+    {
+        startOrStopFilm();
     }
 }

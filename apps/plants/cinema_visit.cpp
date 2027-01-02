@@ -198,7 +198,6 @@ void CinemaVisit::goInside()
     holdView(glm::dvec2(0.0), 10.0);
     locked = asking = false;
     screenOn = true;
-    straight = 1.0f;
 }
 
 void CinemaVisit::showNewest()
@@ -421,7 +420,7 @@ void CinemaVisit::update(const Input& input, double seconds, Music& music, float
         return;
     }
     caption->show(photos, index);
-    straight = std::clamp(straight + static_cast<float>(seconds) * (body == Body::Walking ? -1.0f / 0.6f : 1.0f / 1.4f), 0.0f, 1.0f);
+    straight = std::clamp(straight + static_cast<float>(seconds) * (isLocked() ? 1.0f : -1.0f) / 0.7f, 0.0f, 1.0f);
     const float goal = screenOn ? 0.0f : 1.0f;
     spot += std::clamp(goal - spot, -static_cast<float>(seconds) / 1.6f, static_cast<float>(seconds) / 1.0f);
 
@@ -483,7 +482,7 @@ void CinemaVisit::sit(const Input& input, double seconds, Music& music, float vo
 {
     const double timeToSit = 1.2;
     sitting += seconds;
-    if (input.lock)
+    if (locked ? input.unlock : input.lock)
     {
         locked = !locked;
         asking = false;

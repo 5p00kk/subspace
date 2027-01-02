@@ -19,6 +19,7 @@ struct TerminalState
     GLuint screen = 0;      // a picture with mipmaps, or 0 while it is off
     std::array<float, 5> keys{};  // from 0 to 1, see aimsAtKey()
     float cable = 0.0f;     // the same for the cable
+    float nearScreen = 0.0f;    // from 0 to 1, how far someone has come to read the screen. It bulges less then
     glm::vec3 unplugged{0.0f};  // how far its plug is from the socket, in the terminal's own frame. The cable follows
     float sinceSparks = -1.0f;  // seconds since they flew out of the socket, or below 0
     float glitch = 0.0f;    // from 0 to 1, how badly the picture is torn apart
@@ -45,7 +46,11 @@ constexpr float terminalScreenShape = 340.0f / 267.0f;
 // Where on the screen of a terminal the middle of our view is: from (0, 0) at the upper left
 // to (1, 1). Beyond that we look past the screen. Empty if we are behind it or too far away to
 // use it.
-std::optional<glm::vec2> aimAtTerminal(const Camera& camera, const Tree& terminal);
+constexpr float terminalReach = 3.5f;  // units
+std::optional<glm::vec2> aimAtTerminal(const Camera& camera, const Tree& terminal, float reach = terminalReach);
+
+// Whether we look at its screen or its keyboard, even from farther away.
+bool looksAtTerminal(const Camera& camera, const Tree& terminal);
 
 // Which of the small coloured keys on its keyboard that is, if any: 0 white, 1 yellow, 2 green, 3 blue, 4 red.
 std::optional<int> aimsAtKey(const Camera& camera, const Tree& terminal);

@@ -6,6 +6,7 @@ uniform bool screenIsOn;
 uniform float screenGlitch;       // from 0 to 1, how badly the picture is torn apart
 uniform float screenPower;        // below 1 the picture collapses
 uniform float screenAlone;        // from 0 to 1, how little the glass shows of the light around it
+uniform float screenNear;         // from 0 to 1, how far someone has come to read it. The picture bulges less then
 uniform bool screenIsPlain;       // white on black, in every look
 uniform float keyLights[5];       // how brightly each coloured key shines, from 0 to 1
 uniform float cableLight;         // the same for the cable
@@ -136,7 +137,7 @@ vec3 sandstoneAt(vec3 local, out float tilt)
 vec3 tubeLight(vec2 way, vec2 wide)
 {
     vec2 p = 2.0 * way - 1.0;
-    p *= 1.0 + screenBulge * p.yx * p.yx;
+    p *= 1.0 + screenBulge * (1.0 - 0.5 * screenNear) * p.yx * p.yx;
     vec2 beyond = max(abs(p) - 1.0, 0.0);
     if (beyond.x + beyond.y > 0.0)
     {

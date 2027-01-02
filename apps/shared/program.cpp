@@ -63,9 +63,7 @@ void Controls::onKey(GLFWwindow* window, int key, CommonSettings& settings)
         settings.fullscreen = !settings.fullscreen;
         break;
     case GLFW_KEY_TAB:
-        // The menu needs the mouse, and walking needs it captured.
-        showMenu = !showMenu;
-        steering = !showMenu;
+        showOrHideMenu();
         break;
     case GLFW_KEY_ESCAPE:
         // The first press frees the mouse and shows the menu, the second one quits.
@@ -82,6 +80,13 @@ void Controls::onKey(GLFWwindow* window, int key, CommonSettings& settings)
     default:
         break;
     }
+}
+
+void Controls::showOrHideMenu()
+{
+    // The menu needs the mouse, and walking needs it captured.
+    showMenu = !showMenu;
+    steering = !showMenu;
 }
 
 void Controls::onMouseButton(int action)

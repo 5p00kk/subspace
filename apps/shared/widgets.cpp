@@ -107,7 +107,7 @@ bool beginMenu(const char* name, float width)
     ImGui::SetNextWindowPos(ImVec2(20.0f, 20.0f), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(width, ImGui::GetIO().DisplaySize.y - 24.0f));
     return ImGui::Begin(name, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar |
-                                           ImGuiWindowFlags_NoScrollbar);
+                                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoNavInputs);  // Tab is not for its fields
 }
 
 void endMenu()

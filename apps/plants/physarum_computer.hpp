@@ -21,8 +21,9 @@ public:
     explicit PhysarumComputer(engine::Physarum& mold);
 
     // Once per frame. Lets the mold grow. "pointer" is where we look, from (0, 0) at the upper left to (1, 1), if we
-    // are near.
-    void update(const std::optional<glm::vec2>& pointer, double seconds);
+    // are near. While it is "locked" the keyboard is for this screen: see onKey().
+    void update(const std::optional<glm::vec2>& pointer, double seconds, bool locked = false);
+    void onKey(int key, int mods);  // the arrows, Enter and Tab
 
     GLuint picture() const;
     void onMouseButton(bool down);
@@ -50,19 +51,21 @@ private:
     enum class Page
     {
         Presets,
-        Rules,
-        More  // rules that matter less, or are harder to understand
+        Agents,  // what they do
+        Trails,  // what becomes of what they leave behind
+        System   // how large and how fast, and the film
     };
-    void draw(const std::optional<glm::vec2>& pointer, double seconds);
+    void draw(const std::optional<glm::vec2>& pointer, double seconds, bool locked);
+    void openPage(Page other);
+    void takeSize();
     void drawPresets();
-    void drawRules();
-    void drawMore();
+    void drawAgents();
+    void drawTrails();
+    void drawSystem();
     void changeRules();
-    void drawMold(float high) const;
+    void drawMold(const ImVec2& corner, float high) const;
     void choose(std::size_t number);
     void waitForStart();
-    void drawGrowthButtons();
-    void drawFilmButton();
 
     engine::Physarum& mold;
     engine::MoldFilm film{PROJECT_FOLDER "/recordings"};
