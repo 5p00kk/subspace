@@ -138,7 +138,7 @@ void Hands::update(const Motion& newMotion, const glm::vec2& look, float seconds
     sincePlug = std::min(sincePlug + seconds, 100.0f);
 
     const glm::vec2 speed = look / std::max(seconds, 1e-3f);
-    const glm::vec2 goal = glm::clamp(0.012f * speed, glm::vec2(-0.045f), glm::vec2(0.045f));
+    const glm::vec2 goal = motion.swing * glm::clamp(0.012f * speed, glm::vec2(-0.045f), glm::vec2(0.045f));
     sway += (goal - sway) * (1.0f - std::exp(-9.0f * seconds));
 
     // The movement travels outwards: the elbow leads, then the wrist, the hand and

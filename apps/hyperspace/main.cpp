@@ -90,6 +90,7 @@ static void drawRecordingLight(int width, int height)
 static void run(GLFWwindow* window)
 {
     App app;
+    const ComfortFile comfortFile(app.settings.comfort);
     Settings& settings = app.settings;
     glfwSetWindowUserPointer(window, &app);
     glfwSetKeyCallback(window, onKey);
@@ -117,7 +118,6 @@ static void run(GLFWwindow* window)
     FrameStart frameStart(window);
     while (!glfwWindowShouldClose(window))
     {
-        glfwPollEvents();
         const FrameStart::Input input = frameStart.update(settings, app.controls);
         const double seconds = input.seconds;
 

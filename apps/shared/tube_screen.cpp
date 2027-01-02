@@ -9,11 +9,12 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <stdexcept>
 
 using namespace tube;
 
-static const int sharpness = 3;  // pixels of the picture for each of these
+static const int sharpness = 5;  // pixels of the picture for each of these
 static const float labelWidth = 13.0f * letter;
 
 static TubeScreen::Keyboard* keys = nullptr;  // the same for this one
@@ -32,7 +33,14 @@ TubeScreen::TubeScreen()
     io.IniFilename = nullptr;
     io.DisplaySize = ImVec2(width, height);
     io.DisplayFramebufferScale = ImVec2(sharpness, sharpness);
-    io.Fonts->AddFontDefaultBitmap();
+    if (std::filesystem::exists(SCREEN_FONT))
+    {
+        io.Fonts->AddFontFromFileTTF(SCREEN_FONT, 13.22f);  // each letter is as wide as tube::letter
+    }
+    else
+    {
+        io.Fonts->AddFontDefaultBitmap();
+    }
     ImGuiStyle& style = ImGui::GetStyle();
     style.WindowPadding = ImVec2(margin, 11.0f);
     style.WindowBorderSize = 0.0f;
@@ -252,14 +260,14 @@ void write(float x, float y, float light, const char* text)
 void line()
 {
     const ImVec2 corner = ImGui::GetCursorScreenPos();
-    ImGui::GetWindowDrawList()->AddLine(ImVec2(corner.x, corner.y + 5.0f), ImVec2(width - margin, corner.y + 5.0f), bright(dim), 1.0f);
+    ImGui::GetWindowDrawList()->AddLine(ImVec2(corner.x, corner.y + 5.0f), ImVec2(width - margin, corner.y + 5.0f), bright(0.20f), 1.0f);
     ImGui::Dummy(ImVec2(1.0f, 11.0f));
 }
 
 void label(const char* text)
 {
     const ImVec2 corner = ImGui::GetCursorScreenPos();
-    write(corner.x, corner.y + 1.0f, dim, text);
+    write(corner.x, corner.y + 1.0f, normal, text);
     ImGui::SetCursorScreenPos(ImVec2(corner.x + labelWidth, corner.y));
 }
 
@@ -339,8 +347,6 @@ void heading(const char* text)
 {
     const float y = ImGui::GetCursorScreenPos().y + (ImGui::GetCursorScreenPos().y > contentTop + 1.0f ? 4.0f : 0.0f);
     write(margin, y, dim, text);
-    const float start = margin + ImGui::CalcTextSize(text).x + letter;
-    ImGui::GetWindowDrawList()->AddLine(ImVec2(start, y + 7.0f), ImVec2(width - margin, y + 7.0f), bright(0.20f), 1.0f);
     ImGui::SetCursorScreenPos(ImVec2(margin, y + row));
 }
 
@@ -375,7 +381,7 @@ bool toggle(const char* name, bool& on)
 int stepper(const char* name, const char* text)
 {
     const ImVec2 corner = ImGui::GetCursorScreenPos();
-    write(corner.x, corner.y + 1.0f, dim, name);
+    write(corner.x, corner.y + 1.0f, normal, name);
     ImGui::SetCursorScreenPos(ImVec2(corner.x + ImGui::CalcTextSize(name).x, corner.y));
     int steps = drawWord("<", false, false, false) ? -1 : 0;
     const float middle = ImGui::GetCursorScreenPos().x - letter;
@@ -407,11 +413,10 @@ bool slider(const char* name, float& value, float low, float high, float step, c
 {
     const ImVec2 start = ImGui::GetCursorScreenPos();
     label(name);
-    const int blocks = 29;
-    const float block = 6.0f;
+    const float barWidth = 172.0f;
     const ImVec2 corner = ImGui::GetCursorScreenPos();
-    ImGui::InvisibleButton(name, ImVec2(blocks * block, row));
-    const Focus focus = focusOn(ImGui::GetItemID(), start, ImVec2(corner.x + blocks * block, corner.y + row - 1.0f), true);
+    ImGui::InvisibleButton(name, ImVec2(barWidth, row));
+    const Focus focus = focusOn(ImGui::GetItemID(), start, ImVec2(corner.x + barWidth, corner.y + row - 1.0f), true);
     const bool held = ImGui::IsItemActive();
     bool moved = false;
     if (focus.here)
@@ -430,25 +435,20 @@ bool slider(const char* name, float& value, float low, float high, float step, c
     }
     if (held)
     {
-        const float part = std::clamp((ImGui::GetIO().MousePos.x - corner.x) / (blocks * block), 0.0f, 1.0f);
+        const float part = std::clamp((ImGui::GetIO().MousePos.x - corner.x) / (barWidth), 0.0f, 1.0f);
         const float wanted = even ? low * std::pow(high / low, part) : low + part * (high - low);
         const float rounded = std::clamp(std::round(wanted / step) * step, low, high);
         moved = rounded != value;
         value = rounded;
     }
     const float part = std::clamp(even ? std::log(value / low) / std::log(high / low) : (value - low) / (high - low), 0.0f, 1.0f);
-    const float light = held || focus.here ? 1.0f : ImGui::IsItemHovered() ? 0.9f : 0.62f;
-    const int filled = static_cast<int>(std::lround(part * blocks));
-    for (int i = 0; i < blocks; ++i)
-    {
-        const float x = corner.x + block * static_cast<float>(i);
-        const float top = i < filled ? 2.0f : 6.0f;
-        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(x, corner.y + top), ImVec2(x + block - 2.0f, corner.y + row - 1.0f - top),
-                                                  bright(i < filled ? light : 0.22f));
-    }
+    const float light = held || focus.here ? 1.0f : ImGui::IsItemHovered() ? 0.8f : 0.5f;
+    ImDrawList* list = ImGui::GetWindowDrawList();
+    list->AddRectFilled(ImVec2(corner.x, corner.y + 6.0f), ImVec2(corner.x + barWidth, corner.y + 8.0f), bright(0.20f));
+    list->AddRectFilled(ImVec2(corner.x, corner.y + 4.0f), ImVec2(corner.x + std::max(part * barWidth, 1.5f), corner.y + 10.0f), bright(light));
     char number[32];
     std::snprintf(number, sizeof(number), format, static_cast<double>(value));
-    write(corner.x + blocks * block + letter, corner.y + 1.0f, held || focus.here ? 1.0f : normal, number);
+    write(corner.x + barWidth + letter, corner.y + 1.0f, held || focus.here ? 1.0f : normal, number);
     return moved;
 }
 
@@ -477,7 +477,7 @@ void writeStatus(std::string text, const char* key)
     text = "> " + upper(text);
     const float end = margin + ImGui::CalcTextSize(text.c_str()).x;
     const float start = width - margin - ImGui::CalcTextSize(key).x;
-    write(margin, y, 1.0f, (text + (std::fmod(ImGui::GetTime(), 1.0) < 0.5 ? "_" : "")).c_str());
+    write(margin, y, 1.0f, text.c_str());
     if (end + 2.0f * letter < start)
     {
         write(start, y, dim, key);

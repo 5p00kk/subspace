@@ -24,7 +24,6 @@ const glm::vec3 screenCenter(0.0f, 1.46f, 0.19f);
 const float screenHeight = terminalScreenHalf;  // half of it, like the width
 const float screenWidth = screenHeight * terminalScreenShape;
 const float screenTilt = 0.12f;  // radians, leaning back
-const float screenBulge = 0.035f;
 
 // Kinds of surface, kept in u.
 const float casing = 20.0f;
@@ -289,7 +288,7 @@ static MeshData makeCase(bool withColouredKeys, bool withPost = true)
     builder.addSides(back, narrow, casing, onHead);
     builder.addFace(back, casing, onHead, true);
 
-    // The glass. Its bulge is only painted.
+    // The glass.
     const std::array<glm::vec2, 4> ways = {glm::vec2(0.0f, 0.0f), glm::vec2(1.0f, 0.0f), glm::vec2(1.0f, 1.0f), glm::vec2(0.0f, 1.0f)};
     for (const int i : {0, 1, 2, 0, 2, 3})
     {
@@ -447,7 +446,6 @@ std::optional<glm::vec2> aimAtTerminal(const Camera& camera, const Tree& termina
     }
     const glm::vec3 hit = eye + distance / approach * ahead - screenCenter;
     glm::vec2 way(hit.x / screenWidth, glm::dot(hit, tilted(glm::vec3(0.0f, 1.0f, 0.0f))) / screenHeight);
-    way *= 1.0f + screenBulge * glm::vec2(way.y * way.y, way.x * way.x);
     return glm::vec2(0.5f + 0.5f * way.x, 0.5f - 0.5f * way.y);
 }
 

@@ -3,6 +3,7 @@
 #include "engine/core/gl.hpp"
 #include "shared/comfort.hpp"
 #include "shared/controls.hpp"
+#include "shared/frame_clock.hpp"
 
 #include <functional>
 
@@ -32,7 +33,7 @@ struct Controls
     void showOrHideMenu();
 };
 
-// Everything that is done in the same way once per frame, before a program moves its camera.
+// Everything that is done in the same way once per frame, before a program moves its camera. This also calls glfwPollEvents().
 class FrameStart
 {
 public:
@@ -40,7 +41,7 @@ public:
 
     struct Input
     {
-        double seconds = 0.0;  // since the last frame
+        double seconds = 0.0;  // since the last frame, see FrameClock
         glm::dvec2 look{0.0};  // how far the mouse turned us, in radians: left and up
     };
     Input update(const CommonSettings& settings, const Controls& controls);
@@ -53,6 +54,6 @@ private:
     MouseCapture mouseCapture;
     MouseLook mouseLook;
     FullscreenSwitch fullscreenSwitch;
-    double lastTime;
+    FrameClock clock;
     double nextTurn = 0.0;  // when the next picture may begin
 };

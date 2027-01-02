@@ -193,7 +193,6 @@ void PhysarumVisit::update(const Input& input, double aspect, double seconds, Re
     const float timeToStart = 0.9f;  // seconds
     power = std::min(power + static_cast<float>(std::min(seconds, 0.05)) / timeToStart, 1.0f);
     room.setPower(power);
-    room.setNearScreen(screenLock.share());
     computer.update(aim, seconds, screenLock.isInside());
 
     onRadio = free && !held && camera.looksAt(glm::dvec4(PhysarumLab::radio(), 1.0), 0.25, 3.0);

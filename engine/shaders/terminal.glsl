@@ -6,7 +6,6 @@ uniform bool screenIsOn;
 uniform float screenGlitch;       // from 0 to 1, how badly the picture is torn apart
 uniform float screenPower;        // below 1 the picture collapses
 uniform float screenAlone;        // from 0 to 1, how little the glass shows of the light around it
-uniform float screenNear;         // from 0 to 1, how far someone has come to read it. The picture bulges less then
 uniform bool screenIsPlain;       // white on black, in every look
 uniform float keyLights[5];       // how brightly each coloured key shines, from 0 to 1
 uniform float cableLight;         // the same for the cable
@@ -18,9 +17,10 @@ const vec3 keyColors[5] = vec3[5](vec3(0.46, 0.45, 0.42), vec3(0.46, 0.27, 0.030
 const vec3 screenCenter = vec3(0.0, 1.46, 0.19);
 const vec2 screenHalf = vec2(0.4584, 0.36);
 const float screenTilt = 0.12;
-const float screenBulge = 0.035;
 
-const vec3 phosphor = dark ? vec3(0.56, 0.17, 1.0) : onMoon ? vec3(0.12, 0.48, 1.0) : onMountain ? vec3(0.93, 0.98, 1.0) : inDesert ? vec3(0.80, 0.55, 0.30) : vec3(0.13, 1.0, 0.27);
+// Pale colours, which are easier on the eyes.
+const vec3 phosphor = dark ? vec3(0.72, 0.52, 1.0) : onMoon ? vec3(0.42, 0.70, 1.0) : onMountain ? vec3(0.93, 0.97, 1.0) : inDesert ? vec3(0.80, 0.58, 0.35) : vec3(0.45, 0.95, 0.55);
+const float screenPaper = onMountain ? 0.75 : 0.60;  // how bright it is where the letters are dark
 
 bool isTerminal(vec2 uv)
 {
@@ -137,7 +137,6 @@ vec3 sandstoneAt(vec3 local, out float tilt)
 vec3 tubeLight(vec2 way, vec2 wide)
 {
     vec2 p = 2.0 * way - 1.0;
-    p *= 1.0 + screenBulge * (1.0 - 0.5 * screenNear) * p.yx * p.yx;
     vec2 beyond = max(abs(p) - 1.0, 0.0);
     if (beyond.x + beyond.y > 0.0)
     {
@@ -170,29 +169,14 @@ vec3 tubeLight(vec2 way, vec2 wide)
         burning *= 1.0 - 0.3 * screenGlitch * randomIn(vec2(floor(lookTime * 28.0), 2.0));
     }
     float level = max(log2(max(wide.x * size.x, wide.y * size.y)), 0.0);
-    float text = textureLod(screenPicture, place, level).g + noise + 0.12 * max(burning - 1.0, 0.0);
-    float halo = textureLod(screenPicture, place, max(level, 3.5)).g + 0.6 * textureLod(screenPicture, place, max(level, 5.5)).g;
-
-    // Lines of the tube, unless they are too fine to see.
-    float lines = 0.5 + 0.5 * cos(6.2832 * place.y * 133.0);
-    float seen = 1.0 - smoothstep(0.12, 0.45, wide.y * 133.0);
-    float edge = 1.0 - 0.45 * dot(p * p, p * p);
+    float text = max(textureLod(screenPicture, place, level).g + noise + 0.12 * max(burning - 1.0, 0.0), 0.0);
     if (screenIsPlain)
     {
-        return vec3(0.75, 0.74, 0.70) * text * edge;
+        return vec3(0.75, 0.74, 0.70) * text;
     }
-    if (inDesert)
-    {
-        // Bleached like old paper, and sand has scratched the glass.
-        float worn = 0.90 + 0.10 * softNoise(place * vec2(9.0, 7.0)) + 0.05 * (randomIn(floor(place * vec2(680.0, 534.0))) - 0.5) * seen;
-        return phosphor * (0.62 * worn * pow(max(text, 0.0), 1.9) * (1.0 - 0.08 * seen * lines) + 0.006) * (0.35 + 0.65 * edge) * burning;
-    }
-    if (onMountain)
-    {
-        // The whole screen is white, so there is nothing for the letters to shine on.
-        return phosphor * (1.02 * pow(max(text, 0.0), 1.9) * (1.0 - 0.10 * seen * lines) + 0.008) * (0.3 + 0.7 * edge) * burning;
-    }
-    return phosphor * (1.5 * text * (1.0 - 0.38 * seen * lines) + 0.24 * halo + 0.022 * (1.0 - screenAlone)) * edge * burning;
+
+    // Nothing but the letters on an even ground, so that it is easy to read.
+    return phosphor * (inDesert || onMountain ? screenPaper * pow(text, 1.9) + 0.012 : 0.95 * text + 0.010) * burning;
 }
 
 // Like lightSurface(). In the dark, the mold on the terminal shines on it.
@@ -208,19 +192,15 @@ vec3 terminalColor(vec3 local, vec2 uv, vec2 wide, float facingSun, float facing
     float moss = mossOn(local, facingUp);
     if (uv.x >= 29.5)
     {
-        // Moss creeps in from the edges of the glass.
+        // Without moss or dust, as someone wants to read it. While it is on it shows nothing of the light around it either.
         vec2 way = vec2(uv.x - 30.0, uv.y);
-        vec2 toEdge = min(way, 1.0 - way) * screenHalf * 2.0;
-        float creep = softNoise(local * 11.0) * 0.7 + softNoise(local * 38.0) * 0.3;
-        float near = min(toEdge.x, toEdge.y) + 0.45 * max(toEdge.x, toEdge.y);
-        moss = smoothstep(0.012, 0.0, near - 0.115 * max(creep - 0.30, 0.0));
+        if (screenIsOn)
+        {
+            return tubeLight(way, wide);
+        }
         float rim = pow(1.0 - clamp(abs(facingEye), 0.0, 1.0), 4.0);
-        vec3 glass = lightSurface(onMountain && !screenIsOn ? vec3(0.20, 0.22, 0.23) : inDesert && !screenIsOn ? vec3(0.22, 0.17, 0.11) : vec3(0.010, 0.014, 0.012), facingSun, facingUp, lit, 1.0, 0.0) + (dark ? 0.0 : 0.12) * rim;
-        float dust = 0.012 * softNoise(local * 25.0);
-        glass += lightTerminal(vec3(dust), facingSun, facingUp, lit, 1.0);
-        vec3 tube = screenIsOn ? tubeLight(way, wide) : vec3(0.0);
-        float around = 1.0 - screenAlone;
-        return mix(around * glass + tube, around * lightTerminal(mossPaint(local), facingSun, facingUp, lit, 1.0), moss);
+        vec3 glass = lightSurface(onMountain ? vec3(0.20, 0.22, 0.23) : inDesert ? vec3(0.22, 0.17, 0.11) : vec3(0.010, 0.014, 0.012), facingSun, facingUp, lit, 1.0, 0.0) + (dark ? 0.0 : 0.12) * rim;
+        return (1.0 - screenAlone) * glass;
     }
 
     float kind = round(uv.x);
@@ -299,7 +279,7 @@ vec3 terminalColor(vec3 local, vec2 uv, vec2 wide, float facingSun, float facing
     // The tube shines on what is around it.
     vec2 outside = max(abs(fromScreen.xy) - screenHalf, 0.0);
     float away = length(vec3(outside, max(fromScreen.z, 0.0)));
-    float glow = screenIsOn && fromScreen.z > -0.10 ? (kind == 21.0 ? 0.45 : 0.25) * screenPower * exp(-7.0 * away) : 0.0;
+    float glow = screenIsOn && fromScreen.z > -0.10 ? (kind == 21.0 ? 0.16 : 0.10) * screenPower * exp(-7.0 * away) : 0.0;
     light += kind >= 25.0 ? keyColors[int(kind) - 25] * (0.10 + 0.75 * keyLights[int(kind) - 25]) : vec3(0.0);
     if (sinceSparks >= 0.0)
     {
