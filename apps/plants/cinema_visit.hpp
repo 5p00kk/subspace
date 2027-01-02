@@ -67,6 +67,9 @@ public:
     // Turns everything off, or on again as long as we have not gone through the curtain.
     void flipSwitch(engine::Music& music, float volume);
 
+    // We are in it right away, and sit in front of the newest photo. The view is free.
+    void goInside();
+
     // From then until the power is back.
     bool isUnderWay() const;
 
@@ -137,6 +140,8 @@ private:
         SittingDown,
         Sitting
     };
+    void showNewest();
+    void enterVoid();
     void getReady();
     void walk(const Input& input, double seconds, engine::Music& music, float volume);
     void sit(const Input& input, double seconds, engine::Music& music, float volume);
