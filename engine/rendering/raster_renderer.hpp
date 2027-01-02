@@ -48,10 +48,14 @@ public:
     MountainLand& mountainLand();
 
     // Makes what this look needs in this space, so that the first picture takes no longer than others.
-    // Returns false while that is still being made in the background.
+    // Only does a small part of that in each call, and returns false until all is done.
     bool prepare(Look look, Geometry geometry);
 
 private:
+    std::vector<LookProgram*> programsOf(Look look, Geometry geometry);
+    bool prepareMoonABit(Geometry geometry);
+    bool prepareMountainABit(Geometry geometry);
+
     struct Object
     {
         Mesh mesh;
@@ -89,6 +93,7 @@ private:
         float bentRadius;     // or 0
     };
 
+    static glm::mat4 makeProjection(Geometry geometry, float aspect, Look look);
     void drawSimple(const World& world, const glm::dmat4& view, const glm::mat4& projection);
 
     // The parts of all other looks.
@@ -133,6 +138,10 @@ private:
     LookProgram moonSkyPrograms;
     LookProgram moonGroundPrograms;
     LookProgram moonStonePrograms;
+    std::future<NoiseMaps> noiseMaps;  // for the moon and the mountain
+    std::unique_ptr<NoiseTextures> noise;
+    void prepareNoise();
+    const NoiseTextures& sharedNoise();
     std::future<MoonMeshes> moonMeshes;
     std::unique_ptr<MoonLand> moon;
     LookProgram mountainGroundPrograms;

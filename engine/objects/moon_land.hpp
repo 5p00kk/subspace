@@ -16,7 +16,8 @@ namespace engine
 class MoonLand
 {
 public:
-    explicit MoonLand(const MoonMeshes& meshes);
+    // Keeps a reference to the noise.
+    MoonLand(const MoonMeshes& meshes, const NoiseTextures& noise);
     ~MoonLand();
     MoonLand(const MoonLand&) = delete;
     MoonLand& operator=(const MoonLand&) = delete;
@@ -45,7 +46,7 @@ private:
     Mesh land;
     Mesh loose;
     SunMap sunMaps[2];
-    NoiseTextures noise;
+    const NoiseTextures& noise;
 };
 
 } // namespace engine

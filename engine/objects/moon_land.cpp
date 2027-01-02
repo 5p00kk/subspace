@@ -13,9 +13,10 @@ static std::size_t indexOf(Geometry geometry)
     return geometry == Geometry::Flat ? 0 : 1;
 }
 
-MoonLand::MoonLand(const MoonMeshes& meshes)
+MoonLand::MoonLand(const MoonMeshes& meshes, const NoiseTextures& sharedNoise)
     : land(uploadMesh(meshes.land)),
-      loose(uploadMesh(meshes.rubble))
+      loose(uploadMesh(meshes.rubble)),
+      noise(sharedNoise)
 {
     for (std::size_t i = 0; i < meshes.stones.size(); ++i)
     {

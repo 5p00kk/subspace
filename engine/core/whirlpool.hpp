@@ -23,7 +23,6 @@ struct OneWayRing
     float outer = 0.0f;
 };
 
-float fastestWind(const Whirlpool& whirlpool);
 OneWayRing findOneWayRing(const Whirlpool& whirlpool);
 
 } // namespace engine

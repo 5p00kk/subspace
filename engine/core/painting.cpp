@@ -50,7 +50,11 @@ Painting makePainting(const std::vector<std::string>& files, Look look, int size
         glGenTextures(1, &texture);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, texture);
-        glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(format), size, size, 0, channels, GL_FLOAT, nullptr);
+        for (int level = 0; (size >> level) > 0; ++level)
+        {
+            // The smaller ones too, as making room for them later takes long.
+            glTexImage2D(GL_TEXTURE_2D, level, static_cast<GLint>(format), size >> level, size >> level, 0, channels, GL_FLOAT, nullptr);
+        }
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, repeats ? GL_REPEAT : GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, repeats ? GL_REPEAT : GL_CLAMP_TO_EDGE);

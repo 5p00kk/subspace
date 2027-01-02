@@ -18,11 +18,6 @@ const vec3 breakColor = vec3(1.00, 0.88, 0.56);
 
 const float tileSize = 6.0;  // must match geometry.hpp
 
-vec3 toLinear(vec3 color)
-{
-    return pow(color, vec3(2.2));
-}
-
 vec3 toScreen(vec3 color)
 {
     if (dark)

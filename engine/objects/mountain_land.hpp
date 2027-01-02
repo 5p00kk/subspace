@@ -13,10 +13,14 @@ namespace engine
 class MountainLand
 {
 public:
-    MountainLand(const MountainMeshes& meshes, const std::vector<float>& cloudMap);
+    // Keeps a reference to the noise. Call paintABit() until it is done before anything is drawn.
+    MountainLand(const MountainMeshes& meshes, const std::vector<float>& cloudMap, const NoiseTextures& noise);
     ~MountainLand();
     MountainLand(const MountainLand&) = delete;
     MountainLand& operator=(const MountainLand&) = delete;
+
+    // Makes one of the two paintings. Returns false if it did, and true once there is nothing left to do.
+    bool paintABit();
 
     const Mesh& land() const;
     const Mesh& things(Geometry geometry) const;
@@ -34,7 +38,7 @@ private:
     Mesh standing[2];  // in flat and hyperbolic space
     Mesh far;
     SunMap sunMaps[2];
-    NoiseTextures noise;
+    const NoiseTextures& noise;
     GLuint clouds = 0;
     Painting mandala;
     Painting court;  // the stones around it

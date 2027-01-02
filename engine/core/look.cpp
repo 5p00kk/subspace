@@ -25,13 +25,21 @@ LookProgram::~LookProgram()
     }
 }
 
-GLuint LookProgram::use(Look look)
+bool LookProgram::prepare(Look look)
 {
     GLuint& program = programs[static_cast<std::size_t>(look)];
-    if (program == 0)
+    if (program != 0)
     {
-        program = loadProgram(vertexNames, fragmentNames, look, kept);
+        return false;
     }
+    program = loadProgram(vertexNames, fragmentNames, look, kept);
+    return true;
+}
+
+GLuint LookProgram::use(Look look)
+{
+    prepare(look);
+    const GLuint program = programs[static_cast<std::size_t>(look)];
     glUseProgram(program);
 
     // Clouds and film grain keep moving. Start over every few hours, before precision runs out.

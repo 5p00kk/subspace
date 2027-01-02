@@ -306,7 +306,11 @@ void Nature::beginShadow(Geometry geometry)
     glGenTextures(1, &work.shadow);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, work.shadow);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R16F, shadowSize, shadowSize, 0, GL_RED, GL_FLOAT, nullptr);
+    for (int level = 0; (shadowSize >> level) > 0; ++level)
+    {
+        // The smaller ones too, as making room for them later takes long.
+        glTexImage2D(GL_TEXTURE_2D, level, GL_R16F, shadowSize >> level, shadowSize >> level, 0, GL_RED, GL_FLOAT, nullptr);
+    }
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 
     glGenFramebuffers(1, &work.framebuffer);

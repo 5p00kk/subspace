@@ -164,6 +164,11 @@ void Renderer::prepare(Look look, std::vector<Tree> trees, Space space)
     }
 }
 
+bool Renderer::isPreparing() const
+{
+    return ahead && !ahead->ready;
+}
+
 // One small job in every frame.
 void Renderer::prepareABit(Next& wanted, const std::vector<TreeModel>& models, bool showTerminals)
 {
@@ -280,7 +285,7 @@ void Renderer::draw(const Camera& camera, const RenderSettings& settings, int wi
         rasterRenderer.draw(camera, nature, settings, width, height);
     }
 
-    if (nature != nullptr && (next || (ahead && !ahead->ready)))
+    if (nature != nullptr && (next || isPreparing()))
     {
         if (next)
         {

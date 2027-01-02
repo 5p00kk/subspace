@@ -59,6 +59,9 @@ public:
     // Selects the program for a look and returns it.
     GLuint use(Look look);
 
+    // The same without selecting it, for when there is time. Returns false if it was there already.
+    bool prepare(Look look);
+
 private:
     std::vector<std::string> vertexNames;
     std::vector<std::string> fragmentNames;

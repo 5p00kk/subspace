@@ -1,5 +1,6 @@
 #include "engine/objects/moon.hpp"
 
+#include "engine/core/side_work.hpp"
 #include "engine/objects/ground.hpp"
 
 #include <glm/gtc/constants.hpp>
@@ -7,7 +8,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <future>
 #include <random>
 
 namespace engine
@@ -497,9 +497,10 @@ MeshData makeMoonLand()
     }
     const std::uint32_t around = 1000;
     MeshData mesh;
-    mesh.vertices.reserve(rings.size() * around);
-    for (const float r : rings)
+    mesh.vertices.resize(rings.size() * around);
+    shareWork(rings.size(), [&](std::size_t ring)
     {
+        const float r = rings[ring];
         for (std::uint32_t i = 0; i < around; ++i)
         {
             const float angle = glm::two_pi<float>() * static_cast<float>(i) / static_cast<float>(around);
@@ -512,9 +513,9 @@ MeshData makeMoonLand()
                 const float gap = std::max(glm::distance(place, stone.middle) - foot, 0.0f);
                 open *= 1.0f - 0.55f * std::exp(-2.2f * gap / std::sqrt(foot));
             }
-            mesh.vertices.push_back({{place.x, moonLandHeight(place.x, place.y), place.y}, open, glm::vec3(0.0f), 0.0f});
+            mesh.vertices[ring * around + i] = {{place.x, moonLandHeight(place.x, place.y), place.y}, open, glm::vec3(0.0f), 0.0f};
         }
-    }
+    });
     joinRows(mesh, 0, static_cast<std::uint32_t>(rings.size()), around, false);
     faceTriangles(mesh, 0, 0);
     if (mesh.vertices[50 * around].normal.y < 0.0f)
@@ -605,29 +606,21 @@ void addFarTowers(MeshData& mesh)
 
 MoonMeshes makeMoonMeshes()
 {
-    // Three threads, so that there is something left for drawing.
-    MoonMeshes meshes;
-    std::future<void> ground = std::async(std::launch::async, [&meshes]
-    {
-        meshes.land = makeMoonLand();
-        meshes.rubble = makeMoonRubble();
-        addFarTowers(meshes.rubble);
-    });
     const std::vector<MoonStone>& stones = moonStones();
+    MoonMeshes meshes;
     meshes.stones.resize(stones.size());
-    std::future<void> half = std::async(std::launch::async, [&meshes, &stones]
+    shareWork(stones.size() + 1, [&](std::size_t job)
     {
-        for (std::size_t i = 0; i < stones.size(); i += 2)
+        if (job == stones.size())
         {
-            meshes.stones[i] = makeMoonStone(stones[i], stones[i].height > 0.0f ? 0.055f : 0.035f * std::max(1.0f, stones[i].cap));
+            meshes.rubble = makeMoonRubble();
+            addFarTowers(meshes.rubble);
+            return;
         }
+        const MoonStone& stone = stones[job];
+        meshes.stones[job] = makeMoonStone(stone, stone.height > 0.0f ? 0.055f : 0.035f * std::max(1.0f, stone.cap));
     });
-    for (std::size_t i = 1; i < stones.size(); i += 2)
-    {
-        meshes.stones[i] = makeMoonStone(stones[i], stones[i].height > 0.0f ? 0.055f : 0.035f * std::max(1.0f, stones[i].cap));
-    }
-    half.get();
-    ground.get();
+    meshes.land = makeMoonLand();
     return meshes;
 }
 
