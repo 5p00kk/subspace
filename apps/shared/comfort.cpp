@@ -53,11 +53,22 @@ ComfortView::ComfortView()
 {
 }
 
+void ComfortView::changeRoom()
+{
+    roomChanged = true;
+}
+
 void ComfortView::draw(const Comfort& comfort, const Camera& camera, bool showDot, double seconds, int width, int height)
 {
     // What the picture really does counts, whether we walk, fly, turn or are moved.
     const glm::dmat3 turning = camera.turning();
     const glm::dvec3 place = camera.floorOffset() + glm::dvec3(0.0, camera.eyeHeight(), 0.0);
+    if (roomChanged)
+    {
+        lastTurning = turning;
+        lastPlace = place;
+        roomChanged = false;
+    }
     const glm::dmat3 change = glm::transpose(lastTurning) * turning;
     const double angle = std::acos(std::clamp(0.5 * (change[0][0] + change[1][1] + change[2][2] - 1.0), -1.0, 1.0));
     const double time = std::max(seconds, 1e-4);

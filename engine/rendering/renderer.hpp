@@ -52,12 +52,17 @@ public:
     // they are not ready by then, that takes as long as setTrees().
     void prepareTrees(std::vector<Tree> trees, std::vector<TreeModel> models, Look look, Space space);
     void showNextTrees();
+    bool nextTreesAreReady() const;  // so that it takes no time
+    bool isPreparingTrees() const;  // there are some, but not ready yet
 
     // See terminal.hpp. The picture on the screens stays yours.
     void setTerminals(const TerminalState& state);
 
     // Snaps the fingers of one hand. The click comes Hands::timeToClick seconds later.
     void snapFingers(bool left = false);
+
+    // Our right hand pulls out a plug in the middle of the view, see Hands.
+    void reachForPlug();
 
     // The hand as a camera, see Hands.
     void raiseCamera(bool up);
@@ -67,6 +72,13 @@ public:
 
     // Call every frame to make the hands move. "look" is how far we turned, in radians.
     void moveHands(const Motion& motion, const glm::vec2& look, float seconds);
+
+    // Only the hands, over a room that something else has drawn. They look as in the lab, but "dark", from 0 to 1, takes
+    // the light away.
+    void drawHands(const Camera& camera, float dark, int width, int height);
+
+    // Takes light away from all that was drawn, from 0 to 1.
+    void darken(float black, int width, int height);
 
 private:
     const Nature& natureFor(const RenderSettings& settings, Geometry geometry);
@@ -94,6 +106,8 @@ private:
     std::unique_ptr<GroundTextures> ground;
     std::array<std::unique_ptr<Nature>, lookCount> natures;  // made once a look needs them
     std::unique_ptr<Nature>& natureOf(Look look);
+    std::unique_ptr<Nature> emptyRoom;  // for the light on hands that are drawn alone
+    void makeGround();
 
     // See prepareTrees().
     struct Next
@@ -103,6 +117,7 @@ private:
         Look look = Look::Simple;
         Space space = Space::Flat;
         std::unique_ptr<Nature> nature;
+        bool ready = false;
     };
     std::optional<Next> next;
     MoldPainter moldPainter;

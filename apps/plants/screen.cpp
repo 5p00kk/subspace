@@ -1,104 +1,27 @@
 #include "screen.hpp"
 
-#include "engine/objects/terminal.hpp"
-#include "own_imgui.hpp"
+#include "shared/own_imgui.hpp"
 
 #include <imgui.h>
-#include <imgui_impl_opengl3.h>
 #include <imgui_stdlib.h>
 
 #include <algorithm>
 #include <array>
 #include <cctype>
-#include <cfloat>
 #include <cmath>
 #include <cstdio>
-#include <stdexcept>
 
 using namespace engine;
-
-static const float height = 267.0f;
-static const float width = 340.0f;  // height times terminalScreenShape
-static const int sharpness = 3;     // pixels of the picture for each of these
-static const float margin = 15.0f;
-static const float letter = 7.0f;   // the font's width
-static const float row = 15.0f;
-static const float labelWidth = 13.0f * letter;
-
-static bool onPaper = false;  // see Screen::paper
-
-// Only green reaches the screen, and how bright it is. On paper, how dark.
-static ImVec4 shade(float part)
-{
-    return ImVec4(0.0f, onPaper ? 1.0f - std::pow(part, 0.6f) : part, 0.0f, 1.0f);
-}
-
-static ImU32 bright(float part)
-{
-    return ImGui::GetColorU32(shade(part));
-}
-
-static const float dim = 0.42f;
-static const float normal = 0.80f;
+using namespace tube;
 
 Screen::Screen(Photos& album)
-    : photos(album),
-      context(makeOwnContext())
+    : photos(album)
 {
-    const UseContext use(context);
-    ImGuiIO& io = ImGui::GetIO();
-    io.IniFilename = nullptr;
-    io.DisplaySize = ImVec2(width, height);
-    io.DisplayFramebufferScale = ImVec2(sharpness, sharpness);
-    io.Fonts->AddFontDefaultBitmap();
-    ImGuiStyle& style = ImGui::GetStyle();
-    style.WindowPadding = ImVec2(margin, 11.0f);
-    style.WindowBorderSize = 0.0f;
-    style.ItemSpacing = ImVec2(0.0f, 0.0f);
-    style.FramePadding = ImVec2(0.0f, 1.0f);
-    style.ScrollbarSize = 5.0f;
-    const ImVec4 nothing(0.0f, 0.0f, 0.0f, 0.0f);
-    style.Colors[ImGuiCol_ChildBg] = nothing;
-    style.Colors[ImGuiCol_FrameBg] = nothing;
-    style.Colors[ImGuiCol_NavCursor] = nothing;
-    style.Colors[ImGuiCol_ScrollbarBg] = nothing;
-    ImGui_ImplOpenGL3_Init("#version 330 core");
-
-    glGenTextures(1, &texture);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, texture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, static_cast<GLsizei>(width) * sharpness, static_cast<GLsizei>(height) * sharpness,
-                 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glGenerateMipmap(GL_TEXTURE_2D);
-    glGenFramebuffers(1, &framebuffer);
-    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
-    const bool complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    if (!complete)
-    {
-        throw std::runtime_error("cannot draw the terminal's screen");
-    }
-}
-
-Screen::~Screen()
-{
-    {
-        const UseContext use(context);
-        ImGui_ImplOpenGL3_Shutdown();
-    }
-    ImGui::DestroyContext(context);
-    glDeleteFramebuffers(1, &framebuffer);
-    glDeleteTextures(1, &texture);
 }
 
 GLuint Screen::picture() const
 {
-    return texture;
+    return tube.picture();
 }
 
 bool Screen::isTyping() const
@@ -108,19 +31,18 @@ bool Screen::isTyping() const
 
 void Screen::onMouseButton(bool down)
 {
-    const UseContext use(context);
-    ImGui::GetIO().AddMouseButtonEvent(0, down);
+    tube.onMouseButton(down);
 }
 
 void Screen::onText(unsigned int character)
 {
-    const UseContext use(context);
+    const UseContext use(tube.context());
     ImGui::GetIO().AddInputCharacter(character);
 }
 
 void Screen::onKey(int key, bool down, int mods)
 {
-    const UseContext use(context);
+    const UseContext use(tube.context());
     ImGuiIO& io = ImGui::GetIO();
     io.AddKeyEvent(ImGuiMod_Ctrl, (mods & GLFW_MOD_CONTROL) != 0);
     io.AddKeyEvent(ImGuiMod_Shift, (mods & GLFW_MOD_SHIFT) != 0);
@@ -142,82 +64,6 @@ void Screen::onKey(int key, bool down, int mods)
             io.AddKeyEvent(entry.own, down);
         }
     }
-}
-
-// Text that takes no input, at a place within the line.
-static void write(float x, float y, float light, const char* text)
-{
-    ImGui::GetWindowDrawList()->AddText(ImVec2(x, y), bright(light), text);
-}
-
-// What goes on, on the last lines.
-static void writeStatus(std::string text, const char* help);
-
-static void line()
-{
-    const ImVec2 corner = ImGui::GetCursorScreenPos();
-    ImGui::GetWindowDrawList()->AddLine(ImVec2(corner.x, corner.y + 5.0f), ImVec2(width - margin, corner.y + 5.0f), bright(dim), 1.0f);
-    ImGui::Dummy(ImVec2(1.0f, 11.0f));
-}
-
-static void label(const char* text)
-{
-    const ImVec2 corner = ImGui::GetCursorScreenPos();
-    write(corner.x, corner.y + 1.0f, dim, text);
-    ImGui::SetCursorScreenPos(ImVec2(corner.x + labelWidth, corner.y));
-}
-
-// A word to click. It is dark on light if it is chosen, or if we look at it.
-static bool word(const char* text, bool chosen = false, bool last = false)
-{
-    const ImVec2 corner = ImGui::GetCursorScreenPos();
-    const float size = ImGui::CalcTextSize(text).x + 2.0f * letter;
-    const bool clicked = ImGui::InvisibleButton(text, ImVec2(size, row));
-    const bool aimed = ImGui::IsItemHovered();
-    if (chosen || aimed)
-    {
-        ImGui::GetWindowDrawList()->AddRectFilled(corner, ImVec2(corner.x + size, corner.y + row - 1.0f), bright(chosen ? 0.5f : 0.22f));
-    }
-    write(corner.x + letter, corner.y + 1.0f, chosen ? 0.0f : normal, text);
-    if (!last)
-    {
-        ImGui::SameLine(0.0f, letter);
-    }
-    return clicked;
-}
-
-// A bar of blocks to drag. "even" makes equal steps multiply the value.
-static bool slider(const char* name, float& value, float low, float high, float step, const char* format, bool even = false)
-{
-    label(name);
-    const int blocks = 29;
-    const float block = 6.0f;
-    const ImVec2 corner = ImGui::GetCursorScreenPos();
-    ImGui::InvisibleButton(name, ImVec2(blocks * block, row));
-    const bool held = ImGui::IsItemActive();
-    bool moved = false;
-    if (held)
-    {
-        const float part = std::clamp((ImGui::GetIO().MousePos.x - corner.x) / (blocks * block), 0.0f, 1.0f);
-        const float wanted = even ? low * std::pow(high / low, part) : low + part * (high - low);
-        const float rounded = std::clamp(std::round(wanted / step) * step, low, high);
-        moved = rounded != value;
-        value = rounded;
-    }
-    const float part = std::clamp(even ? std::log(value / low) / std::log(high / low) : (value - low) / (high - low), 0.0f, 1.0f);
-    const float light = held ? 1.0f : ImGui::IsItemHovered() ? 0.9f : 0.62f;
-    const int filled = static_cast<int>(std::lround(part * blocks));
-    for (int i = 0; i < blocks; ++i)
-    {
-        const float x = corner.x + block * static_cast<float>(i);
-        const float top = i < filled ? 2.0f : 6.0f;
-        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(x, corner.y + top), ImVec2(x + block - 2.0f, corner.y + row - 1.0f - top),
-                                                  bright(i < filled ? light : 0.22f));
-    }
-    char number[32];
-    std::snprintf(number, sizeof(number), format, static_cast<double>(value));
-    write(corner.x + blocks * block + letter, corner.y + 1.0f, held ? 1.0f : normal, number);
-    return moved;
 }
 
 // Something to type into. True once that is done and something changed.
@@ -258,14 +104,14 @@ void Screen::drawContents(Design& design, Settings& settings, const std::string&
 {
     const ImVec2 top = ImGui::GetCursorScreenPos();
     write(top.x, top.y, 1.0f, "FLORA-83");
-    if (!photos.all().empty())
+    if (const std::size_t count = photos.plants().size(); count > 0)
     {
-        const std::string name = "PHOTOS " + std::to_string(photos.all().size());
+        const std::string name = "PHOTOS " + std::to_string(count);
         ImGui::SetCursorScreenPos(ImVec2(width - margin - ImGui::CalcTextSize(name.c_str()).x - 2.0f * letter, top.y - 2.0f));
         if (word(name.c_str(), false, true))
         {
             onPhotos = true;
-            photo = photos.all().size() - 1;
+            photo = count - 1;
         }
         ImGui::SetCursorScreenPos(top);
     }
@@ -351,20 +197,6 @@ void Screen::drawContents(Design& design, Settings& settings, const std::string&
     writeStatus(text, "LMB GROW  RMB VARY");
 }
 
-static std::string upper(std::string text)
-{
-    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-    return text;
-}
-
-static void writeStatus(std::string text, const char* help)
-{
-    const ImVec2 corner = ImGui::GetCursorScreenPos();
-    text = "> " + upper(text) + (std::fmod(ImGui::GetTime(), 1.0) < 0.5 ? "_" : "");
-    write(corner.x, corner.y, 1.0f, text.c_str());
-    write(corner.x, corner.y + 1.2f * row, dim, help);
-}
-
 void Screen::drawBoot() const
 {
     const double since = boot->seconds;
@@ -416,10 +248,12 @@ void Screen::drawLoading() const
 
 void Screen::drawPhotos()
 {
-    const std::vector<Photos::Photo>& all = photos.all();
+    const std::vector<std::size_t> all = photos.plants();
     photo = std::min(photo, all.size() - 1);
-    const Photos::Photo& shown = all[photo];
-    const LSystem& system = shown.plant.system;
+    const std::size_t number = all[photo];  // in all photos
+    const Photos::Photo& shown = photos.all()[number];
+    const PlantRecord& plant = *shown.notes.plant;
+    const LSystem& system = plant.system;
 
     // Which one, and where to go from here.
     const ImVec2 top = ImGui::GetCursorScreenPos();
@@ -436,7 +270,7 @@ void Screen::drawPhotos()
     }
     if (word("GROW THIS"))
     {
-        again = shown.plant;
+        again = plant;
         onPhotos = false;
     }
     bool gone = false;
@@ -451,15 +285,15 @@ void Screen::drawPhotos()
         onPhotos = false;
         sureUntil = 0.0;
     }
-    const std::string number = std::to_string(photo + 1) + "/" + std::to_string(all.size());
-    write(width - margin - ImGui::CalcTextSize(number.c_str()).x, top.y - 1.0f, normal, number.c_str());
+    const std::string place = std::to_string(photo + 1) + "/" + std::to_string(all.size());
+    write(width - margin - ImGui::CalcTextSize(place.c_str()).x, top.y - 1.0f, normal, place.c_str());
 
     const float most = 148.0f;  // of its height
     const float left = 0.5f * (width - most * 16.0f / 9.0f);
     const ImVec2 corner(left, top.y + 1.2f * row);
     const ImVec2 end(width - left, corner.y + most);
     ImDrawList* list = ImGui::GetWindowDrawList();
-    if (const GLuint picture = photos.picture(photo))
+    if (const GLuint picture = photos.picture(number))
     {
         const float wide = std::min(most * photos.shape(), end.x - corner.x);
         const float high = wide / photos.shape();
@@ -479,8 +313,8 @@ void Screen::drawPhotos()
         write(top.x, y, light, upper(text).c_str());
         y += 13.0f;
     };
-    std::snprintf(text, sizeof(text), "%s  %s %s", shown.date.c_str(), shown.plant.growth == Growth::Mold ? "dark" : placeNames[shown.plant.place],
-                  shown.plant.space == Space::Hyperbolic ? "hyperbolic" : "flat");
+    std::snprintf(text, sizeof(text), "%s  %s %s", shown.date.c_str(), plant.growth == Growth::Mold ? "dark" : placeNames[plant.place],
+                  plant.space == Space::Hyperbolic ? "hyperbolic" : "flat");
     next(normal);
     std::snprintf(text, sizeof(text), "steps %d  angle %.1f  F %.2f", system.steps, static_cast<double>(system.angle), static_cast<double>(system.step));
     next(normal);
@@ -503,34 +337,17 @@ void Screen::drawPhotos()
     // Only now, because everything above is about this photo.
     if (gone)
     {
-        photos.remove(photo);
-        onPhotos = !photos.all().empty();
+        photos.remove(number);
+        onPhotos = !photos.plants().empty();
     }
 }
 
 void Screen::draw(Design& design, Settings& settings, const std::optional<glm::vec2>& pointer, double seconds,
                   const std::string& message, bool failed)
 {
-    const UseContext use(context);
-    ImGuiIO& io = ImGui::GetIO();
-    onPaper = paper && !loading;
-    ImGuiStyle& style = ImGui::GetStyle();
-    style.Colors[ImGuiCol_WindowBg] = shade(0.0f);
-    style.Colors[ImGuiCol_Text] = shade(normal);
-    style.Colors[ImGuiCol_InputTextCursor] = shade(1.0f);
-    style.Colors[ImGuiCol_TextSelectedBg] = shade(onPaper ? 0.15f : 0.35f);
-    style.Colors[ImGuiCol_ScrollbarGrab] = shade(0.3f);
-    io.DeltaTime = std::max(static_cast<float>(seconds), 1e-4f);
-
-    // Looking away ends typing, so that the keys let us walk again. A slider that is held
-    // follows our eyes even beyond the edge.
-    const bool inside = pointer && pointer->x > 0.0f && pointer->x < 1.0f && pointer->y > 0.0f && pointer->y < 1.0f;
-    const bool follow = pointer && (inside || io.MouseDown[0]);
-    const ImVec2 place = follow ? ImVec2(pointer->x * width, pointer->y * height) : ImVec2(-FLT_MAX, -FLT_MAX);
-    io.AddMousePosEvent(place.x, place.y);
-
-    ImGui_ImplOpenGL3_NewFrame();
-    ImGui::NewFrame();
+    const UseContext use(tube.context());
+    const bool inside = tube.begin(pointer, seconds, paper && !loading);
+    const ImGuiIO& io = ImGui::GetIO();
     if (typing && !inside)
     {
         ImGui::SetWindowFocus(nullptr);
@@ -541,10 +358,6 @@ void Screen::draw(Design& design, Settings& settings, const std::optional<glm::v
                                     design.system.thickness, design.system.leafSize, static_cast<float>(design.variety)};
     };
     const auto before = values();
-    ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-    ImGui::SetNextWindowSize(io.DisplaySize);
-    ImGui::Begin("terminal", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-                                          ImGuiWindowFlags_NoNav);
     if (loading)
     {
         drawLoading();
@@ -553,7 +366,7 @@ void Screen::draw(Design& design, Settings& settings, const std::optional<glm::v
     {
         drawBoot();
     }
-    else if (onPhotos && !photos.all().empty())
+    else if (onPhotos && !photos.plants().empty())
     {
         drawPhotos();
     }
@@ -573,26 +386,6 @@ void Screen::draw(Design& design, Settings& settings, const std::optional<glm::v
         pressed = Key::Light;
         nextPatter = ImGui::GetTime() + 0.065 + 0.03 * std::fmod(7.3 * ImGui::GetTime(), 1.0);  // never quite even
     }
-    ImGui::End();
-    if (inside)
-    {
-        // A small cross where we look.
-        ImDrawList* lines = ImGui::GetForegroundDrawList();
-        for (const ImVec2 way : {ImVec2(1.0f, 0.0f), ImVec2(-1.0f, 0.0f), ImVec2(0.0f, 1.0f), ImVec2(0.0f, -1.0f)})
-        {
-            lines->AddLine(ImVec2(place.x + 2.5f * way.x, place.y + 2.5f * way.y), ImVec2(place.x + 7.0f * way.x, place.y + 7.0f * way.y),
-                           bright(1.0f), 1.5f);
-        }
-    }
-    ImGui::Render();
+    tube.end();
     typing = io.WantTextInput;
-
-    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
-    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, texture);
-    glGenerateMipmap(GL_TEXTURE_2D);
 }

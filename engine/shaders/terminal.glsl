@@ -9,6 +9,7 @@ uniform float screenAlone;        // from 0 to 1, how little the glass shows of 
 uniform bool screenIsPlain;       // white on black, in every look
 uniform float keyLights[5];       // how brightly each coloured key shines, from 0 to 1
 uniform float cableLight;         // the same for the cable
+uniform float sinceSparks;        // seconds since sparks flew out of the socket, or below 0
 
 const vec3 keyColors[5] = vec3[5](vec3(0.46, 0.45, 0.42), vec3(0.46, 0.27, 0.030), vec3(0.055, 0.210, 0.055), vec3(0.035, 0.090, 0.330), vec3(0.420, 0.040, 0.030));
 
@@ -299,6 +300,14 @@ vec3 terminalColor(vec3 local, vec2 uv, vec2 wide, float facingSun, float facing
     float away = length(vec3(outside, max(fromScreen.z, 0.0)));
     float glow = screenIsOn && fromScreen.z > -0.10 ? (kind == 21.0 ? 0.45 : 0.25) * screenPower * exp(-7.0 * away) : 0.0;
     light += kind >= 25.0 ? keyColors[int(kind) - 25] * (0.10 + 0.75 * keyLights[int(kind) - 25]) : vec3(0.0);
+    if (sinceSparks >= 0.0)
+    {
+        // They light up what is around the socket, and that needs no power.
+        float flash = exp(-9.0 * sinceSparks) + step(0.34, sinceSparks) * 0.8 * exp(-11.0 * (sinceSparks - 0.34));
+        float from = length(local - vec3(-0.10, 1.245, -0.50));
+        stillShines += (color + 0.02) * vec3(0.75, 0.90, 1.0) * 7.0 * flash * exp(-5.5 * from);
+        stillShines += vec3(1.0, 0.25, 0.05) * 0.5 * exp(-1.6 * sinceSparks) * exp(-32.0 * length(local - vec3(-0.10, 1.245, -0.44)));  // it glows on
+    }
     light += kind == 24.0 ? vec3(0.24, 0.035, 0.020) * cableLight : vec3(0.0);
     return light + color * phosphor * glow * (onMoon ? 3.0 : 1.0);  // it is darker there
 }

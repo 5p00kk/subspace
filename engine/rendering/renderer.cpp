@@ -78,6 +78,16 @@ void Renderer::prepareTrees(std::vector<Tree> trees, std::vector<TreeModel> mode
     next = Next{std::move(trees), std::move(models), look, space, nullptr};
 }
 
+bool Renderer::nextTreesAreReady() const
+{
+    return next && next->ready;
+}
+
+bool Renderer::isPreparingTrees() const
+{
+    return next && !next->ready;
+}
+
 void Renderer::showNextTrees()
 {
     if (!next)
@@ -89,13 +99,18 @@ void Renderer::showNextTrees()
     next.reset();
 }
 
-const Nature& Renderer::natureFor(const RenderSettings& settings, Geometry geometry)
+void Renderer::makeGround()
 {
-    const Look look = settings.look;
     if (!ground)
     {
         ground = std::make_unique<GroundTextures>(ripples.get(), grains.get(), dunes.get(), craters.get(), mountain.get());
     }
+}
+
+const Nature& Renderer::natureFor(const RenderSettings& settings, Geometry geometry)
+{
+    const Look look = settings.look;
+    makeGround();
 
     std::unique_ptr<Nature>& nature = natureOf(look);
     if (!nature)
@@ -114,7 +129,7 @@ const Nature& Renderer::natureFor(const RenderSettings& settings, Geometry geome
     nature->showTerminals(settings.showTerminals);
     nature->prepare(geometry);
     nature->setTerminals(terminals);
-    nature->setOutage(settings.outage, settings.curtain);
+    nature->setOutage(settings.outage);
     if (look == Look::Moon)
     {
         nature->setSunMap(rasterRenderer.moonLand().sunMap(geometry));
@@ -148,6 +163,11 @@ void Renderer::snapFingers(bool left)
     hands.snapFingers(left);
 }
 
+void Renderer::reachForPlug()
+{
+    hands.reachForPlug();
+}
+
 void Renderer::raiseCamera(bool up)
 {
     hands.raiseCamera(up);
@@ -171,6 +191,30 @@ void Renderer::openShutter(bool open)
 void Renderer::moveHands(const Motion& motion, const glm::vec2& look, float seconds)
 {
     hands.update(motion, look, seconds);
+}
+
+void Renderer::drawHands(const Camera& camera, float dark, int width, int height)
+{
+    makeGround();
+    if (!emptyRoom)
+    {
+        emptyRoom = std::make_unique<Nature>(std::vector<Tree>(), std::vector<TreeModel>(), *ground, Look::Lab);
+    }
+    emptyRoom->prepare(camera.geometry());
+    emptyRoom->setOutage(dark);
+    Hands::Light light;
+    light.world = viewInWorld(camera.geometry(), camera.view(), Look::Lab);
+    hands.draw(*emptyRoom, Look::Lab, light, width, height);
+}
+
+void Renderer::darken(float black, int width, int height)
+{
+    if (black > 0.0f)
+    {
+        RenderSettings settings;
+        settings.black = black;
+        film.darken(settings, width, height);
+    }
 }
 
 void Renderer::draw(const Camera& camera, const RenderSettings& settings, int width, int height)
@@ -203,6 +247,11 @@ void Renderer::draw(const Camera& camera, const RenderSettings& settings, int wi
     }
     else
     {
+        std::optional<OnlyInArea> part;
+        if (settings.area)
+        {
+            part.emplace(*settings.area);
+        }
         rasterRenderer.draw(camera, nature, settings, width, height);
     }
 
@@ -217,6 +266,7 @@ void Renderer::draw(const Camera& camera, const RenderSettings& settings, int wi
         else if (next->nature->prepareABit(geometryOf(next->space)))
         {
             rasterRenderer.prepare(next->look, geometryOf(next->space));
+            next->ready = true;
         }
         glViewport(0, 0, width, height);
         glEnable(GL_DEPTH_TEST);

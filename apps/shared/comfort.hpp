@@ -35,11 +35,15 @@ public:
     // Call once per frame, before the menu is drawn. "showDot" is off while it would be in the way.
     void draw(const Comfort& comfort, const engine::Camera& camera, bool showDot, double seconds, int width, int height);
 
+    // The camera goes on in another room, where the same view has other numbers. That does not count as moving.
+    void changeRoom();
+
 private:
     engine::LookProgram programs;
     engine::EmptyVertices screen;
     glm::dmat3 lastTurning{1.0};  // of the camera
     glm::dvec3 lastPlace{0.0};
+    bool roomChanged = false;
     float moving = 0.0f;  // from 0 to 1, follows how fast the view moves
     float dot = 0.0f;     // as bright as it is now
 };

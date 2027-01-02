@@ -292,9 +292,25 @@ static MeshData makeCase(bool withColouredKeys)
     };
     builder.addBox({0.085f, 1.05f, 0.07f}, 0.015f, steel, onGround);
     builder.addBox({0.24f, 0.10f, 0.20f}, 0.03f, steel, onGround);
-    builder.addTube(cablePath(), 0.020f, rubber);
+    const std::size_t first = builder.mesh.vertices.size();
+    const std::vector<glm::vec3> path = cablePath();
+    builder.addTube(path, 0.020f, rubber);
+
+    // How far along the cable it is, from 0 at the plug to 1: see tree.vert.
+    const std::size_t corners = (builder.mesh.vertices.size() - first) / (path.size() - 1);
+    for (std::size_t i = first; i < builder.mesh.vertices.size(); ++i)
+    {
+        const bool farther[] = {false, false, true, false, true, true};  // the corners of addQuad()
+        const std::size_t piece = (i - first) / corners + (farther[(i - first) % 6] ? 1 : 0);
+        builder.mesh.vertices[i].v = static_cast<float>(piece) / static_cast<float>(path.size() - 1);
+    }
 
     return std::move(builder.mesh);
+}
+
+MeshData makeCleanTerminal()
+{
+    return makeCase(false);
 }
 
 TreeModel makeTerminal()
@@ -457,16 +473,15 @@ static glm::dvec4 inWorld(Geometry geometry, const Tree& terminal, const glm::ve
     return placeOnFloor(geometry, glm::dvec3(terminal.position)) * glm::dvec4(turned, 1.0) / size;
 }
 
-CableView beforeCable(const Camera& camera, const Tree& terminal)
+CableView beforeCable(const Camera& camera, const Tree& terminal, float distance, const glm::vec3& beside)
 {
     const Geometry geometry = camera.geometry();
-    // Right behind it, but no farther from where we are than necessary.
+    // Right behind it, but not farther to the side than necessary.
     const glm::vec3 plug = onHead(socketCenter - glm::vec3(0.0f, 0.0f, 0.09f));
     const glm::vec3 away = gazeAt(camera, terminal).eye - plug;
     const float angle = std::clamp(std::atan2(away.x, -away.z), -0.45f, 0.45f);
-    const float distance = std::clamp(glm::length(glm::vec2(away.x, away.z)), 1.25f, 1.7f);
     const glm::vec3 stand(plug.x + distance * std::sin(angle), 0.0f, plug.z - distance * std::cos(angle));
-    return {offsetOf(geometry, inWorld(geometry, terminal, stand)), offsetOf(geometry, camera.view() * inWorld(geometry, terminal, plug - glm::vec3(0.03f, 0.12f, 0.08f)))};
+    return {offsetOf(geometry, inWorld(geometry, terminal, stand)), offsetOf(geometry, camera.view() * inWorld(geometry, terminal, plug + beside))};
 }
 
 ScreenView beforeScreen(Geometry geometry, const Tree& terminal, double share, double aspect)

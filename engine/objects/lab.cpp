@@ -4,6 +4,7 @@
 
 #include <glm/gtc/constants.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 
@@ -89,30 +90,85 @@ std::vector<Vertex> makeCurvedLab()
     return vertices;
 }
 
-float labDoorDistance(Geometry geometry)
+// From the middle to the wall with the door, in units. That is the one behind us where we start.
+static float doorDistance(Geometry geometry)
 {
     const double toWall = std::acosh(std::cos(glm::quarter_pi<double>()) / std::sin(glm::pi<double>() / wallCount));
     return geometry == Geometry::Hyperbolic ? static_cast<float>(toWall / radiiPerUnit()) : 8.0f;  // must match lab_size.glsl
 }
 
-static const double switchReach = 3.5;  // units
-
-bool aimsAtSwitch(const Camera& camera)
+void stayInLab(Camera& camera, float doorOpen)
 {
-    // Must match lab.glsl. The door is in the wall straight ahead of where we start.
-    const double aside = 2.0;
-    const double height = 1.35;
-    glm::dvec4 place(aside, height, -8.0, 1.0);
-    if (camera.geometry() == Geometry::Hyperbolic)
+    const double margin = 0.5;
+    if (const glm::dvec3 place = camera.floorOffset(); doorOpen > 0.0f && camera.geometry() == Geometry::Flat)
     {
-        const double unit = radiiPerUnit();
-        const double toWall = std::acosh(std::cos(glm::quarter_pi<double>()) / std::sin(glm::pi<double>() / wallCount));
-        const glm::dvec4 wall(0.0, 0.0, -std::sinh(toWall), std::cosh(toWall));
-        const glm::dvec4 foot = std::cosh(aside * unit) * wall + glm::dvec4(std::sinh(aside * unit), 0.0, 0.0, 0.0);
-        place = std::cosh(height * unit) * foot + glm::dvec4(0.0, std::sinh(height * unit), 0.0, 0.0);
+        const double wall = static_cast<double>(doorDistance(Geometry::Flat));
+        const double room = 1.15 * static_cast<double>(doorOpen) - 0.3;  // the door is in lab.glsl
+        const bool between = place.z > wall - margin + 0.15 && std::abs(place.x) < 1.15;  // the leaves
+        if (room > 0.0 && place.z > wall - margin && (between || std::abs(place.x) < room))
+        {
+            camera.setFloorPlace(std::clamp(place.x, -room, room), std::min(place.z, wall + 0.6));
+            return;
+        }
     }
-    return camera.looksAt(place, 0.22, switchReach);
+    const bool curved = camera.geometry() == Geometry::Hyperbolic;
+    const int count = curved ? wallCount : 4;
+
+    // Far outside, going back to one wall can lead beyond another.
+    for (int round = 0; round < 4; ++round)
+    {
+        for (int i = 0; i < count; ++i)
+        {
+            const double angle = glm::two_pi<double>() * i / count;
+            const glm::dvec2 way(std::sin(angle), -std::cos(angle));
+            const double toWall = curved || i % 2 == 0 ? static_cast<double>(doorDistance(camera.geometry())) : 9.0;  // must match lab_size.glsl
+            if (camera.beyondWall(way, toWall - margin) > 0.0)
+            {
+                camera.goToWall(way, toWall - margin);
+            }
+        }
+    }
+
+    // The planter lets us out through its nearest side.
+    const double size = static_cast<double>(planterWidth) + 0.35;
+    glm::dvec2 nearest(0.0);
+    double least = -1e9;
+    for (const glm::dvec2& way : {glm::dvec2(1.0, 0.0), glm::dvec2(-1.0, 0.0), glm::dvec2(0.0, 1.0), glm::dvec2(0.0, -1.0)})
+    {
+        if (const double beyond = camera.beyondWall(way, size); beyond > least)
+        {
+            least = beyond;
+            nearest = way;
+        }
+    }
+    if (least < 0.0)
+    {
+        camera.goToWall(nearest, size);
+    }
 }
+
+bool isNearLabDoor(const Camera& camera)
+{
+    const glm::dvec3 place = camera.floorOffset();
+    return camera.geometry() == Geometry::Flat && glm::length(glm::dvec2(place.x, place.z - 8.0)) < 2.6;
+}
+
+bool isThroughLabDoor(const Camera& camera)
+{
+    return camera.geometry() == Geometry::Flat && camera.floorOffset().z > 8.0;
+}
+
+DoorPlace labDoorPlace()
+{
+    return {{0.0, 8.0}, {0.0, 1.0}};
+}
+
+Camera enteringLab()
+{
+    return Camera(Geometry::Flat, glm::dvec3(0.0, 0.0, 7.1), 0.0);
+}
+
+static const double cordReach = 3.5;  // units
 
 static const float cordEnd = 1.35f;  // units above the floor
 
@@ -163,7 +219,7 @@ bool aimsAtCord(const Camera& camera, const Tree& cord)
     for (float above = -0.1f; above < 0.9f; above += 0.1f)
     {
         const glm::dvec3 place(cord.position + glm::vec3(0.0f, cordEnd + above, 0.0f));
-        if (camera.looksAt(pointAt(camera.geometry(), place), 0.22, switchReach))
+        if (camera.looksAt(pointAt(camera.geometry(), place), 0.22, cordReach))
         {
             return true;
         }

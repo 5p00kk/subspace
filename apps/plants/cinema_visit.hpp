@@ -2,20 +2,21 @@
 
 #include "engine/core/camera.hpp"
 #include "engine/core/screenshot.hpp"
+#include "engine/core/video_player.hpp"
 #include "engine/core/walker.hpp"
 #include "engine/music/music.hpp"
 #include "engine/objects/curtain.hpp"
 #include "engine/rendering/cinema.hpp"
-#include "engine/rendering/render_settings.hpp"
 #include "caption.hpp"
 #include "photos.hpp"
 #include "steps.hpp"
 
 #include <future>
 #include <memory>
+#include <optional>
 #include <string>
 
-// Throws one photo after the other onto a screen, in all of their colours. The light goes out
+// Throws one photo after the other onto a screen, in all of their colours. Videos run over and over. The light goes out
 // while it changes them.
 class Projector
 {
@@ -29,6 +30,9 @@ public:
     // it is not "on".
     void update(const std::string& path, bool on, double seconds);
 
+    // Lets go of what is shown, as nobody watches.
+    void stop();
+
     GLuint picture() const;  // 0 if there is none
     float shape() const;
     float brightness() const;
@@ -38,16 +42,21 @@ private:
 
     std::future<engine::Picture> loading;
     std::string loadingPath;
+    std::unique_ptr<engine::VideoPlayer> nextVideo;
+    std::string nextVideoPath;
+    std::unique_ptr<engine::VideoPlayer> video;  // if that is shown
     std::string shown;
     bool somethingShown = false;  // even if that is the empty screen
     GLuint texture = 0;
     bool usable = false;
+    int textureWidth = 0;
+    int textureHeight = 0;
     float pictureShape = 1.0f;
     float light = 0.0f;
 };
 
-// Behind the cable of the computer: a cinema that shows our photos. When the cable is pulled, the
-// lamps fail, and a curtain hangs where the door of the lab was. Behind it is nothing but the dark,
+// Behind the light switch of the corridor: a cinema that shows our photos. When the switch is pressed, the
+// lamps fail, and a curtain hangs at the far end. Behind it is nothing but the dark,
 // until a lamp goes on above a seat. Once we sit there the screen comes on, and we control it. The
 // gap in the curtain at the back leads out again, and then the power comes back.
 class CinemaVisit
@@ -56,37 +65,39 @@ public:
     explicit CinemaVisit(Photos& photos);
 
     // Turns everything off, or on again as long as we have not gone through the curtain.
-    void pullCable(engine::Music& music, float volume);
+    void flipSwitch(engine::Music& music, float volume);
 
     // From then until the power is back.
     bool isUnderWay() const;
 
-    // Whether we see the cinema, and not the world.
+    // Whether we see the cinema, and not the corridor.
     bool isAway() const;
 
     // How we see it then, and whether we sit, or are about to.
     const engine::Camera& view() const;
     bool isSeated() const;
 
-    // Whether the computer is on.
+    // Whether the lamps are on.
     bool hasPower() const;
 
     // True once after we went back through the curtain. We should stand before it then.
     bool hasComeBack();
 
-    // Where the curtain hangs: before the door of the lab.
-    static engine::Curtain curtainIn(engine::Geometry geometry);
-
-    // While the power fails we cannot move, and look at the cable that we pulled. That way we do not
-    // see where the curtain comes from.
+    // While we slip through the curtain we cannot turn or walk.
     bool holdsUs() const;
-    void turnUs(engine::Camera& camera, const engine::Tree& terminal, double seconds) const;
 
-    // Call once per frame while we are in the world. Takes the light away, hangs the curtain up, and
-    // notices when we go through it.
-    void showIn(engine::RenderSettings& picture, const engine::Camera& camera, double seconds);
+    // What becomes of the corridor.
+    struct Shown
+    {
+        float outage = 0.0f;  // from 0 to 1, how much of all light is gone
+        float black = 0.0f;   // the same, but really all of it
+        std::optional<engine::Curtain> curtain;
+    };
 
-    // Of the cinema's music, from 0 to 1, as it is heard in the world.
+    // Call once per frame while we are in the corridor. "curtain" is where it would hang. Notices when we go through it.
+    Shown show(engine::Curtain curtain, const engine::Camera& camera, double seconds);
+
+    // Of the cinema's music, from 0 to 1.
     float loudness() const;
 
     struct Input
@@ -95,23 +106,30 @@ public:
         engine::Walker::Input steps;
         bool leftClick = false;
         bool rightClick = false;
-        bool middleClick = false;
-        int wheel = 0;  // how many clicks it was turned
+        bool lock = false;
+        bool askToDelete = false;  // what we see, which only works while the view is locked
+        bool yes = false;          // the answers to that
+        bool no = false;
+        int wheel = 0;  // how many clicks it was turned, or how often an arrow was pressed
     };
     void update(const Input& input, double seconds, engine::Music& music, float volume);
+
+    // Whether our view rests on the screen. Letters do not make us walk then.
+    bool isLocked() const;
+    bool isAsking() const;  // whether it shall really be deleted
     void draw(int width, int height);
 
 private:
     enum class Stage
     {
         Outside,
-        Pulling,  // but not heard yet
-        Dark,     // we are still in the world
+        Pressing,  // but not heard yet
+        Dark,     // we are still in the corridor
         Entering,
         Void,     // all black: we walk, but get nowhere, until the cinema is ready
         Inside,
         Leaving,
-        PowerOn   // in the world again, or still
+        PowerOn   // in the corridor again, or still
     };
     enum class Body
     {
@@ -124,6 +142,7 @@ private:
     void sit(const Input& input, double seconds, engine::Music& music, float volume);
     void holdView(const glm::dvec2& look, double seconds);
     void change(int step, engine::Music& music, float volume);
+    void deleteShown(engine::Music& music, float volume);
 
     Photos& photos;
     Projector projector;
@@ -135,6 +154,8 @@ private:
     Body body = Body::Walking;
     double time = 0.0;  // seconds since the stage began
     double sitting = 0.0;
+    std::unique_ptr<Overlay> overlay;
+    bool asking = false;    // see isAsking()
     bool locked = false;    // our view rests on the photo, whatever the mouse does
     float straight = 0.0f;  // from 0 to 1, how much the view is straightened
     std::size_t index = 0;
@@ -145,7 +166,7 @@ private:
     float spot = 0.0f;         // from 0 to 1, the lamp above the seat
     Steps footsteps;
     bool seated = false;  // whether we were heard to
-    bool switched = false;  // whether the lamps of the lab were switched on again as we leave
+    bool switched = false;  // whether the lamps of the corridor were switched on again as we leave
     bool cameBack = false;
     bool touched = false;  // whether the curtain was heard on the way in
 };

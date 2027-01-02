@@ -52,6 +52,11 @@ public:
     static constexpr double secondBuzz = 1.52;
     static constexpr double timeToCut = 1.88;
 
+    // The plug is pulled: it crackles, and all that is heard slows down like a tape until it stands still, and a relay lets go. What comes then is silence, if
+    // the music is hushed by then.
+    void playWindDown(float volume);
+    static constexpr double timeToStop = 1.4;  // seconds
+
     // The computer comes on, or goes off.
     void playBeep(bool on, float volume);
 
@@ -95,6 +100,7 @@ private:
     std::atomic<float> wantedGroupSnap{0.0f};
     std::atomic<float> wantedDeepSnap{0.0f};
     std::atomic<float> wantedBreakdown{0.0f};
+    std::atomic<float> wantedWindDown{0.0f};
     std::atomic<float> wantedSwitch{0.0f};
     std::atomic<float> wantedPowerCut{0.0f};
     std::atomic<float> wantedCloth{0.0f};

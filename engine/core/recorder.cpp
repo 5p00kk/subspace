@@ -1,5 +1,7 @@
 #include "engine/core/recorder.hpp"
 
+#include "engine/core/child_program.hpp"
+
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
@@ -12,70 +14,12 @@
 #include <utility>
 
 #include <fcntl.h>
-#include <spawn.h>
-#include <sys/wait.h>
 #include <unistd.h>
-
-extern char** environ;
 
 namespace engine
 {
 
 static const int framesPerSecond = 30;
-static const std::size_t longestQueue = 45;  // pictures; about 160 MB
-
-static bool isInstalled(const std::string& program)
-{
-    const char* path = std::getenv("PATH");
-    std::istringstream folders(path != nullptr ? path : "");
-    for (std::string folder; std::getline(folders, folder, ':');)
-    {
-        if (access((folder + "/" + program).c_str(), X_OK) == 0)
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
-// Starts a program that reads "input" as its standard input. Returns -1 if that fails.
-static pid_t startProgram(const std::vector<std::string>& words, int input)
-{
-    std::vector<char*> arguments;
-    for (const std::string& word : words)
-    {
-        arguments.push_back(const_cast<char*>(word.c_str()));
-    }
-    arguments.push_back(nullptr);
-
-    posix_spawn_file_actions_t actions;
-    posix_spawn_file_actions_init(&actions);
-    if (input >= 0)
-    {
-        posix_spawn_file_actions_adddup2(&actions, input, STDIN_FILENO);
-    }
-    else
-    {
-        posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
-    }
-    pid_t process = -1;
-    const int error = posix_spawnp(&process, arguments[0], &actions, nullptr, arguments.data(), environ);
-    posix_spawn_file_actions_destroy(&actions);
-    return error == 0 ? process : -1;
-}
-
-static bool succeeds(pid_t process)
-{
-    int result = 0;
-    while (process > 0 && waitpid(process, &result, 0) < 0)
-    {
-        if (errno != EINTR)
-        {
-            return false;
-        }
-    }
-    return process > 0 && WIFEXITED(result) && WEXITSTATUS(result) == 0;
-}
 
 static bool writeAll(int file, const std::vector<std::uint8_t>& bytes)
 {
@@ -96,9 +40,10 @@ static bool writeAll(int file, const std::vector<std::uint8_t>& bytes)
     return true;
 }
 
-Recorder::Recorder(std::string outputFolder, Sound soundSource)
+Recorder::Recorder(std::string outputFolder, Sound soundSource, Format videoFormat)
     : folder(std::move(outputFolder)),
-      sound(std::move(soundSource))
+      sound(std::move(soundSource)),
+      format(std::move(videoFormat))
 {
     glGenFramebuffers(2, framebuffers);
     glGenRenderbuffers(2, pictures);
@@ -147,6 +92,12 @@ std::string Recorder::status(double now) const
     return message;
 }
 
+std::string Recorder::takeSaved()
+{
+    const std::lock_guard<std::mutex> lock(mutex);
+    return std::exchange(saved, std::string());
+}
+
 void Recorder::start(int width, int height, double now)
 {
     if (active || !finished)
@@ -164,8 +115,8 @@ void Recorder::start(int width, int height, double now)
         return;
     }
 
-    // Fit into 1280 x 720. H.264 wants even sizes.
-    const double scale = std::min({1.0, 1280.0 / width, 720.0 / height});
+    // H.264 wants even sizes.
+    const double scale = std::min({1.0, static_cast<double>(format.width) / width, static_cast<double>(format.height) / height});
     videoWidth = std::max(2, 2 * static_cast<int>(std::lround(0.5 * scale * width)));
     videoHeight = std::max(2, 2 * static_cast<int>(std::lround(0.5 * scale * height)));
     fullWidth = fullHeight = 0;
@@ -187,8 +138,8 @@ void Recorder::start(int width, int height, double now)
     std::filesystem::create_directories(folder);
     char name[64];
     const std::time_t date = std::time(nullptr);
-    std::strftime(name, sizeof(name), "engine-%Y-%m-%d-%H%M%S", std::localtime(&date));
-    const std::string path = folder + "/" + name;
+    std::strftime(name, sizeof(name), "-%Y-%m-%d-%H%M%S", std::localtime(&date));
+    const std::string path = folder + "/" + format.name + name;
 
     // If ffmpeg dies, writing to it should fail, not end our program.
     std::signal(SIGPIPE, SIG_IGN);
@@ -222,7 +173,7 @@ void Recorder::collect(Transfer& transfer)
         glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
 
         const std::lock_guard<std::mutex> lock(mutex);
-        if (queue.size() >= longestQueue)
+        if (queue.size() >= format.longestQueue)
         {
             pixels = queue.back();  // ffmpeg cannot keep up: repeat a picture to save memory
         }
@@ -249,11 +200,7 @@ void Recorder::capture(int width, int height, double now)
     {
         return;
     }
-    Transfer& transfer = transfers[nextTransfer];
-    nextTransfer = (nextTransfer + 1) % std::size(transfers);
-    collect(transfer);  // the oldest one, which is ready by now
-    transfer.repeats = static_cast<int>(wanted - framesTaken);
-    framesTaken = wanted;
+    const Transfer& transfer = nextOne(static_cast<int>(wanted - framesTaken));
 
     if (width != fullWidth || height != fullHeight)
     {
@@ -265,18 +212,52 @@ void Recorder::capture(int width, int height, double now)
         glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, pictures[0]);
     }
 
-    // The window has several samples per pixel, so first merge those, then shrink. If the
-    // window changed shape since the start, black bars fill the rest. OpenGL counts rows
-    // from the bottom and video from the top, so this also turns the picture over.
+    // The window has several samples per pixel, so first merge those, then shrink.
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, framebuffers[0]);
     glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    read(framebuffers[0], width, height, transfer);
+}
+
+void Recorder::addPicture(GLuint framebuffer)
+{
+    if (active)
+    {
+        read(framebuffer, videoWidth, videoHeight, nextOne(1));
+    }
+}
+
+bool Recorder::hasRoom() const
+{
+    const std::lock_guard<std::mutex> lock(mutex);
+    return queue.size() < format.longestQueue;
+}
+
+double Recorder::length() const
+{
+    return static_cast<double>(framesTaken) / framesPerSecond;
+}
+
+Recorder::Transfer& Recorder::nextOne(int repeats)
+{
+    Transfer& transfer = transfers[nextTransfer];
+    nextTransfer = (nextTransfer + 1) % std::size(transfers);
+    collect(transfer);  // the oldest one, which is ready by now
+    transfer.repeats = repeats;
+    framesTaken += repeats;
+    return transfer;
+}
+
+// If the window changed shape since the start, black bars fill the rest. OpenGL counts rows
+// from the bottom and video from the top, so this also turns the picture over.
+void Recorder::read(GLuint framebuffer, int width, int height, const Transfer& transfer)
+{
     const double scale = std::min(static_cast<double>(videoWidth) / width, static_cast<double>(videoHeight) / height);
     const int shownWidth = std::min(videoWidth, static_cast<int>(std::lround(scale * width)));
     const int shownHeight = std::min(videoHeight, static_cast<int>(std::lround(scale * height)));
     const int left = (videoWidth - shownWidth) / 2;
     const int top = (videoHeight - shownHeight) / 2;
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffers[0]);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, framebuffers[1]);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -299,8 +280,12 @@ void Recorder::stop()
     active = false;
     for (std::size_t i = 0; i < std::size(transfers); ++i)
     {
-        collect(transfers[(nextTransfer + i) % std::size(transfers)]);
+        Transfer& transfer = transfers[(nextTransfer + i) % std::size(transfers)];
+        collect(transfer);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, transfer.buffer);
+        glBufferData(GL_PIXEL_PACK_BUFFER, 0, nullptr, GL_STREAM_READ);  // gives the memory back
     }
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
     if (sound.stop)
     {
         sound.stop();
@@ -330,7 +315,8 @@ void Recorder::encode(std::string name)
                                 "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
                                 "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
                                 "-c:v", "libx264", "-preset", "veryfast", "-profile:v", "main",
-                                "-crf", "23", "-maxrate", "4M", "-bufsize", "8M",
+                                "-crf", std::to_string(format.quality), "-threads", std::to_string(format.threads),
+                                "-maxrate", std::to_string(format.megabitsPerSecond) + "M", "-bufsize", std::to_string(2 * format.megabitsPerSecond) + "M",
                                 pictureFile}, ends[0]);
         close(ends[0]);
     }
@@ -385,6 +371,8 @@ void Recorder::encode(std::string name)
         const std::string file = std::filesystem::path(videoFile).filename().string();
         setMessage("Saved " + file + "\nin recordings/, " + size + (hasSound ? "" : ", no sound"));
         std::printf("saved %s (%s)\n", videoFile.c_str(), size);
+        const std::lock_guard<std::mutex> lock(mutex);
+        saved = videoFile;
     }
     else
     {

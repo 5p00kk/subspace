@@ -61,6 +61,12 @@ constexpr float ashTaps[] = {0.55f, 0.85f};  // seconds until each tap
 constexpr float ashTime = 1.45f;             // seconds for all of it
 ArmPose tapAsh(const ArmPose& pose, float seconds);
 
+// The same arm while it grabs a plug in the middle of our view and pulls it out, some seconds after it began to.
+constexpr float plugTug = 0.62f;   // seconds until it tries for the first time
+constexpr float plugOut = 0.86f;   // and until the plug gives way
+constexpr float plugTime = 1.90f;  // seconds for all of it
+ArmPose pullPlug(const ArmPose& pose, float seconds);
+
 // Where that puts every joint and bone.
 Arm makeArm(const ArmPose& pose, double time, bool left);
 

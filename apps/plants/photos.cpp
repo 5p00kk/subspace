@@ -1,5 +1,6 @@
 #include "photos.hpp"
 
+#include "engine/core/video_player.hpp"
 #include "settings.hpp"
 
 #include <algorithm>
@@ -21,11 +22,18 @@ static std::string textPath(const std::string& picturePath)
     return std::filesystem::path(picturePath).replace_extension(".txt").string();
 }
 
-// "engine-2026-12-31-151141.png" -> "2026-12-31 15:11"
-static std::string dateOf(const std::string& path)
+// "engine-2026-12-31-151141.png" -> "2026-12-31-151141", which also puts them in order.
+static std::string momentOf(const std::string& path)
 {
     const std::string name = std::filesystem::path(path).stem().string();
-    return name.size() < 24 ? name : name.substr(7, 10) + " " + name.substr(18, 2) + ":" + name.substr(20, 2);
+    return name.substr(name.find('-') + 1);
+}
+
+// The same -> "2026-12-31 15:11"
+static std::string dateOf(const std::string& path)
+{
+    const std::string moment = momentOf(path);
+    return moment.size() < 17 ? moment : moment.substr(0, 10) + " " + moment.substr(11, 2) + ":" + moment.substr(13, 2);
 }
 
 // With all digits that matter, so that exactly the same plant grows again.
@@ -101,6 +109,49 @@ static std::optional<PlantRecord> readRecord(const std::string& path)
     return usable ? std::optional(plant) : std::nullopt;
 }
 
+static const std::string factsTitle = "facts";  // the first line of a file that is not about a plant
+
+static void writeNotes(const std::string& path, const PhotoNotes& notes)
+{
+    if (notes.plant)
+    {
+        writeRecord(path, *notes.plant);
+        return;
+    }
+    std::ofstream file(path);
+    file << factsTitle << "\n";
+    for (const auto& [name, value] : notes.facts)
+    {
+        file << name << " = " << value << "\n";
+    }
+    file.close();
+    if (!file)
+    {
+        throw std::runtime_error("cannot write " + path);
+    }
+}
+
+// Empty if it is not a photo of ours.
+static std::optional<PhotoNotes> readNotes(const std::string& path)
+{
+    std::ifstream file(path);
+    std::string line;
+    PhotoNotes notes;
+    if (!std::getline(file, line) || line != factsTitle)
+    {
+        notes.plant = readRecord(path);
+        return notes.plant ? std::optional(notes) : std::nullopt;
+    }
+    while (std::getline(file, line))
+    {
+        if (const std::size_t middle = line.find(" = "); middle != std::string::npos)
+        {
+            notes.facts.emplace_back(line.substr(0, middle), line.substr(middle + 3));
+        }
+    }
+    return notes;
+}
+
 // Smaller, gray, and with all of the brightness that the screen has.
 static Picture makeSmall(const Picture& large)
 {
@@ -156,13 +207,17 @@ Photos::Photos(std::string newFolder)
         const std::string path = entry.path().string();
         if (entry.path().extension() == ".png")
         {
-            if (const std::optional<PlantRecord> plant = readRecord(textPath(path)))
+            if (const std::optional<PhotoNotes> notes = readNotes(textPath(path)))
             {
-                photos.push_back({path, dateOf(path), *plant});
+                photos.push_back({path, dateOf(path), *notes});
             }
         }
+        else if (const std::string name = entry.path().filename().string(); isVideo(name) && name.starts_with("mold-") && !name.ends_with(".pictures.mp4"))
+        {
+            photos.push_back({path, dateOf(path), readNotes(textPath(path)).value_or(PhotoNotes{std::nullopt, {{"Biome", "Slime mold"}}})});
+        }
     }
-    std::sort(photos.begin(), photos.end(), [](const Photo& a, const Photo& b) { return a.path < b.path; });
+    std::sort(photos.begin(), photos.end(), [](const Photo& a, const Photo& b) { return momentOf(a.path) < momentOf(b.path); });
 }
 
 Photos::~Photos()
@@ -170,16 +225,29 @@ Photos::~Photos()
     glDeleteTextures(1, &texture);
 }
 
-void Photos::take(const PlantRecord& plant, Picture taken)
+void Photos::take(const PhotoNotes& notes, Picture picture)
 {
     finishSaving();  // names are given one after the other
     problem.clear();
-    saving = std::async(std::launch::async, [folder = folder, plant, picture = std::move(taken)]
+    saving = std::async(std::launch::async, [folder = folder, notes, picture = std::move(picture)]
     {
         const std::string path = savePicture(folder, picture);
-        writeRecord(textPath(path), plant);
-        return Photo{path, dateOf(path), plant};
+        writeNotes(textPath(path), notes);
+        return Photo{path, dateOf(path), notes};
     });
+}
+
+void Photos::addVideo(const std::string& path, const PhotoNotes& notes)
+{
+    try
+    {
+        writeNotes(textPath(path), notes);
+    }
+    catch (const std::exception& error)
+    {
+        problem = error.what();  // it can be watched all the same
+    }
+    photos.push_back({path, dateOf(path), notes});
 }
 
 void Photos::finishSaving()
@@ -246,6 +314,19 @@ void Photos::update()
 const std::vector<Photos::Photo>& Photos::all() const
 {
     return photos;
+}
+
+std::vector<std::size_t> Photos::plants() const
+{
+    std::vector<std::size_t> numbers;
+    for (std::size_t i = 0; i < photos.size(); ++i)
+    {
+        if (photos[i].notes.plant)
+        {
+            numbers.push_back(i);
+        }
+    }
+    return numbers;
 }
 
 void Photos::remove(std::size_t index)

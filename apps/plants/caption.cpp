@@ -1,14 +1,13 @@
 #include "caption.hpp"
 
 #include "design.hpp"
-#include "own_imgui.hpp"
+#include "shared/own_imgui.hpp"
 
 #include <imgui_impl_opengl3.h>
 
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
-#include <initializer_list>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -21,10 +20,10 @@ static const int sharpness = 2;  // pixels for each of these
 static const float margin = 46.0f;
 
 // The first of these that this computer has, or else the one inside of Dear ImGui.
-static ImFont* findFont(std::initializer_list<const char*> paths)
+static ImFont* findFont()
 {
     ImFontAtlas* fonts = ImGui::GetIO().Fonts;
-    for (const char* path : paths)
+    for (const char* path : {"/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"})
     {
         std::error_code ignored;
         if (std::filesystem::exists(path, ignored))
@@ -43,7 +42,7 @@ Caption::Caption()
     io.IniFilename = nullptr;
     io.DisplaySize = ImVec2(width, height);
     io.DisplayFramebufferScale = ImVec2(sharpness, sharpness);
-    font = findFont({"/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"});
+    font = findFont();
     ImGui_ImplOpenGL3_Init("#version 330 core");
 
     glGenTextures(1, &texture);
@@ -159,12 +158,10 @@ void Caption::write(const Photos& photos, std::size_t index)
     {
         put(50.0f, middle, 330.0f, 0.5f, "No photos yet", 1.0f);
         line(420.0f);
-        put(25.0f, middle, 446.0f, 0.5f, "The mouse wheel takes one", 0.75f);
+        put(25.0f, middle, 446.0f, 0.5f, "Press the mouse wheel to take one", 0.75f);
         return;
     }
     const Photos::Photo& photo = photos.all()[index];
-    const PlantRecord& plant = photo.plant;
-    const LSystem& system = plant.system;
     const auto number = [](const char* format, double value)
     {
         char text[32];
@@ -185,6 +182,16 @@ void Caption::write(const Photos& photos, std::size_t index)
         put(31.0f, width - margin, y, 1.0f, value, 1.0f);
         y += 42.0f;
     };
+    if (!photo.notes.plant)
+    {
+        for (const auto& [name, value] : photo.notes.facts)
+        {
+            entry(name, value);
+        }
+        return;
+    }
+    const PlantRecord& plant = *photo.notes.plant;
+    const LSystem& system = plant.system;
     entry("Biome", plant.growth == Growth::Mold ? "Dark" : placeNames[plant.place]);
     entry("Space", plant.space == Space::Hyperbolic ? "hyperbolic" : "flat");
     entry("Steps", std::to_string(system.steps));
@@ -238,4 +245,58 @@ void Caption::write(const Photos& photos, std::size_t index)
         }
         return;
     }
+}
+
+Overlay::Overlay()
+    : context(makeOwnContext())
+{
+    const UseContext use(context);
+    ImGui::GetIO().IniFilename = nullptr;
+    font = findFont();
+    ImGui_ImplOpenGL3_Init("#version 330 core");
+}
+
+Overlay::~Overlay()
+{
+    {
+        const UseContext use(context);
+        ImGui_ImplOpenGL3_Shutdown();
+    }
+    ImGui::DestroyContext(context);
+}
+
+void Overlay::draw(const std::string& note, const std::string& question, const std::string& keys, int windowWidth, int windowHeight)
+{
+    const UseContext use(context);
+    ImGuiIO& io = ImGui::GetIO();
+    io.DisplaySize = ImVec2(static_cast<float>(windowWidth), static_cast<float>(windowHeight));
+    io.DeltaTime = 1.0f / 60.0f;
+    ImGui_ImplOpenGL3_NewFrame();
+    ImGui::NewFrame();
+    ImDrawList* list = ImGui::GetBackgroundDrawList();
+    const float size = 0.040f * io.DisplaySize.y;
+
+    // With a soft shadow, as there may be a bright picture behind it.
+    const float tiny = 0.45f * size;
+    const ImVec2 wide = font->CalcTextSizeA(tiny, 1e6f, 0.0f, note.c_str());
+    const ImVec2 corner(io.DisplaySize.x - wide.x - tiny, io.DisplaySize.y - wide.y - 0.6f * tiny);
+    list->AddText(font, tiny, ImVec2(corner.x + 0.07f * tiny, corner.y + 0.07f * tiny), IM_COL32(0, 0, 0, 150), note.c_str());
+    list->AddText(font, tiny, corner, IM_COL32(255, 255, 255, 120), note.c_str());
+
+    if (!question.empty())
+    {
+        const float small = 0.6f * size;
+        const float middle = 0.5f * io.DisplaySize.x;
+        const float top = 0.80f * io.DisplaySize.y;
+        const ImVec2 large = font->CalcTextSizeA(size, 1e6f, 0.0f, question.c_str());
+        const ImVec2 below = font->CalcTextSizeA(small, 1e6f, 0.0f, keys.c_str());
+        const float half = 0.5f * std::max(large.x, below.x) + size;
+        list->AddRectFilled(ImVec2(middle - half, top - 0.5f * size), ImVec2(middle + half, top + 2.5f * size), IM_COL32(0, 0, 0, 215), 0.3f * size);
+        list->AddText(font, size, ImVec2(middle - 0.5f * large.x, top - 0.1f * size), IM_COL32(255, 255, 255, 255), question.c_str());
+        list->AddText(font, small, ImVec2(middle - 0.5f * below.x, top + 1.35f * size), IM_COL32(180, 180, 180, 255), keys.c_str());
+    }
+    ImGui::Render();
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, windowWidth, windowHeight);
+    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }

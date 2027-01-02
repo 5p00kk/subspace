@@ -1,8 +1,6 @@
 #include "cinema_visit.hpp"
 
 #include "engine/core/geometry.hpp"
-#include "engine/objects/lab.hpp"
-#include "engine/objects/terminal.hpp"
 
 #include <glm/gtc/constants.hpp>
 
@@ -17,7 +15,7 @@ using namespace engine;
 
 // Seconds.
 static const double timeToFail = 0.9;    // the lamps flicker
-static const double timeToLook = 0.7;    // at the cable, once it is dark
+static const double timeToHang = 1.4;    // until the curtain can be entered, once it is dark
 static const double timeToEnter = 0.45;
 static const double timeToLeave = 0.3;
 static const double timeToWake = 0.45;   // the lamps blink, and then stay on
@@ -33,18 +31,50 @@ void Projector::update(const std::string& path, bool on, double seconds)
     light = std::clamp(light + static_cast<float>(seconds) * (right && on ? 1.3f : -5.0f), 0.0f, 1.0f);
     if (right)
     {
+        if (const std::optional<Picture> next = video && on ? video->update(seconds) : std::nullopt)
+        {
+            upload(*next);
+        }
         return;
     }
     if (path.empty())
     {
         if (light <= 0.0f)
         {
+            video.reset();
             usable = false;
             shown = path;
             somethingShown = true;
         }
         return;
     }
+    if (isVideo(path))
+    {
+        if (!nextVideo || nextVideoPath != path)
+        {
+            nextVideo = std::make_unique<VideoPlayer>(path);
+            nextVideoPath = path;
+        }
+        if (light > 0.0f)
+        {
+            return;
+        }
+        const std::optional<Picture> first = nextVideo->update(seconds);
+        if (!first && !nextVideo->failed())
+        {
+            return;
+        }
+        usable = first.has_value();
+        if (first)
+        {
+            upload(*first);
+        }
+        video = std::move(nextVideo);
+        shown = path;
+        somethingShown = true;
+        return;
+    }
+    nextVideo.reset();
     if (!loading.valid())
     {
         loadingPath = path;
@@ -61,6 +91,7 @@ void Projector::update(const std::string& path, bool on, double seconds)
         {
             return;  // we want another one by now
         }
+        video.reset();
         upload(photo);
         usable = true;
     }
@@ -73,6 +104,13 @@ void Projector::update(const std::string& path, bool on, double seconds)
     somethingShown = true;
 }
 
+void Projector::stop()
+{
+    video.reset();
+    nextVideo.reset();
+    somethingShown = false;
+}
+
 void Projector::upload(const Picture& photo)
 {
     if (texture == 0)
@@ -82,7 +120,16 @@ void Projector::upload(const Picture& photo)
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, texture);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8, photo.width, photo.height, 0, GL_RGB, GL_UNSIGNED_BYTE, photo.pixels.data());
+    if (photo.width == textureWidth && photo.height == textureHeight)
+    {
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, photo.width, photo.height, GL_RGB, GL_UNSIGNED_BYTE, photo.pixels.data());
+    }
+    else
+    {
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8, photo.width, photo.height, 0, GL_RGB, GL_UNSIGNED_BYTE, photo.pixels.data());
+        textureWidth = photo.width;
+        textureHeight = photo.height;
+    }
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     glGenerateMipmap(GL_TEXTURE_2D);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
@@ -113,12 +160,13 @@ CinemaVisit::CinemaVisit(Photos& ownPhotos)
 {
 }
 
-void CinemaVisit::pullCable(Music& music, float volume)
+void CinemaVisit::flipSwitch(Music& music, float volume)
 {
     if (stage == Stage::Outside)
     {
+        music.playSwitch(volume);
         music.playPowerCut(volume);
-        stage = Stage::Pulling;
+        stage = Stage::Pressing;
         time = 0.0;
         index = photos.all().empty() ? 0 : photos.all().size() - 1;  // the newest photo is the first
     }
@@ -152,7 +200,7 @@ bool CinemaVisit::isSeated() const
 
 bool CinemaVisit::hasPower() const
 {
-    return stage == Stage::Outside || stage == Stage::Pulling || (stage == Stage::PowerOn && time > 0.0);
+    return stage == Stage::Outside || stage == Stage::Pressing || (stage == Stage::PowerOn && time > 0.0);
 }
 
 bool CinemaVisit::hasComeBack()
@@ -160,33 +208,9 @@ bool CinemaVisit::hasComeBack()
     return std::exchange(cameBack, false);
 }
 
-Curtain CinemaVisit::curtainIn(Geometry geometry)
-{
-    Curtain curtain;
-    curtain.position = glm::vec3(0.0f, 0.0f, -labDoorDistance(geometry) + 0.02f);
-    return curtain;
-}
-
 bool CinemaVisit::holdsUs() const
 {
-    return stage == Stage::Pulling || (stage == Stage::Dark && time < timeToFail + timeToLook) || stage == Stage::Entering;
-}
-
-void CinemaVisit::turnUs(Camera& worldCamera, const Tree& terminal, double seconds) const
-{
-    if (stage != Stage::Pulling && (stage != Stage::Dark || !holdsUs()))
-    {
-        return;
-    }
-
-    // Slowly at first, and it comes to rest without a jerk.
-    const double since = stage == Stage::Pulling ? time : Music::delay + time;
-    const double part = 1.0 - std::exp(-7.0 * glm::smoothstep(0.0, 0.5, since) * seconds);
-    const glm::dvec3 from = worldCamera.floorOffset();
-    const glm::dvec3 to = glm::mix(from, beforeCable(worldCamera, terminal).place, part);
-    worldCamera.setFloorPlace(to.x, to.z);
-    const glm::dvec3 way = beforeCable(worldCamera, terminal).way;
-    worldCamera.turn(std::atan2(-way.x, -way.z) * part, std::atan2(way.y, std::hypot(way.x, way.z)) * part);
+    return stage == Stage::Entering;
 }
 
 float CinemaVisit::loudness() const
@@ -223,22 +247,20 @@ static float wakingAt(double part)
     return 0.0f;
 }
 
-void CinemaVisit::showIn(RenderSettings& picture, const Camera& worldCamera, double seconds)
+CinemaVisit::Shown CinemaVisit::show(Curtain curtain, const Camera& worldCamera, double seconds)
 {
-    picture.outage = 0.0f;
-    picture.black = 0.0f;
-    picture.curtain.reset();
-    if (stage == Stage::Outside || stage == Stage::Pulling || isAway())
+    Shown shown;
+    if (stage == Stage::Outside || stage == Stage::Pressing || isAway())
     {
-        return;
+        return shown;
     }
     if (stage == Stage::PowerOn)
     {
-        picture.outage = time < 0.0 ? 1.0f : wakingAt(time / timeToWake);
+        shown.outage = time < 0.0 ? 1.0f : wakingAt(time / timeToWake);
     }
     else
     {
-        picture.outage = stage == Stage::Dark ? flickerAt(time / timeToFail) : 1.0f;
+        shown.outage = stage == Stage::Dark ? flickerAt(time / timeToFail) : 1.0f;
     }
 
     // It hangs there as soon as it is dark for the first time, and is gone with the first light. When
@@ -246,9 +268,8 @@ void CinemaVisit::showIn(RenderSettings& picture, const Camera& worldCamera, dou
     const bool hangs = stage == Stage::PowerOn ? time < 0.0 : stage != Stage::Dark || time > timeToFail;
     if (!hangs)
     {
-        return;
+        return shown;
     }
-    Curtain curtain = curtainIn(worldCamera.geometry());
     const glm::vec3 eye = eyeBefore(curtain, worldCamera);
     const float distance = glm::length(glm::vec2(eye.x, eye.z));
     const float wanted = 0.72f * (1.0f - glm::smoothstep(0.7f, 2.4f, distance));
@@ -256,9 +277,9 @@ void CinemaVisit::showIn(RenderSettings& picture, const Camera& worldCamera, dou
     curtain.open = curtainOpen;
     curtain.light = stage == Stage::Dark ? static_cast<float>(glm::smoothstep(timeToFail + 0.4, timeToFail + 3.0, time)) : 1.0f;
     curtain.light *= 0.88f + 0.12f * static_cast<float>(std::sin(1.4 * time));  // as if it was breathing
-    picture.curtain = curtain;
+    shown.curtain = curtain;
 
-    if (stage == Stage::Dark && !holdsUs() && std::abs(eye.x) < 1.3f && eye.z < 0.75f)
+    if (stage == Stage::Dark && time > timeToFail + timeToHang && std::abs(eye.x) < 1.3f && eye.z < 0.75f)
     {
         stage = Stage::Entering;
         touched = false;
@@ -266,8 +287,9 @@ void CinemaVisit::showIn(RenderSettings& picture, const Camera& worldCamera, dou
     }
     if (stage == Stage::Entering)
     {
-        picture.black = static_cast<float>(glm::smoothstep(0.0, timeToEnter, time));
+        shown.black = static_cast<float>(glm::smoothstep(0.0, timeToEnter, time));
     }
+    return shown;
 }
 
 void CinemaVisit::getReady()
@@ -281,6 +303,7 @@ void CinemaVisit::getReady()
     else if (ready == 1)
     {
         caption = caption ? std::move(caption) : std::make_unique<Caption>();
+        overlay = overlay ? std::move(overlay) : std::make_unique<Overlay>();
         caption->show(photos, index);
     }
     ++ready;  // then draw() shows it for the first time, still in black
@@ -294,7 +317,7 @@ void CinemaVisit::update(const Input& input, double seconds, Music& music, float
         stage = next;
         time = 0.0;
     };
-    if (stage == Stage::Pulling && time > Music::delay)
+    if (stage == Stage::Pressing && time > Music::delay)
     {
         enter(Stage::Dark);
         curtainOpen = 0.0f;
@@ -338,6 +361,7 @@ void CinemaVisit::update(const Input& input, double seconds, Music& music, float
         {
             enter(Stage::PowerOn);
             cameBack = true;
+            projector.stop();
         }
     }
     else if (stage == Stage::PowerOn && time > timeToWake)
@@ -391,7 +415,7 @@ void CinemaVisit::update(const Input& input, double seconds, Music& music, float
         body = Body::SittingDown;
         sitting = 0.0;
         seated = false;
-        locked = true;
+        locked = asking = false;
     }
     // Nobody has to hit the gap exactly: beside it we slip in, too.
     const glm::dvec3 here = camera.floorOffset();
@@ -423,6 +447,12 @@ void CinemaVisit::sit(const Input& input, double seconds, Music& music, float vo
     const double eyeHeight = static_cast<double>(Cinema::floorHeight(0.0f, Cinema::seatZ)) + 1.45;
     const double eyeZ = static_cast<double>(Cinema::seatZ) + 0.10;
     sitting += seconds;
+    if (input.lock)
+    {
+        locked = !locked;
+        asking = false;
+        music.playSwitch(0.4f * volume);
+    }
     if (body == Body::SittingDown)
     {
         if (!seated && sitting > 0.45 * timeToSit)
@@ -448,17 +478,25 @@ void CinemaVisit::sit(const Input& input, double seconds, Music& music, float vo
         return;
     }
 
-    if (input.middleClick)
-    {
-        locked = !locked;
-        music.playSwitch(0.4f * volume);
-    }
     const int step = input.wheel + (input.leftClick ? 1 : 0) - (input.rightClick ? 1 : 0);  // left is for older ones
     if (step != 0)
     {
+        asking = false;
         change(step, music, volume);
     }
-    if (input.steps.direction != glm::dvec3(0.0))
+    else if (asking && (input.yes || input.no))
+    {
+        asking = false;
+        if (input.yes)
+        {
+            deleteShown(music, volume);
+        }
+    }
+    else if (input.askToDelete && locked && index < photos.all().size())
+    {
+        asking = true;
+    }
+    if (!locked && input.steps.direction != glm::dvec3(0.0))
     {
         // In front of the seat, on our feet.
         camera.setFloorPlace(0.0, static_cast<double>(Cinema::seatZ) - 1.1);
@@ -500,6 +538,23 @@ void CinemaVisit::change(int step, Music& music, float volume)
     music.playShutter(volume);
 }
 
+void CinemaVisit::deleteShown(Music& music, float volume)
+{
+    photos.remove(index);
+    index = index > 0 ? index - 1 : 0;  // the one before it
+    music.playShutter(volume);
+}
+
+bool CinemaVisit::isLocked() const
+{
+    return stage == Stage::Inside && body != Body::Walking && locked;
+}
+
+bool CinemaVisit::isAsking() const
+{
+    return isLocked() && asking;
+}
+
 void CinemaVisit::draw(int width, int height)
 {
     if (!cinema || (stage == Stage::Void && ready < 3))
@@ -521,4 +576,11 @@ void CinemaVisit::draw(int width, int height)
     show.handleLight = screenOn ? 0.15f + 0.75f * lamp : 0.90f * lamp;  // dimmer once there is a picture to look at
     show.fade = stage == Stage::Void ? 0.0f : stage == Stage::Inside ? 1.0f : static_cast<float>(1.0 - glm::smoothstep(0.0, timeToLeave, time));
     cinema->draw(camera, show, width, height);
+    if (stage == Stage::Inside && body == Body::Sitting && index < photos.all().size())
+    {
+        // The same number as on the display beside us.
+        const std::string note = std::to_string(index + 1) + "/" + std::to_string(photos.all().size());
+        const std::string question = !asking ? "" : isVideo(photos.all()[index].path) ? "Delete this video?" : "Delete this photo?";
+        overlay->draw(note, question, "Enter  delete      Esc  keep", width, height);
+    }
 }

@@ -1,34 +1,42 @@
-// Walk around a plant that grows from rules.
+// A corridor with two labs. In one of them grows a plant from rules, and in the other one a slime mold.
 //
 //     ./run-nvidia.sh plants [flat]
 //
-// The terminal beside the plant shows its rules. Look at its screen to change them with the
+// The doors open by themselves, but that of the lab stays shut while space is curved. The terminal beside the plant shows its rules. Look at its screen to change them with the
 // mouse and the keyboard, and click anywhere else to grow the result, or with the right button
 // for another one like it. Both buttons together change between flat and hyperbolic space. W, A,
 // S and D walk, and C makes the terminal vanish. Tab opens a menu with everything there is, for
-// debugging. The mouse wheel or Print Screen takes a photo, which the terminal can show later on.
+// debugging. Pressing the mouse wheel or Print Screen takes a photo, which the terminal can show later on.
 //
-// The small coloured keys on the terminal lead to other places. The switch beside the lab's door turns
-// the light off, and a cord in the dark turns it on again.
+// The small coloured keys on the terminal lead to other places. Pull the cable at the back of it in the lab, and
+// everything slows down and the lamps go out. A cord in the dark turns the light on again.
 //
-// In the lab, and only in flat space, pulling the cable at the back of the terminal turns everything off, and then there is a
-// curtain where the door was. It leads to a cinema that shows all photos. Click the seat under the
-// lamp to sit down. Our view then rests on the photo, and the middle button frees it or
-// brings it back. The left and right buttons and the wheel change the photo, and walking
+// Somewhere on the walls of the corridor is a light switch. It turns everything off, and then there is a
+// curtain at the far end. It leads to a cinema that shows all photos and videos of the mold. Click the seat under the
+// lamp to sit down. L rests our view on the screen, or frees it again. Then D deletes what we see, after a question.
+// The left and right buttons, the arrows and the wheel change the photo. Walking, while the view is free,
 // stands up again. The gap in the curtain behind you leads back.
+//
+// The slime mold grows on a big screen. Choose one on the computer there. The left
+// button lets it grow, or pause, and the right one starts it again. Press L while you look at the
+// big screen, and it fills the view; L again, or a step, leads back. A photo of it then shows nothing but the mold. F9, or RECORD on the computer, films the mold.
 
 #include "engine/core/draw_target.hpp"
 #include "engine/engine.hpp"
+#include "engine/objects/arm.hpp"
 #include "engine/objects/lab.hpp"
 #include "engine/objects/moon.hpp"
 #include "engine/objects/mountain.hpp"
 #include "engine/objects/terminal.hpp"
 #include "cinema_visit.hpp"
+#include "corridor_visit.hpp"
 #include "crossing.hpp"
 #include "design.hpp"
+#include "doorway.hpp"
 #include "gardener.hpp"
 #include "panel.hpp"
 #include "passage.hpp"
+#include "physarum_visit.hpp"
 #include "plants.hpp"
 #include "screen.hpp"
 #include "steps.hpp"
@@ -40,6 +48,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <functional>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 
@@ -64,18 +74,22 @@ struct App
     bool aiming = false;         // we look at the terminal's screen
     bool nearKeys = false;       // or anywhere at the terminal
     std::optional<int> onKey;    // or at one of its coloured keys, see placeLooks
-    bool onSwitch = false;       // or at the light switch in the lab, or the cord in the dark
-    bool onCable = false;        // or at the cable behind the terminal
-    bool unplug = false;         // which was pulled since the last frame
+    bool onSwitch = false;       // or at the cable behind the terminal in the lab, the cord in the dark, or the switch in the corridor
     CinemaVisit cinema{photos};
     int wheel = 0;               // how far it was turned since the last frame, only for the cinema
-    bool flip = false;           // which was pressed since the last frame
+    std::unique_ptr<PhysarumVisit> physarum;
+    Room room = Room::Corridor;  // where we are now; the settings say where we want to be
+    bool flip = false;           // which was used since the last frame
     std::optional<int> travel;   // to one of placeLooks
     bool travelling = false;     // and nothing else can be done meanwhile
+    bool failing = false;        // the same while the lamps of the lab go out
     bool leftSnap = false;       // a mouse button went down for the plant since the last frame
     bool rightSnap = false;
-    bool middleClick = false;    // the same, but only for the cinema
-    bool shoot = false;          // so did the wheel, for a photo
+    bool askToDelete = false;    // see CinemaVisit::Input
+    bool yes = false;
+    bool no = false;
+    bool lock = false;           // the same for L, which rests our view on the screen of the cinema or the mold
+    bool shoot = false;          // so did the wheel, or Print Screen, for a photo
     bool shooting = false;       // the camera is out, and nothing else can be done
 };
 
@@ -90,8 +104,36 @@ static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int
         }
         return;
     }
-    const bool busy = app.shooting || app.travelling || (app.cinema.isUnderWay() && key != GLFW_KEY_TAB);
+    if (key == GLFW_KEY_L && action == GLFW_PRESS && !app.shooting && !Menu::wantsKeyboard() && (app.cinema.isAway() || app.room == Room::Physarum))
+    {
+        app.lock = true;
+        return;
+    }
+    if (app.cinema.isAway() && action == GLFW_PRESS && !Menu::wantsKeyboard())
+    {
+        const bool enter = key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER;
+        if (key == GLFW_KEY_LEFT || key == GLFW_KEY_RIGHT)
+        {
+            app.wheel += key == GLFW_KEY_LEFT ? 1 : -1;
+        }
+        app.askToDelete = app.askToDelete || (key == GLFW_KEY_D && app.cinema.isLocked());
+        if (app.cinema.isAsking() && (enter || key == GLFW_KEY_ESCAPE))
+        {
+            (enter ? app.yes : app.no) = true;
+            return;
+        }
+    }
+    const bool busy = app.shooting || app.travelling || app.failing || (app.cinema.isUnderWay() && key != GLFW_KEY_TAB);
     if (busy && action != GLFW_RELEASE && key != GLFW_KEY_ESCAPE)
+    {
+        return;
+    }
+    if (app.room == Room::Physarum && key == GLFW_KEY_F9 && action == GLFW_PRESS)
+    {
+        app.physarum->startOrStopFilm();
+        return;
+    }
+    if (app.room != Room::Plants && key != GLFW_KEY_TAB && key != GLFW_KEY_ESCAPE && key != GLFW_KEY_PRINT_SCREEN)
     {
         return;
     }
@@ -148,6 +190,10 @@ static void onMouseButton(GLFWwindow* window, int button, int action, int /*mods
     if (left && !down)
     {
         app.screen.onMouseButton(false);
+        if (app.physarum)
+        {
+            app.physarum->onMouseButton(false);
+        }
     }
     if (down && app.shooting)
     {
@@ -155,19 +201,30 @@ static void onMouseButton(GLFWwindow* window, int button, int action, int /*mods
     }
     if (down && app.controls.steering)
     {
-        if (app.cinema.isUnderWay() && left && app.onCable)
-        {
-            app.unplug = true;  // or plug it in again
-        }
-        else if (app.cinema.isUnderWay())
+        if (app.cinema.isAway())
         {
             app.leftSnap = app.leftSnap || left;
             app.rightSnap = app.rightSnap || button == GLFW_MOUSE_BUTTON_RIGHT;
-            app.middleClick = app.middleClick || button == GLFW_MOUSE_BUTTON_MIDDLE;
         }
         else if (button == GLFW_MOUSE_BUTTON_MIDDLE)
         {
             app.shoot = true;
+        }
+        else if (app.room == Room::Corridor && app.onSwitch)
+        {
+            app.flip = app.flip || left;
+        }
+        else if (app.room != Room::Plants)
+        {
+            if (left && app.room == Room::Physarum && app.physarum->aims())
+            {
+                app.physarum->onMouseButton(true);
+            }
+            else
+            {
+                app.leftSnap = app.leftSnap || left;
+                app.rightSnap = app.rightSnap || button == GLFW_MOUSE_BUTTON_RIGHT;
+            }
         }
         else if (left && app.aiming)
         {
@@ -177,15 +234,11 @@ static void onMouseButton(GLFWwindow* window, int button, int action, int /*mods
         {
             app.travel = app.onKey;
         }
-        else if (left && app.onCable)
-        {
-            app.unplug = true;
-        }
         else if (left && app.onSwitch)
         {
             app.flip = true;
         }
-        else if (!app.nearKeys && !app.onSwitch && !app.onKey && !app.onCable && (left || button == GLFW_MOUSE_BUTTON_RIGHT))
+        else if (!app.nearKeys && !app.onSwitch && !app.onKey && (left || button == GLFW_MOUSE_BUTTON_RIGHT))
         {
             // Not at anything, so it is for the plant.
             (left ? app.leftSnap : app.rightSnap) = true;
@@ -291,66 +344,220 @@ private:
     bool silent = false;
 };
 
-// The light in the lab. Its switch leads into the dark, where the plant is mold, and the cord
-// there leads back.
+// From 0 for light to 1 for none, and below 0 for too much of it, some seconds after the plug gave way. The lamps already flicker while
+// we tug at it, and flare up when it comes out. They are dim as it falls, and go out when it hits the floor. Then they try once more.
+static float failingAt(double seconds)
+{
+    const double changes[][2] = {{-0.22, 0.0}, {-0.16, 0.65}, {-0.08, 0.0}, {-0.02, 0.85}, {0.05, -0.8}, {0.14, 1.0}, {0.78, 0.50}, {1.02, 1.0}, {1.10, 0.35}};  // until when, and how dark
+    for (const auto& [until, dark] : changes)
+    {
+        if (seconds < until)
+        {
+            return static_cast<float>(dark > 0.0 && dark < 1.0 ? dark + 0.015 * std::sin(61.0 * seconds) : dark);
+        }
+    }
+    return 1.0f;
+}
+
+// The light in the lab. The cable of the computer leads into the dark, where the plant is mold, and the cord there leads back. On the way into
+// the dark everything gets slower, and we hear that too.
 class Lights
 {
 public:
-    void flip(Music& music, float volume)
+    void pull(bool dark, Renderer& renderer, Music& music, float volume)
     {
-        if (left <= 0.0)
+        if (left > 0.0 || isFailing())
+        {
+            return;
+        }
+        if (dark)
         {
             music.playSwitch(volume);
             left = Music::delay;
         }
+        else
+        {
+            renderer.reachForPlug();
+            failing = true;
+            tugged = heard = false;
+            sincePull = 0.0;
+            plug = plugSpeed = glm::vec3(0.0f);
+            jolt = glm::dvec2(0.0);
+        }
     }
 
-    // Returns whether the light went off just now.
-    bool update(double seconds, Settings& settings, RenderSettings& picture)
+    bool isFailing() const
+    {
+        return failing;
+    }
+
+    // Until the plug lies on the floor we cannot move, and look at it.
+    bool holdsUs() const
+    {
+        return failing && sinceOut() < 1.0;
+    }
+
+    void turnUs(Camera& camera, const Tree& terminal, double seconds)
+    {
+        if (!holdsUs())
+        {
+            return;
+        }
+
+        // Up close to grab it, and then it throws us back a little.
+        const bool out = sinceOut() > 0.0;
+        const float distance = out ? 1.45f : 0.90f;
+        const glm::vec3 beside = out ? 0.45f * plug : glm::vec3(0.0f, -0.03f, 0.0f);
+        const double part = 1.0 - std::exp(-(out ? 4.5 : 13.0 * glm::smoothstep(0.0, 0.3, sincePull)) * seconds);
+        const glm::dvec3 from = camera.floorOffset();
+        const glm::dvec3 to = glm::mix(from, beforeCable(camera, terminal, distance, beside).place, part);
+        camera.setFloorPlace(to.x, to.z);
+        const glm::dvec3 way = beforeCable(camera, terminal, distance, beside).way;
+        camera.turn(std::atan2(-way.x, -way.z) * part, std::atan2(way.y, std::hypot(way.x, way.z)) * part);
+
+        // The jerk goes through our head as well.
+        const double since = std::max(sinceOut(), 0.0);
+        const glm::dvec2 now = out ? std::exp(-6.5 * since) * glm::dvec2(0.030 * std::sin(33.0 * since), 0.075 * std::sin(21.0 * since)) : glm::dvec2(0.0);
+        camera.turn(now.x - jolt.x, now.y - jolt.y);
+        jolt = now;
+    }
+
+    // How fast time goes by in the lab. 1 is as it should be.
+    double pace() const
+    {
+        return failing ? glm::mix(1.0, 0.12, glm::clamp(sinceOut() / Music::timeToStop, 0.0, 1.0)) : 1.0;
+    }
+
+    // Returns whether we are in the dark since just now.
+    bool update(double seconds, Settings& settings, RenderSettings& picture, TerminalState& terminals, Music& music, float volume)
     {
         const bool dark = picture.look == Look::Dark;
         bool wentOff = false;
-        const bool wasBlack = goingOff;
-        goingOff = false;
-        if (left > 0.0 || wasBlack)
+        picture.outage = 0.0f;
+        picture.blackout = false;
+        if (failing)
         {
-            left -= seconds;
-            if (left <= 0.0 && !dark && !wasBlack)
+            sincePull += seconds;
+            if (!tugged && sincePull > static_cast<double>(plugTug) - Music::delay)
+            {
+                tugged = true;
+                music.playSwitch(0.5f * volume);
+            }
+            if (!heard && sinceOut() > -Music::delay)
+            {
+                heard = true;
+                music.playPowerCut(volume);
+                music.playWindDown(volume);
+            }
+            movePlug(static_cast<float>(std::min(seconds, 0.05)));
+            picture.outage = failingAt(sinceOut());
+            terminals.unplugged = plug;
+            terminals.sinceSparks = static_cast<float>(sinceOut());
+            terminals.power = static_cast<float>(1.0 - glm::clamp(sinceOut() / 0.35, 0.0, 1.0));
+            const bool elsewhere = picture.look != Look::Lab;  // the menu can lead there
+            if (isOut || elsewhere)
+            {
+                if (!elsewhere)
+                {
+                    settings.growth = Growth::Mold;
+                    settings.place = labPlace;
+                    wentOff = true;
+                }
+                failing = isOut = false;
+                quiet = 0.5;
+                picture.outage = 0.0f;
+                terminals.unplugged = glm::vec3(0.0f);
+                terminals.sinceSparks = -1.0f;
+                terminals.power = 1.0f;
+            }
+            else if (sinceOut() >= Music::timeToStop)
             {
                 // Making the dark can take a moment, so the picture is black one frame earlier.
-                goingOff = true;
+                isOut = picture.blackout = true;
+                music.hush(true);
             }
-            else if (left <= 0.0)
+        }
+        else if (quiet > 0.0)
+        {
+            quiet -= std::min(seconds, 0.05);
+            music.hush(quiet > 0.0);
+        }
+        if (left > 0.0)
+        {
+            left -= seconds;
+            if (left <= 0.0 && dark)
             {
-                settings.growth = dark ? Growth::Tree : Growth::Mold;
+                settings.growth = Growth::Tree;
                 settings.place = labPlace;
-                starting = dark;
+                starting = true;
                 sinceStart = 0.0;
-                wentOff = !dark;
             }
         }
 
         // The cord goes down with our hand, and swings back.
         const double goal = dark && left > 0.0 ? 0.16 : 0.0;
-        pull += (goal - pull) * (1.0 - std::exp(-(goal > 0.0 ? 22.0 : 7.0) * seconds));
-        picture.cordPull = static_cast<float>(pull);
+        cord += (goal - cord) * (1.0 - std::exp(-(goal > 0.0 ? 22.0 : 7.0) * seconds));
+        picture.cordPull = static_cast<float>(cord);
 
         // Old lamps flicker twice before they burn. They wait until the plant is there.
         if (starting && !dark)
         {
             sinceStart += std::min(seconds, 0.05);
             starting = sinceStart < 0.50;
+            picture.blackout = starting && (sinceStart < 0.05 || (sinceStart > 0.11 && sinceStart < 0.27) || (sinceStart > 0.33 && sinceStart < 0.46));
         }
-        picture.blackout = goingOff || (starting && !dark && (sinceStart < 0.05 || (sinceStart > 0.11 && sinceStart < 0.27) || (sinceStart > 0.33 && sinceStart < 0.46)));
         return wentOff;
     }
 
 private:
-    double left = 0.0;  // seconds until the click is heard
-    double pull = 0.0;
+    // Seconds since the plug gave way.
+    double sinceOut() const
+    {
+        return sincePull - static_cast<double>(plugOut);
+    }
+
+    // It comes along with our hand, and then it falls to the floor. In the computer's own frame, where -z is towards us.
+    void movePlug(float seconds)
+    {
+        const float since = static_cast<float>(sinceOut());
+        const float timeInHand = 0.15f;
+        if (since < 0.0f)
+        {
+            const float part = static_cast<float>(sincePull - static_cast<double>(plugTug)) / 0.06f;
+            plug = glm::vec3(0.0f, 0.0f, -0.022f * std::exp(-part * part));
+        }
+        else if (since < timeInHand)
+        {
+            const float part = std::sin(1.5708f * since / timeInHand);
+            plug = part * glm::vec3(-0.12f, 0.03f, -0.38f);
+            plugSpeed = glm::vec3(-0.75f, 1.1f, -0.15f);
+        }
+        else
+        {
+            plugSpeed.y -= 9.8f * seconds;
+            plug += plugSpeed * seconds;
+            const float floor = 0.045f - plugHeight;
+            if (plug.y < floor)
+            {
+                plug.y = floor;
+                plugSpeed *= glm::vec3(0.45f, -0.32f, 0.45f);
+            }
+        }
+    }
+
+    double left = 0.0;  // seconds until the click is heard that turns the light on
+    double cord = 0.0;  // units that it is pulled down
     double sinceStart = 0.0;
     bool starting = false;
-    bool goingOff = false;
+    bool failing = false;
+    bool isOut = false;      // the last lamp is off, but we are still in the lab
+    double sincePull = 0.0;  // seconds since our hand went for the plug
+    bool tugged = false;     // whether we were heard to
+    bool heard = false;      // the same for when it came out
+    glm::vec3 plug{0.0f};    // see TerminalState::unplugged
+    glm::vec3 plugSpeed{0.0f};
+    glm::dvec2 jolt{0.0};    // how far our view is off, in radians: left and up
+    double quiet = 0.0;      // seconds of silence that are left
 };
 
 // While a photo is taken: a hand covers the eyes, its fingers open and shut with the camera's mirror, and it
@@ -523,23 +730,22 @@ static float musicShareOf(Look look)
 }
 
 // A photo is sharp on a large screen too, however small the window is.
-static Picture takePhoto(Renderer& renderer, const Camera& camera, RenderSettings settings, int width, int height)
+static Picture takePhoto(const std::function<void(int width, int height)>& draw, int width, int height)
 {
     const int leastHeight = 1440;
     const int photoHeight = std::max(height, leastHeight);
     const int photoWidth = static_cast<int>(std::lround(static_cast<double>(photoHeight) * width / height));
-    settings.warping = false;  // that needs pictures of the window
     try
     {
         LargePicture large(photoWidth, photoHeight);
-        renderer.draw(camera, settings, large.drawWidth(), large.drawHeight());
+        draw(large.drawWidth(), large.drawHeight());
         return large.read();
     }
     catch (const std::runtime_error& error)
     {
         std::fprintf(stderr, "a photo as large as the window: %s\n", error.what());
     }
-    renderer.draw(camera, settings, width, height);
+    draw(width, height);
     return readScreen(width, height);
 }
 
@@ -562,6 +768,10 @@ static void run(GLFWwindow* window, const LSystem& start)
     gardener.plant(design.plant());  // to find out how long F is
     Panel panel(window, design);
     Gesture gesture;
+    Magic snap = Magic::None;  // for the slime mold, until it is heard
+    CorridorVisit corridor;
+    Doorway doorway;
+    AutoDoor labDoor;
     Crossing crossing;
     Passage passage;
     Lights lights;
@@ -577,24 +787,68 @@ static void run(GLFWwindow* window, const LSystem& start)
     Steps footsteps;
     walker.stand(camera, groundIn(picture.look));
 
+    // Drawing the lab for the first time takes a while, so that is done before we start, and not behind its door.
+    renderer.draw(camera, picture, 64, 64);
+
+    // Its door and that of the mold can open at any time, and then we look right into them.
+    app.physarum = std::make_unique<PhysarumVisit>();
+    app.physarum->updateFromOutside(0.0);
+    app.physarum->draw(renderer, 64, 64);
+    bool plantsReady = true;
+
+    // The rooms as we see them, with what is behind an open door.
+    const auto drawCorridor = [&](int width, int height, bool hands)
+    {
+        const Camera& eye = corridor.view();
+        const DoorPlace plantsDoor = Corridor::doorPlace(Corridor::Door::LSystems);
+        if (const auto area = gapInPicture(eye, plantsDoor, corridor.open(Corridor::Door::LSystems), width, height))
+        {
+            RenderSettings seen = picture;
+            seen.area = area;
+            seen.showHands = seen.warping = false;
+            seen.black = seen.doorOpen = 0.0f;
+            renderer.draw(throughDoor(eye, plantsDoor, labDoorPlace()), seen, width, height);
+        }
+        app.physarum->drawFrom(eye, Corridor::doorPlace(Corridor::Door::Physarum), corridor.open(Corridor::Door::Physarum), width, height);
+        corridor.draw(renderer, width, height, hands);
+    };
+    const auto drawMoldRoom = [&](int width, int height, bool hands)
+    {
+        corridor.drawFrom(Corridor::Door::Physarum, app.physarum->view(), PhysarumLab::doorPlace(), app.physarum->doorOpen(), width, height);
+        app.physarum->draw(renderer, width, height, hands);
+    };
+    const auto drawPlants = [&](RenderSettings settings, int width, int height)
+    {
+        settings.overCorridor = settings.look == Look::Lab && settings.space == Space::Flat && settings.bend == 0.0f && settings.doorOpen > 0.0f;
+        if (settings.overCorridor)
+        {
+            corridor.drawFrom(Corridor::Door::LSystems, camera, labDoorPlace(), settings.doorOpen, width, height);
+        }
+        renderer.draw(camera, settings, width, height);
+    };
+
     FrameStart frameStart(window);
     while (!glfwWindowShouldClose(window))
     {
         glfwPollEvents();
         const FrameStart::Input input = frameStart.update(app.settings, app.controls);
 
-        if (crossing.isUnderWay() || passage.isUnderWay())
+        if (const auto film = app.physarum ? app.physarum->takeFilm() : std::nullopt)
         {
-            app.leftSnap = app.rightSnap = app.flip = app.shoot = app.unplug = false;  // one thing at a time
+            app.photos.addVideo(film->path, film->notes);
+        }
+        app.failing = lights.isFailing();
+        if (crossing.isUnderWay() || passage.isUnderWay() || app.failing)
+        {
+            app.leftSnap = app.rightSnap = app.flip = app.shoot = false;  // one thing at a time
             app.travel.reset();
         }
-        // In the cinema everything else stands still, and waits for us.
-        if (app.unplug && !passage.isUnderWay() && !gesture.isWaiting())
+        if (app.room == Room::Corridor && app.flip && !doorway.isUnderWay())
         {
-            app.cinema.pullCable(music, app.settings.musicVolume);
-            app.leftSnap = app.rightSnap = app.middleClick = false;
+            app.cinema.flipSwitch(music, app.settings.musicVolume);
         }
-        app.unplug = false;
+        app.flip = app.flip && app.room == Room::Plants;
+        // In the cinema everything else stands still, and waits for us.
         if (app.cinema.isUnderWay())
         {
             CinemaVisit::Input visit;
@@ -604,12 +858,14 @@ static void run(GLFWwindow* window, const LSystem& start)
             visit.steps.gait = app.settings.comfort.gait();
             visit.leftClick = app.leftSnap;
             visit.rightClick = app.rightSnap;
-            visit.middleClick = app.middleClick;
+            visit.lock = app.lock;
             visit.wheel = app.wheel;
-            app.leftSnap = app.rightSnap = app.middleClick = false;
+            visit.askToDelete = app.askToDelete;
+            visit.yes = app.yes;
+            visit.no = app.no;
+            app.leftSnap = app.rightSnap = app.lock = app.askToDelete = app.yes = app.no = false;
             app.photos.update();
             app.cinema.update(visit, input.seconds, music, app.settings.musicVolume);
-            app.onCable = app.onCable && !app.cinema.isAway();
         }
         app.wheel = 0;
         if (app.cinema.isAway())
@@ -622,6 +878,194 @@ static void run(GLFWwindow* window, const LSystem& start)
             app.cinema.draw(std::max(width, 1), std::max(height, 1));
             drawTimer.stop();
             comfortView.draw(app.settings.comfort, app.cinema.view(), !app.cinema.isSeated(), input.seconds, std::max(width, 1), std::max(height, 1));
+            if (!app.controls.showMenu)
+            {
+                Menu::ignoreInput();
+            }
+            else if (panel.draw(app.settings, app.controls.steering, drawTimer.milliseconds(), gardener.message(), gardener.failed()))
+            {
+                gardener.plant(design.plant());  // it grows once we are back
+                app.screen.changed = false;
+            }
+            glfwSwapBuffers(window);
+            continue;
+        }
+
+        if (app.room == Room::Plants && picture.space != Space::Flat)
+        {
+            app.settings.room = Room::Plants;  // only flat space has a way out
+        }
+        const bool busy = crossing.isUnderWay() || passage.isUnderWay() || app.cinema.isUnderWay() || app.shooting || app.failing;
+        if (!busy && !gesture.isWaiting() && !doorway.isUnderWay() && app.room != app.settings.room)
+        {
+            doorway.start();
+        }
+        if (doorway.update(input.seconds))
+        {
+            const Room before = app.room;
+            app.room = app.settings.room;
+            if (before == Room::Physarum)
+            {
+                app.physarum->stopFilm();
+            }
+            app.leftSnap = app.rightSnap = app.flip = app.shoot = false;
+            app.travel.reset();
+            if (app.room == Room::Corridor)
+            {
+                corridor.comeFrom(before == Room::Physarum ? Corridor::Door::Physarum : Corridor::Door::LSystems);
+            }
+            else if (app.room == Room::Physarum)
+            {
+                app.physarum->enter();
+            }
+        }
+        if (app.room == Room::Plants || (app.room == Room::Corridor && corridor.open(Corridor::Door::Physarum) <= 0.0f))
+        {
+            app.physarum->switchOff();
+        }
+        if (app.room != Room::Plants)
+        {
+            int width, height;
+            glfwGetFramebufferSize(window, &width, &height);
+            width = std::max(width, 1);
+            height = std::max(height, 1);
+            const float volume = app.settings.musicVolume;
+            // Without power it is quiet.
+            const bool unplugged = app.cinema.isUnderWay();
+            music.setMood(unplugged ? Mood::Velvet : Mood::Room);
+            music.setVolume(app.settings.music ? volume * (unplugged ? app.cinema.loudness() : 1.0f) : 0.0f);
+
+            if (const Magic magic = gesture.update(input.seconds, app.leftSnap, app.rightSnap, renderer, music, volume); magic != Magic::None)
+            {
+                snap = magic;
+            }
+            const bool heard = !gesture.isWaiting();
+            PhysarumVisit::Input visit;
+            visit.look = input.look;
+            visit.steps = readWalkKeys(window, app.controls.jump);
+            visit.steps.run = false;
+            visit.steps.gait = app.settings.comfort.gait();
+            visit.leftSnap = heard && snap == Magic::Grow;
+            visit.rightSnap = heard && snap == Magic::Vary;
+            snap = heard ? Magic::None : snap;
+            app.shooting = shoot.update(input.seconds, renderer, music, volume);
+            visit.lock = app.lock;
+            visit.held = app.shooting;
+            if (app.shooting)
+            {
+                visit.look = glm::dvec2(0.0);
+                visit.steps = Walker::Input();
+            }
+            app.leftSnap = app.rightSnap = app.controls.jump = app.lock = false;
+            app.photos.update();
+            std::optional<Room> next;
+            if (app.room == Room::Physarum)
+            {
+                app.physarum->update(visit, static_cast<double>(width) / static_cast<double>(height), input.seconds, renderer, music, volume);
+                if (app.physarum->wantsToLeave() && !doorway.isUnderWay())
+                {
+                    next = Room::Corridor;
+                    app.physarum->stopFilm();
+                    corridor.enter(Corridor::Door::Physarum, app.physarum->leave(Corridor::doorPlace(Corridor::Door::Physarum)));
+                }
+            }
+            else
+            {
+                const bool nearPlants = corridor.isNear(Corridor::Door::LSystems) && !doorway.isUnderWay();
+                if (nearPlants)
+                {
+                    // That door only leads to the lab, wherever the plant was before. It waits for the plant.
+                    app.settings.place = labPlace;
+                    app.settings.growth = Growth::Tree;
+                    app.settings.space = Space::Flat;
+                    app.screen.paper = false;
+                    app.screen.draw(design, app.settings, std::nullopt, input.seconds, gardener.message(), gardener.failed());
+                    terminals.screen = app.screen.picture();
+                    renderer.setTerminals(terminals);
+                }
+                const bool wasReady = plantsReady;
+                if (app.settings.place == labPlace && app.settings.growth == Growth::Tree && app.settings.space == Space::Flat)
+                {
+                    gardener.update(app.settings, !renderer.nextTreesAreReady(), input.seconds, renderer, picture);
+                }
+                plantsReady = picture.look == Look::Lab && picture.space == Space::Flat;
+                if (plantsReady && (!wasReady || renderer.isPreparingTrees()))
+                {
+                    // Nobody sees this, but every time it makes a little more of the next plant ready.
+                    RenderSettings unseen = picture;
+                    unseen.showHands = false;
+                    renderer.draw(enteringLab(), unseen, 64, 64);
+                }
+                corridor.setReady(Corridor::Door::LSystems, plantsReady);
+                corridor.setReady(Corridor::Door::Physarum, true);
+                corridor.update(visit.look, visit.steps, input.seconds, app.cinema, renderer, music, volume);
+                if (corridor.open(Corridor::Door::Physarum) > 0.0f)
+                {
+                    app.physarum->updateFromOutside(input.seconds);
+                }
+                if (const std::optional<Corridor::Door> goal = corridor.goal(); goal && !doorway.isUnderWay())
+                {
+                    if (*goal == Corridor::Door::Physarum)
+                    {
+                        next = Room::Physarum;
+                        app.physarum->enter(corridor.leave(*goal, PhysarumLab::doorPlace()));
+                    }
+                    else
+                    {
+                        next = Room::Plants;
+                        const Visitor visitor = corridor.leave(*goal, labDoorPlace());
+                        camera = visitor.camera;
+                        walker = visitor.walker;
+                        footsteps = visitor.footsteps;
+                        labDoor = visitor.door;
+                    }
+                }
+            }
+            app.onSwitch = app.room == Room::Corridor && corridor.aimsAtSwitch();
+            if (next)
+            {
+                // We are there at once, and the view stays the same.
+                app.room = app.settings.room = *next;
+                app.onSwitch = false;
+                comfortView.changeRoom();
+                if (app.room == Room::Plants)
+                {
+                    continue;
+                }
+            }
+            if (app.shoot && !app.shooting && !doorway.isUnderWay() && !app.cinema.isUnderWay())
+            {
+                // As below, and the mold alone if we look at it.
+                if (app.room == Room::Physarum && app.physarum->aimsAtMold())
+                {
+                    app.photos.take(app.physarum->notes(), app.physarum->photoOfMold());
+                }
+                else if (app.room == Room::Physarum)
+                {
+                    app.photos.take({std::nullopt, {{"Biome", "Slime mold lab"}}}, takePhoto([&](int wide, int high) { drawMoldRoom(wide, high, false); }, width, height));
+                }
+                else
+                {
+                    app.photos.take({std::nullopt, {{"Biome", "Corridor"}}}, takePhoto([&](int wide, int high) { drawCorridor(wide, high, false); }, width, height));
+                }
+                shoot.start(renderer);
+                app.shooting = true;
+            }
+            app.shoot = false;
+            drawTimer.start();
+            if (app.room == Room::Physarum)
+            {
+                drawMoldRoom(width, height, true);
+            }
+            else
+            {
+                drawCorridor(width, height, true);
+            }
+            const bool inMoldRoom = app.room == Room::Physarum;
+            const bool watching = inMoldRoom && (app.physarum->aims() || app.physarum->watches());
+            comfortView.draw(app.settings.comfort, inMoldRoom ? app.physarum->view() : corridor.view(), !watching && !app.shooting, input.seconds, width, height);
+            renderer.darken(std::max(doorway.black(), app.room == Room::Corridor ? corridor.black() : 0.0f), width, height);
+            drawTimer.stop();
             if (!app.controls.showMenu)
             {
                 Menu::ignoreInput();
@@ -662,7 +1106,7 @@ static void run(GLFWwindow* window, const LSystem& start)
         app.shooting = shoot.update(input.seconds, renderer, music, app.settings.musicVolume);
         if (app.travel)
         {
-            if (placeLooks[*app.travel] != picture.look && !gesture.isWaiting() && !app.cinema.isUnderWay())
+            if (placeLooks[*app.travel] != picture.look && !gesture.isWaiting())
             {
                 passage.start(*app.travel, camera, picture, music, app.settings.musicVolume);
                 renderer.prepare(placeLooks[*app.travel]);
@@ -674,49 +1118,59 @@ static void run(GLFWwindow* window, const LSystem& start)
         {
             app.settings.place = *place;
         }
-        if (app.cinema.hasComeBack())
+        if (app.flip && !passage.isUnderWay() && !gesture.isWaiting())
         {
-            camera = leavingCurtain(CinemaVisit::curtainIn(camera.geometry()), camera.geometry(), 1.3);
-            walker.stand(camera, groundIn(picture.look));
-        }
-        const bool unplugged = app.cinema.isUnderWay();
-        if (app.flip && !passage.isUnderWay())
-        {
-            lights.flip(music, app.settings.musicVolume);
+            lights.pull(picture.look == Look::Dark, renderer, music, app.settings.musicVolume);
         }
         app.flip = false;
-        if (lights.update(input.seconds, app.settings, picture))
+        if (lights.update(input.seconds, app.settings, picture, terminals, music, app.settings.musicVolume))
         {
             // Back to where we see the whole plant.
             camera = Camera(camera.geometry(), entrance, 0.0);
             walker.stand(camera, groundIn(Look::Dark));
         }
+        const double slowly = input.seconds * lights.pace();
         vanishing.update(input.seconds, app.settings.showTerminal, music, app.settings.musicVolume, picture.showTerminals);
-        if (!unplugged)
-        {
-            // Without power nothing changes here, so the way to the cinema stays in the flat lab. What
-            // was chosen in the menu meanwhile comes with the light.
-            gardener.update(app.settings, gesture.isWaiting() || app.shooting || crossing.holdsPlant(), input.seconds, renderer, picture);
-        }
+        gardener.update(app.settings, gesture.isWaiting() || app.shooting || crossing.holdsPlant() || lights.isFailing(), input.seconds, renderer, picture);
         crossing.update(input.seconds, gardener.failed(), renderer, music, app.settings.musicVolume, picture);
         if (camera.geometry() != geometryOf(picture.space))
         {
             camera.setGeometry(geometryOf(picture.space));
         }
-        // Without power it is quiet.
-        music.setMood(unplugged ? Mood::Velvet : moodOf(picture.look));
-        music.setVolume(app.settings.music ? app.settings.musicVolume * (unplugged ? app.cinema.loudness() : musicShareOf(picture.look)) : 0.0f);
+        music.setMood(moodOf(picture.look));
+        music.setVolume(app.settings.music ? app.settings.musicVolume * musicShareOf(picture.look) : 0.0f);
 
-        const bool held = app.shooting || app.cinema.holdsUs() || passage.isUnderWay();
+        const bool held = app.shooting || lights.holdsUs() || passage.isUnderWay();
         const glm::dvec2 look = held ? glm::dvec2(0.0) : input.look;
         camera.turn(look.x, look.y);
-        app.cinema.turnUs(camera, terminalPlace(picture.look), input.seconds);
+        lights.turnUs(camera, terminalPlace(picture.look), input.seconds);
         Walker::Input steps = app.screen.isTyping() || held ? Walker::Input() : readWalkKeys(window, app.controls.jump);
         steps.run = false;  // only walking here
         steps.gait = app.settings.comfort.gait();
         if (!passage.isUnderWay())
         {
-            walker.update(camera, steps, groundIn(picture.look), input.seconds);
+            walker.update(camera, steps, groundIn(picture.look), slowly);
+        }
+        if (picture.look == Look::Lab && !held)
+        {
+            const bool usable = picture.space == Space::Flat && !lights.isFailing() && !crossing.isUnderWay();
+            labDoor.update(usable && isNearLabDoor(camera), input.seconds);
+            stayInLab(camera, usable ? labDoor.open() : 0.0f);
+            if (isThroughLabDoor(camera) && !doorway.isUnderWay())
+            {
+                corridor.enter(Corridor::Door::LSystems, {throughDoor(camera, labDoorPlace(), Corridor::doorPlace(Corridor::Door::LSystems)), walker, footsteps, labDoor});
+                camera = enteringLab();  // for when the menu leads back here
+                walker.stand(camera, groundIn(Look::Lab));
+                labDoor = AutoDoor();
+                app.room = app.settings.room = Room::Corridor;
+                comfortView.changeRoom();
+                continue;
+            }
+            if (picture.showTerminals)
+            {
+                const glm::vec3 computer = terminalPlace(picture.look).position;
+                camera.stayOutside({computer.x, computer.z}, 0.75);
+            }
         }
         if (picture.look == Look::Moon)
         {
@@ -735,7 +1189,8 @@ static void run(GLFWwindow* window, const LSystem& start)
             camera.stayWithin(static_cast<double>(mountainReach));
         }
         app.controls.jump = false;
-        app.cinema.showIn(picture, camera, input.seconds);
+        picture.black = doorway.black();
+        picture.doorOpen = labDoor.open();
         int width, height;
         glfwGetFramebufferSize(window, &width, &height);
         width = std::max(width, 1);
@@ -747,43 +1202,43 @@ static void run(GLFWwindow* window, const LSystem& start)
         }
         app.travelling = passage.isUnderWay();
         Motion motion = walker.motion();
-        footsteps.update(motion, input.seconds, groundOf(picture.look), music, app.settings.musicVolume);
+        footsteps.update(motion, slowly, groundOf(picture.look), music, app.settings.musicVolume);
         motion.lowered = app.nearKeys || passage.isUnderWay() ? 1.0f : 0.0f;
-        renderer.moveHands(motion, glm::vec2(look), static_cast<float>(input.seconds));
+        renderer.moveHands(motion, glm::vec2(look), static_cast<float>(slowly));
 
         std::optional<glm::vec2> aim;
-        app.onKey.reset();
-        app.onCable = false;
+        int key = -1;  // as in onKey
         const bool dark = picture.look == Look::Dark;
-        app.onSwitch = unplugged ? false : dark ? aimsAtCord(camera, cordPlace()) : picture.look == Look::Lab && aimsAtSwitch(camera);
-        if (!passage.isUnderWay() && picture.showTerminals && !app.shooting)
+        app.onSwitch = dark && aimsAtCord(camera, cordPlace());
+        if (!passage.isUnderWay() && picture.showTerminals && !app.shooting && !lights.isFailing())
         {
             const Tree terminal = terminalPlace(picture.look);
-            aim = unplugged ? std::nullopt : aimAtTerminal(camera, terminal);
-            app.onKey = dark || unplugged ? std::nullopt : aimsAtKey(camera, terminal);  // in the dark it has none
+            aim = aimAtTerminal(camera, terminal);
+            key = dark ? -1 : aimsAtKey(camera, terminal).value_or(-1);  // in the dark it has none
+            app.onSwitch = app.onSwitch || (picture.look == Look::Lab && aimsAtCable(camera, terminal));
             const bool onScreen = aim && aim->x > 0.0f && aim->x < 1.0f && aim->y > 0.0f && aim->y < 1.0f;
-            if (app.onKey && (onScreen || placeLooks[*app.onKey] == picture.look))
+            if (key >= 0 && (onScreen || placeLooks[key] == picture.look))
             {
-                app.onKey.reset();  // the screen comes first, or we are there already
+                key = -1;  // the screen comes first, or we are there already
             }
-            app.onCable = picture.look == Look::Lab && picture.space == Space::Flat && aimsAtCable(camera, terminal);  // the cinema is only in flat space
         }
+        app.onKey = key >= 0 ? std::optional(key) : std::nullopt;
         app.nearKeys = aim && aim->x > -0.1f && aim->x < 1.1f && aim->y > -0.1f && aim->y < 2.2f;
-        app.aiming = aim && aim->x > -0.1f && aim->x < 1.1f && aim->y > -0.1f && aim->y < 1.1f && !app.onKey;
+        app.aiming = aim && aim->x > -0.1f && aim->x < 1.1f && aim->y > -0.1f && aim->y < 1.1f && key < 0;
         const float quickly = 1.0f - std::exp(-14.0f * static_cast<float>(input.seconds));
         for (std::size_t i = 0; i < terminals.keys.size(); ++i)
         {
-            terminals.keys[i] += ((app.onKey == static_cast<int>(i) ? 1.0f : 0.0f) - terminals.keys[i]) * quickly;
+            terminals.keys[i] += ((key == static_cast<int>(i) ? 1.0f : 0.0f) - terminals.keys[i]) * quickly;
         }
-        terminals.cable += ((!app.onCable ? 0.0f : unplugged ? 0.2f : 1.0f) - terminals.cable) * quickly;
-        picture.switchGlow += ((app.onSwitch ? 1.0f : 0.0f) - picture.switchGlow) * quickly;
+
+        terminals.cable += ((app.onSwitch && !dark && !lights.isFailing() ? 1.0f : 0.0f) - terminals.cable) * quickly;
 
         // The cord is there before the mold glows, so that you know the way out.
         const float cordGlow = dark ? (app.onSwitch ? 1.0f : 0.35f) * picture.terminalGlow : 0.0f;
         picture.cordGlow += (cordGlow - picture.cordGlow) * quickly;
         app.screen.paper = picture.look == Look::Mountain || picture.look == Look::Pretty;
-        app.screen.draw(design, app.settings, aim, input.seconds, gardener.message(), gardener.failed());
-        terminals.screen = app.cinema.hasPower() ? app.screen.picture() : 0;
+        app.screen.draw(design, app.settings, aim, slowly, gardener.message(), gardener.failed());
+        terminals.screen = app.screen.picture();
         renderer.setTerminals(terminals);
         if (app.screen.pressed)
         {
@@ -796,13 +1251,14 @@ static void run(GLFWwindow* window, const LSystem& start)
             // The world as we see it now, but without our hands. The camera comes out afterwards.
             RenderSettings photo = picture;
             photo.showHands = false;
-            app.photos.take(gardener.shown(), takePhoto(renderer, camera, photo, width, height));
+            photo.warping = false;  // that needs pictures of the window
+            app.photos.take({gardener.shown(), {}}, takePhoto([&](int wide, int high) { drawPlants(photo, wide, high); }, width, height));
             shoot.start(renderer);
             app.shooting = true;
         }
         app.shoot = false;
         drawTimer.start();
-        renderer.draw(camera, picture, width, height);
+        drawPlants(picture, width, height);
         drawTimer.stop();
 
         // The computer's screen has a pointer in the same place.

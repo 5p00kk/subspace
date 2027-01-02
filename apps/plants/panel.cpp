@@ -100,6 +100,14 @@ bool Panel::drawPlant(Settings& settings)
 
 bool Panel::drawWorld(Settings& settings, const std::string& message, bool failed)
 {
+    widgets::heading("Lab");
+    const char* rooms[] = {"Corridor", "L-systems", "Physarum"};
+    // Nobody leaves while space is curved.
+    ImGui::BeginDisabled(settings.room == Room::Plants && settings.space != Space::Flat);
+    widgets::choice("room", rooms, settings.room);
+    ImGui::EndDisabled();
+    widgets::gap();
+
     widgets::heading("Grow");
     const char* growths[] = {"Tree", "Mold"};
     widgets::choice("growth", growths, settings.growth);
@@ -161,7 +169,7 @@ bool Panel::drawWorld(Settings& settings, const std::string& message, bool faile
     widgets::volume(settings);
     widgets::gap();
 
-    const widgets::Key keys[] = {{"Grow", "LMB"}, {"Vary", "RMB"}, {"Change space", "LMB + RMB"}, {"Photo", "Wheel"}, {"Walk", "W A S D"},
+    const widgets::Key keys[] = {{"Grow", "LMB"}, {"Vary", "RMB"}, {"Change space", "LMB + RMB"}, {"Photo", "Wheel button"}, {"Lock view", "L"}, {"Walk", "W A S D"},
                                  {"Hide computer", "C"}, {"Hide menu", "Tab"}, {"Quit", "Esc"}};
     widgets::keys(keys);
     return changed;
