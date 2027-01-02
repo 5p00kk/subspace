@@ -37,7 +37,8 @@ TreeModel makeTerminal();
 // without the coloured keys.
 TreeModel makeMoldyTerminal();
 
-// Only the computer itself, as if it was new, for places that draw it in their own way. It has no coloured keys either.
+// Only the computer itself, as if it was new, for places that draw it in their own way. It has no coloured keys either,
+// and no post: it is for the desk of makeComputerDesk().
 MeshData makeCleanTerminal();
 
 // How wide the screen is compared to its height.

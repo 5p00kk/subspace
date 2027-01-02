@@ -7,7 +7,9 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
 #include <cmath>
+#include <map>
 
 namespace engine
 {
@@ -26,6 +28,8 @@ PhysarumLab::PhysarumLab()
       computerMesh(uploadMesh(makeCleanTerminal())),
       deskMesh(uploadMesh(makeMoldDesk())),
       glassMesh(uploadMesh(makeMoldDeskGlass())),
+      radioMesh(uploadMesh(makeMoldRadio())),
+      computerDeskMesh(uploadMesh(makeComputerDesk())),
       cordMesh(uploadMesh(makeMoldCords(modelOf(desk()), modelOf(computer())))),
       cordShadowMesh(uploadMesh(makeMoldCordShadows(modelOf(desk()), modelOf(computer()))))
 {
@@ -35,6 +39,8 @@ PhysarumLab::~PhysarumLab()
 {
     destroyMesh(cordShadowMesh);
     destroyMesh(cordMesh);
+    destroyMesh(computerDeskMesh);
+    destroyMesh(radioMesh);
     destroyMesh(glassMesh);
     destroyMesh(deskMesh);
     destroyMesh(computerMesh);
@@ -53,6 +59,40 @@ Tree PhysarumLab::desk()
 void PhysarumLab::setNearScreen(float share)
 {
     nearScreen = share;
+}
+
+static glm::mat4 radioModel()
+{
+    return modelOf(PhysarumLab::computer()) * moldRadioOnDesk();
+}
+
+glm::dvec3 PhysarumLab::radio()
+{
+    return glm::dvec3(radioModel() * glm::vec4(moldRadioFront(), 1.0f));
+}
+
+void PhysarumLab::setRadio(std::string_view name, float glow)
+{
+    // Five columns for each letter, and only those that our stations need.
+    static const std::map<char, std::array<int, 5>> letters = {
+        {'A', {0x7E, 0x11, 0x11, 0x11, 0x7E}}, {'B', {0x7F, 0x49, 0x49, 0x49, 0x36}}, {'C', {0x3E, 0x41, 0x41, 0x41, 0x22}}, {'D', {0x7F, 0x41, 0x41, 0x22, 0x1C}},
+        {'H', {0x7F, 0x08, 0x08, 0x08, 0x7F}}, {'I', {0x00, 0x41, 0x7F, 0x41, 0x00}}, {'K', {0x7F, 0x08, 0x14, 0x22, 0x41}}, {'L', {0x7F, 0x40, 0x40, 0x40, 0x40}},
+        {'N', {0x7F, 0x04, 0x08, 0x10, 0x7F}}, {'R', {0x7F, 0x09, 0x19, 0x29, 0x46}}, {'T', {0x01, 0x01, 0x7F, 0x01, 0x01}}, {'U', {0x3F, 0x40, 0x40, 0x40, 0x3F}},
+        {'-', {0x08, 0x08, 0x08, 0x08, 0x08}}};
+    radioGlow = glow;
+    radioIsOn = !name.empty();
+    radioColumns.fill(0);
+    const std::size_t apart = 6;
+    name = name.substr(0, radioColumns.size() / apart);
+    std::size_t column = (radioColumns.size() - apart * name.size() + 1) / 2;
+    for (const char letter : name)
+    {
+        if (const auto found = letters.find(letter); found != letters.end())
+        {
+            std::copy(found->second.begin(), found->second.end(), radioColumns.begin() + static_cast<std::ptrdiff_t>(column));
+        }
+        column += apart;
+    }
 }
 
 void PhysarumLab::setPower(float share)
@@ -100,9 +140,16 @@ void PhysarumLab::draw(const Camera& camera, GLuint mold, const MoldColor& color
         setUniform(program, "model", model);
         setUniform(program, "lampPower", (grows ? 1.0f : 0.35f) * power * (1.0f - dimmed));
         setUniform(program, "recording", grows ? 1.0f : 0.0f);
+        setUniforms(program, "radioColumns", std::span<const int>(radioColumns));
+        setUniform(program, "radioLight", (radioIsOn ? 1.0f : 0.0f) * (1.0f - dimmed));
+        setUniform(program, "radioGlow", radioGlow);
     };
     prepareDesk(modelOf(desk()));
     deskMesh.draw();
+    prepareDesk(radioModel());
+    radioMesh.draw();
+    prepareDesk(modelOf(place));
+    computerDeskMesh.draw();
     prepareDesk(glm::mat4(1.0f));
     cordMesh.draw();
 
@@ -110,7 +157,10 @@ void PhysarumLab::draw(const Camera& camera, GLuint mold, const MoldColor& color
     const GLuint program = prepare(programs);
     setUniform(program, "dimmed", dimmed);
     setUniform(program, "doorOpen", doorOpen);
-    setUniform(program, "computerPlace", glm::vec2(place.position.x, place.position.z));
+    const glm::vec4 middle = modelOf(place) * glm::vec4(computerDeskMiddle.x, 0.0f, computerDeskMiddle.y, 1.0f);
+    setUniform(program, "computerDeskPlace", glm::vec2(middle.x, middle.z));
+    setUniform(program, "computerDeskYaw", place.yaw);
+    setUniform(program, "computerDeskHalf", computerDeskHalf);
     setUniform(program, "deskPlace", glm::vec2(desk().position.x, desk().position.z));
     setUniform(program, "deskYaw", desk().yaw);
     const int cornersOfBox = 36;
@@ -142,14 +192,35 @@ glm::dvec2 PhysarumLab::walkable(glm::dvec2 place, float doorOpen)
     {
         return {glm::clamp(place.x, -room, room), glm::min(place.y, roomHalf.y + 0.6)};
     }
-    for (const Tree& thing : {computer(), desk()})
+    const glm::dvec2 foot(static_cast<double>(desk().position.x), static_cast<double>(desk().position.z));
+    const double around = 0.75;
+    if (const double away = glm::distance(place, foot); away < around)
     {
-        const glm::dvec2 foot(static_cast<double>(thing.position.x), static_cast<double>(thing.position.z));
-        const double around = 0.75;
-        if (const double away = glm::distance(place, foot); away < around)
+        place = foot + around * (away > 1e-6 ? (place - foot) / away : glm::dvec2(0.0, 1.0));
+    }
+
+    // Around the large desk, whose corners are round for us.
+    const glm::dmat4 model(modelOf(computer()));
+    const glm::dvec4 inFrame = glm::inverse(model) * glm::dvec4(place.x, 0.0, place.y, 1.0);
+    const glm::dvec2 middle(computerDeskMiddle);
+    const glm::dvec2 half(computerDeskHalf);
+    glm::dvec2 from = glm::dvec2(inFrame.x, inFrame.z) - middle;
+    const glm::dvec2 nearest = glm::clamp(from, -half, half);
+    const double beside = 0.30;
+    if (const double away = glm::distance(from, nearest); away < beside)
+    {
+        if (away > 1e-6)
         {
-            place = foot + around * (away > 1e-6 ? (place - foot) / away : glm::dvec2(0.0, 1.0));
+            from = nearest + beside / away * (from - nearest);
         }
+        else
+        {
+            const glm::dvec2 deep = half - glm::abs(from);  // we are inside, so out on the closest side
+            const int side = deep.x < deep.y ? 0 : 1;
+            from[side] = (from[side] < 0.0 ? -1.0 : 1.0) * (half[side] + beside);
+        }
+        const glm::dvec4 outside = model * glm::dvec4(from.x + middle.x, 0.0, from.y + middle.y, 1.0);
+        place = {outside.x, outside.z};
     }
     const double margin = 0.5;
     const double toScreen = 1.0;

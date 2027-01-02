@@ -26,6 +26,8 @@
 // The slime mold grows on a big screen. Choose one on the computer there. The left
 // button lets it grow, or pause, and the right one starts it again. Press F while you look at the
 // big screen, and it fills the view. A photo of it then shows nothing but the mold. F9, or RECORD on the computer, films the mold.
+// The small radio plays the music of the other places: click it for the next one, or with the right button for the one
+// before, and F switches it on or off.
 
 #include "engine/core/draw_target.hpp"
 #include "engine/engine.hpp"
@@ -97,6 +99,7 @@ struct App
     int wheel = 0;               // how far it was turned since the last frame, only for the cinema
     std::unique_ptr<PhysarumVisit> physarum;
     Room room = Room::Corridor;  // where we are now; the settings say where we want to be
+    int tune = 0;                // the radio in the lab of the mold, see Radio::tune()
     bool flip = false;           // which was used since the last frame
     std::optional<int> travel;   // to one of placeLooks
     bool travelling = false;     // and nothing else can be done meanwhile
@@ -303,6 +306,10 @@ static void onMouseButton(GLFWwindow* window, int button, int action, int /*mods
             if (left && app.room == Room::Physarum && app.physarum->aims())
             {
                 app.physarum->onMouseButton(true);
+            }
+            else if (app.room == Room::Physarum && app.physarum->aimsAtRadio())
+            {
+                app.tune = left ? 1 : button == GLFW_MOUSE_BUTTON_RIGHT ? -1 : app.tune;
             }
             else if (app.room != Room::Physarum || !app.physarum->usesKeyboard())
             {
@@ -1030,6 +1037,7 @@ static void run(GLFWwindow* window, Start place)
             if (before == Room::Physarum)
             {
                 app.physarum->stopFilm();
+                app.physarum->switchRadioOff();
             }
             app.leftSnap = app.rightSnap = app.flip = app.shoot = false;
             app.travel.reset();
@@ -1055,8 +1063,9 @@ static void run(GLFWwindow* window, Start place)
             const float volume = app.settings.musicVolume;
             // Without power it is quiet.
             const bool unplugged = app.cinema.isUnderWay();
-            music.setMood(unplugged ? Mood::Velvet : Mood::Room);
-            music.setVolume(app.settings.music ? volume * (unplugged ? app.cinema.loudness() : 1.0f) : 0.0f);
+            const std::optional<Look> station = app.room == Room::Physarum ? app.physarum->station() : std::nullopt;
+            music.setMood(unplugged ? Mood::Velvet : station ? moodOf(*station) : Mood::Room);
+            music.setVolume(app.settings.music ? volume * (unplugged ? app.cinema.loudness() : station ? musicShareOf(*station) : 1.0f) : 0.0f);
 
             if (const Magic magic = gesture.update(input.seconds, app.leftSnap, app.rightSnap, renderer, music, volume); magic != Magic::None)
             {
@@ -1074,6 +1083,8 @@ static void run(GLFWwindow* window, Start place)
             app.shooting = shoot.update(input.seconds, renderer, music, volume);
             visit.lock = app.lock;
             visit.unlock = app.unlock;
+            visit.tune = app.tune;
+            app.tune = 0;
             visit.held = app.shooting;
             if (app.shooting)
             {
@@ -1090,6 +1101,7 @@ static void run(GLFWwindow* window, Start place)
                 {
                     next = Room::Corridor;
                     app.physarum->stopFilm();
+                    app.physarum->switchRadioOff();
                     corridor.enter(Corridor::Door::Physarum, app.physarum->leave(Corridor::doorPlace(Corridor::Door::Physarum)));
                 }
             }

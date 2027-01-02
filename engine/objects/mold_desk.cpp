@@ -1,6 +1,7 @@
 #include "engine/objects/mold_desk.hpp"
 
 #include <glm/gtc/constants.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
 #include <array>
@@ -27,13 +28,22 @@ enum Kind
     RedLamp,
     Glass,
     Cord,
-    CordShadow
+    CordShadow,
+    RadioCase,
+    RadioFront,
+    RadioKnob,
+    WideDesk,
+    Machine
 };
 const float deskTop = 0.90f;
 const float dishAlong = 0.04f;  // z of its middle, and of the camera above it
 const glm::vec2 dishHalf(0.240f, 0.150f);  // along x and z, the shape of the big screen
 const float dishCorner = 0.014f;
 const float moldHeight = 0.938f;
+const glm::vec3 radioHalf(0.140f, 0.081f, 0.047f);
+const glm::vec3 radioPlace(0.87f, 0.858f, 0.20f);
+const float radioYaw = -0.30f;  // towards who sits at the computer
+const float wideTop = 0.858f;   // the keyboard just fits on it
 
 class DeskBuilder
 {
@@ -317,6 +327,74 @@ MeshData makeMoldDesk()
     desk.addRounded(spareDishes, spareHalf, 0.010f, {{-0.005f, 0.004f}, {-0.005f, 0.016f}}, true, Mold);
     desk.addRounded(spareDishes, spareHalf, 0.010f, {{-0.005f, 0.030f}, {-0.005f, 0.042f}}, true, Mold);
     return std::move(desk.mesh);
+}
+
+MeshData makeComputerDesk()
+{
+    DeskBuilder desk;
+    const glm::vec2 middle = computerDeskMiddle;
+    const glm::vec2 half = computerDeskHalf;
+    const float left = middle.x - half.x;
+    const float right = middle.x + half.x;
+    const float back = middle.y - half.y;
+    const float front = middle.y + half.y;
+    desk.addBox({middle.x, wideTop - 0.022f, middle.y}, {half.x, 0.022f, half.y}, 0.007f, WideDesk);
+    desk.addBox({middle.x, 0.62f, back + 0.03f}, {half.x - 0.04f, 0.20f, 0.010f}, 0.003f, WideDesk);  // a panel at the back
+    for (const float z : {back + 0.05f, front - 0.05f})
+    {
+        desk.addBox({left + 0.05f, 0.42f, z}, {0.024f, 0.40f, 0.024f}, 0.003f, WideDesk);
+        desk.addRound({left + 0.05f, 0.0f, z}, {{0.032f, 0.0f}, {0.032f, 0.022f}, {0.0f, 0.022f}}, RadioKnob, 16);
+    }
+
+    // Three drawers at the right.
+    const float wide = 0.21f;
+    const float x = right - wide - 0.02f;
+    desk.addBox({x, 0.425f, middle.y}, {wide, 0.395f, half.y - 0.05f}, 0.004f, WideDesk);
+    desk.addBox({x, 0.015f, middle.y}, {wide - 0.02f, 0.015f, half.y - 0.08f}, 0.002f, RadioKnob);
+    for (int i = 0; i < 3; ++i)
+    {
+        const float y = 0.165f + 0.258f * static_cast<float>(i);
+        desk.addBox({x, y, front - 0.045f}, {wide - 0.012f, 0.121f, 0.010f}, 0.004f, WideDesk);
+        desk.addBox({x, y + 0.060f, front - 0.030f}, {0.065f, 0.008f, 0.010f}, 0.003f, RadioKnob);
+    }
+
+    // What carries the head of the computer, and the machine.
+    desk.addBox({0.0f, 0.5f * (wideTop + 0.99f), 0.09f}, {0.21f, 0.5f * (0.99f - wideTop), 0.13f}, 0.004f, RadioKnob);
+    desk.addBox({0.0f, 0.29f, -0.08f}, {0.19f, 0.27f, 0.24f}, 0.008f, Machine);
+    return std::move(desk.mesh);
+}
+
+glm::mat4 moldRadioOnDesk()
+{
+    return glm::rotate(glm::translate(glm::mat4(1.0f), radioPlace), radioYaw, glm::vec3(0.0f, 1.0f, 0.0f));
+}
+
+MeshData makeMoldRadio()
+{
+    DeskBuilder builder;
+    const glm::vec3 middle(0.0f, radioHalf.y, 0.0f);
+    builder.addBox(middle, radioHalf, 0.009f, RadioCase);
+    const glm::vec3 front = middle + glm::vec3(0.0f, 0.0f, radioHalf.z + 0.001f);
+    const glm::vec2 panel(radioHalf.x - 0.010f, radioHalf.y - 0.012f);
+    const glm::vec3 ahead(0.0f, 0.0f, 1.0f);
+    builder.addQuad({front + glm::vec3(-panel.x, -panel.y, 0.0f), front + glm::vec3(panel.x, -panel.y, 0.0f), front + glm::vec3(panel.x, panel.y, 0.0f), front + glm::vec3(-panel.x, panel.y, 0.0f)},
+                    {ahead, ahead, ahead, ahead}, RadioFront);
+
+    // Two knobs on top, and an aerial.
+    const float top = 2.0f * radioHalf.y;
+    for (const float x : {0.052f, 0.101f})
+    {
+        builder.addRound({x, top, 0.0f}, {{0.017f, 0.0f}, {0.0155f, 0.016f}, {0.013f, 0.018f}, {0.0f, 0.018f}}, RadioKnob, 24);
+    }
+    const glm::vec3 aerial(-0.114f, top - 0.005f, -0.028f);
+    builder.addTube({aerial, aerial + glm::vec3(-0.058f, 0.305f, -0.026f)}, 0.0028f, RadioKnob);
+    builder.addTube({aerial, aerial + glm::vec3(-0.0032f, 0.017f, -0.0014f)}, 0.007f, RadioKnob);
+    return std::move(builder.mesh);
+}
+
+glm::vec3 moldRadioFront()
+{
+    return {0.0f, radioHalf.y, radioHalf.z};
 }
 
 MeshData makeMoldDeskGlass()

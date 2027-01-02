@@ -2,8 +2,10 @@
 // physarum_light.glsl and sliding_door.glsl.
 
 uniform vec3 eye;
-uniform vec2 computerPlace;  // along x and z
-uniform vec2 deskPlace;      // the same
+uniform vec2 computerDeskPlace;  // along x and z
+uniform float computerDeskYaw;
+uniform vec2 computerDeskHalf;
+uniform vec2 deskPlace;
 uniform float deskYaw;
 uniform float doorOpen;      // from 0 to 1
 uniform float dimmed;  // from 0 to 1, for everything but the big screen
@@ -26,6 +28,14 @@ float lampAt(vec2 place, float blur)
 {
     vec2 inside = smoothstep(-blur, blur, vec2(lampHalfWidth, lampHalfLength) - abs(vec2(abs(place.x) - lampX, place.y)));
     return inside.x * inside.y;
+}
+
+// How much light reaches the floor around and below a desk.
+float openAround(vec2 middle, float yaw, vec2 halfSize, float darkest, float falls)
+{
+    vec2 way = worldPosition.xz - middle;
+    way = vec2(cos(yaw) * way.x - sin(yaw) * way.y, sin(yaw) * way.x + cos(yaw) * way.y);
+    return 1.0 - darkest * exp(-falls * length(max(abs(way) - halfSize, 0.0)));
 }
 
 void main()
@@ -54,17 +64,14 @@ void main()
     vec3 paint;
     float gloss = 0.0;
     float beyond = 0.0;  // how much we see of the corridor
-    float under = 1.0;  // the computer keeps some light away from the floor
+    float under = 1.0;  // the desks keep some light away from the floor
     if (normal.y > 0.5)
     {
         // Big dark tiles.
         float gap = max(linesAt(worldPosition.x, 1.0, 0.006), linesAt(worldPosition.z, 1.0, 0.006));
         paint = mix(vec3(0.060, 0.066, 0.072), vec3(0.012), gap);
         gloss = 1.0 - 0.9 * gap;
-        under = 1.0 - 0.75 * exp(-3.5 * max(length(worldPosition.xz - computerPlace) - 0.18, 0.0));
-        vec2 toDesk = worldPosition.xz - deskPlace;
-        toDesk = vec2(cos(deskYaw) * toDesk.x - sin(deskYaw) * toDesk.y, sin(deskYaw) * toDesk.x + cos(deskYaw) * toDesk.y);
-        under *= 1.0 - 0.70 * exp(-4.5 * length(max(abs(toDesk) - vec2(0.44, 0.22), 0.0)));
+        under = openAround(computerDeskPlace, computerDeskYaw, computerDeskHalf - 0.10, 0.78, 4.0) * openAround(deskPlace, deskYaw, vec2(0.44, 0.22), 0.70, 4.5);
     }
     else if (normal.y < -0.5)
     {

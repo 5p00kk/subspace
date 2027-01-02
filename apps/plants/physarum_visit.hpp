@@ -8,6 +8,7 @@
 #include "engine/rendering/renderer.hpp"
 #include "doorway.hpp"
 #include "physarum_computer.hpp"
+#include "radio.hpp"
 #include "screen_lock.hpp"
 #include "shared/full_view.hpp"
 #include "steps.hpp"
@@ -37,6 +38,7 @@ public:
         bool rightSnap = false;  // it grows again from nothing
         bool lock = false;       // go to the screen that we look at, the big one or that of the computer
         bool unlock = false;     // and back
+        int tune = 0;            // the radio, see Radio::tune()
         bool held = false;       // we cannot move now, as a photo is taken
     };
     void update(const Input& input, double aspect, double seconds, engine::Renderer& renderer, engine::Music& music, float volume);
@@ -63,6 +65,11 @@ public:
     bool aims() const;
     void onMouseButton(bool down);
 
+    // The radio: whether we look at it, and whose music it plays. F switches it on or off. Nobody hears it out in the corridor.
+    bool aimsAtRadio() const;
+    std::optional<engine::Look> station() const;
+    void switchRadioOff();
+
     void switchOff();  // when nobody can see it any more. It comes on again as we enter
     void stopFilm();  // finishes the film, if there is one
     void startOrStopFilm();
@@ -82,6 +89,9 @@ private:
     AutoDoor door;
     float power = 0.0f;  // of the computer, from 0 to 1
     bool aiming = false;
+    Radio radio;
+    bool onRadio = false;  // we look at it
+    float radioGlow = 0.0f;
     bool held = false;
     float darkness = 1.0f;  // on our hands, from 0 to 1
 };

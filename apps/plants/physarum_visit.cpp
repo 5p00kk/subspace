@@ -78,6 +78,24 @@ void PhysarumVisit::onMouseButton(bool down)
     computer.onMouseButton(down);
 }
 
+bool PhysarumVisit::aimsAtRadio() const
+{
+    return onRadio;
+}
+
+std::optional<Look> PhysarumVisit::station() const
+{
+    return radio.station();
+}
+
+void PhysarumVisit::switchRadioOff()
+{
+    radio.switchOff();
+    onRadio = false;
+    radioGlow = 0.0f;
+    room.setRadio(radio.name(), radioGlow);
+}
+
 bool PhysarumVisit::isOn() const
 {
     return power >= 1.0f;
@@ -121,7 +139,19 @@ void PhysarumVisit::update(const Input& input, double aspect, double seconds, Re
     }
 
     held = input.held;
-    if (input.unlock)
+    if (input.tune != 0 || (input.lock && onRadio))
+    {
+        if (input.tune != 0)
+        {
+            radio.tune(input.tune);
+        }
+        else
+        {
+            radio.switchOnOrOff();
+        }
+        music.playSwitch(0.5f * volume);
+    }
+    else if (input.unlock)
     {
         fullView.leave();
         screenLock.leave();
@@ -166,7 +196,11 @@ void PhysarumVisit::update(const Input& input, double aspect, double seconds, Re
     room.setNearScreen(screenLock.share());
     computer.update(aim, seconds, screenLock.isInside());
 
-    motion.lowered = near || !free ? 1.0f : 0.0f;
+    onRadio = free && !held && camera.looksAt(glm::dvec4(PhysarumLab::radio(), 1.0), 0.25, 3.0);
+    radioGlow += ((onRadio ? 1.0f : 0.0f) - radioGlow) * (1.0f - std::exp(-9.0f * static_cast<float>(seconds)));
+    room.setRadio(radio.name(), radioGlow);
+
+    motion.lowered = near || onRadio || !free ? 1.0f : 0.0f;
     renderer.moveHands(motion, glm::vec2(free ? input.look : glm::dvec2(0.0)), static_cast<float>(seconds));
 
     // Most of the light comes from the mold.
