@@ -25,7 +25,7 @@ public:
     // "treeModels" are the trees to choose from. Keeps a reference to "ground", which must
     // live longer. The look decides where the light comes from.
     Nature(const std::vector<Tree>& trees, const std::vector<TreeModel>& treeModels,
-           const GroundTextures& ground, Look look);
+           GroundTextures& ground, Look look);
     ~Nature();
     Nature(const Nature&) = delete;
     Nature& operator=(const Nature&) = delete;

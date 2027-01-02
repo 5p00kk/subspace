@@ -12,16 +12,13 @@ out vec3 local;
 out vec3 localNormal;
 out vec4 worldPosition;
 out vec4 cameraPosition;
-out vec4 worldNormal;
 
 void main()
 {
     local = inPosition.xyz;
     localNormal = inNormal.xyz;
     vec4 point = cornerInSpace(local);
-    vec4 direction = facingInSpace(local, localNormal);
     worldPosition = model * point;
-    worldNormal = model * direction;
     cameraPosition = modelView * point;
     gl_Position = projection * cameraPosition;
     if (bentRadius > 0.0)

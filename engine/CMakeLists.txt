@@ -36,6 +36,7 @@ add_engine_part(core
   core/geometry.cpp
   core/look.cpp
   core/mesh.cpp
+  core/painting.cpp
   core/ray_nodes.cpp
   core/recorder.cpp
   core/draw_target.cpp

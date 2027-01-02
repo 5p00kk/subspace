@@ -83,9 +83,11 @@ RasterRenderer::RasterRenderer(const std::vector<Box>& boxes, MoldPainter& paint
       skyPrograms({"fullscreen.vert"}, {"look.glsl", "sky.frag"}),
       rockPrograms({"project.glsl", "rock.vert"}, natureShader({"moss.glsl", "space.glsl", "rock.frag"})),
       roomPrograms({"project.glsl", "lab_size.glsl", "lab.vert"},
-                   natureShader({"moss.glsl", "lab_size.glsl", "lab.glsl", "lab_room.frag"})),
+                   natureShader({"lab_size.glsl", "planter_soil.glsl", "lab.glsl", "lab_room.frag"})),
       curvedRoomPrograms({"curved_lab.vert"},
-                         natureShader({"moss.glsl", "lab_size.glsl", "lab.glsl", "curved_lab.glsl", "curved_lab_room.frag"})),
+                         natureShader({"lab_size.glsl", "planter_soil.glsl", "lab.glsl", "curved_lab.glsl", "curved_lab_room.frag"})),
+      planterPrograms({"project.glsl", "lab_size.glsl", "planter_soil.glsl", "planter.vert"},
+                      natureShader({"lab_size.glsl", "planter_soil.glsl", "lab.glsl", "planter.frag"})),
       sparkPrograms({"project.glsl", "plant_place.glsl", "sparks.vert"}, {"look.glsl", "sparks.frag"}),
       moonSkyPrograms({"fullscreen.vert"}, {"look.glsl", "moon_sky.frag"}),
       moonGroundPrograms({"project.glsl", "moon_place.glsl", "moon_land.vert"},
@@ -110,6 +112,7 @@ RasterRenderer::~RasterRenderer()
     glDeleteFramebuffers(1, &cloudPicture.framebuffer);
     glDeleteTextures(1, &cloudPicture.color);
     glDeleteRenderbuffers(1, &cloudPicture.depth);
+    destroyPainting(soil);
     destroyMesh(curvedRoom);
     destroyWorld(hyperbolicWorld);
     destroyWorld(flatWorld);
@@ -618,6 +621,7 @@ void RasterRenderer::drawBackground()
 void RasterRenderer::drawLab(const Frame& frame)
 {
     curvedRoomPrograms.use(frame.settings.look);  // takes long the first time, so not in the middle of the way there
+    drawPlanter(frame);
     if (frame.geometry == Geometry::Hyperbolic)
     {
         drawCurvedLab(frame);
@@ -633,17 +637,7 @@ void RasterRenderer::drawLab(const Frame& frame)
     const int pieces = frame.bentRadius > 0.0f ? 32 : 1;
     setUniform(program, "pieces", pieces);
 
-    // Which box to draw, and which of its sides to leave out; must match lab_size.glsl.
-    const auto drawBox = [&](int box, GLenum hidden)
-    {
-        setUniform(program, "box", box);
-        glCullFace(hidden);
-        emptyVertices.draw(36 * pieces * pieces);
-    };
-    const int room = 0;
-    const int planter = 1;
     glEnable(GL_CULL_FACE);
-    drawBox(planter, GL_BACK);
 
     // We are inside, or look in through the door. In the door the wall is closer than the near plane.
     const bool seesThrough = frame.settings.doorOpen > 0.0f;
@@ -653,11 +647,40 @@ void RasterRenderer::drawLab(const Frame& frame)
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     }
     glEnable(GL_DEPTH_CLAMP);
-    drawBox(room, GL_FRONT);
+    setUniform(program, "box", 0);  // the room; must match lab_size.glsl
+    glCullFace(GL_FRONT);
+    emptyVertices.draw(36 * pieces * pieces);
     glDisable(GL_DEPTH_CLAMP);
     glDisable(GL_BLEND);
     glCullFace(GL_BACK);
     glDisable(GL_CULL_FACE);
+}
+
+void RasterRenderer::drawPlanter(const Frame& frame)
+{
+    if (soil.colors == 0)
+    {
+        GLint area[4];
+        glGetIntegerv(GL_VIEWPORT, area);
+        soil = makePainting({"look.glsl", "lab_size.glsl", "planter_soil.glsl", "planter_soil.frag"}, Look::Lab, 2048, 1.51f);  // must match planter_soil.glsl
+        glViewport(area[0], area[1], area[2], area[3]);
+        glEnable(GL_DEPTH_TEST);
+    }
+    const GLuint program = prepare(planterPrograms, frame);
+    setTexture(program, "soilColors", 14, GL_TEXTURE_2D, soil.colors);  // the units before belong to nature
+    setTexture(program, "soilSlopes", 15, GL_TEXTURE_2D, soil.slopes);
+    setUniform(program, "view", glm::mat4(frame.view));
+    setUniform(program, "pixelWidth", pixelSize(frame.height));
+    const int soilPieces = 96;
+    setUniform(program, "soilPieces", soilPieces);
+    const auto drawPart = [&](int part, int vertices)
+    {
+        setUniform(program, "planterPart", part);
+        emptyVertices.draw(vertices);
+    };
+    drawPart(0, 6 * 12 * 28);  // the case; must match planter.vert, like the others
+    drawPart(1, 6 * soilPieces * soilPieces);
+    drawPart(2, 21 * 11200);  // the blades of grass
 }
 
 void RasterRenderer::drawCurvedLab(const Frame& frame)

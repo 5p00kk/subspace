@@ -1,5 +1,6 @@
 #include "engine/objects/ground_textures.hpp"
 
+#include "engine/core/look.hpp"
 #include "engine/core/uniforms.hpp"
 
 namespace engine
@@ -47,6 +48,35 @@ GroundTextures::GroundTextures(const SandTexture& ripples, const SandTexture& gr
 GroundTextures::~GroundTextures()
 {
     glDeleteTextures(textureCount, textures);
+    destroyPainting(moss);
+    destroyPainting(stone);
+}
+
+void GroundTextures::paintMoss()
+{
+    if (moss.colors != 0)
+    {
+        return;
+    }
+
+    // Half of what moss.glsl says they cover.
+    const auto paint = [](int size, float reach, bool stones)
+    {
+        return makePainting({"look.glsl", "seamless.glsl", "moss_picture.frag"}, Look::Jungle, size, reach, [stones](GLuint program)
+        {
+            setUniform(program, "stones", stones);
+        }, true);
+    };
+    moss = paint(2048, 1.5f, false);
+    stone = paint(1024, 1.2f, true);
+}
+
+void GroundTextures::useMoss(GLuint program, int firstUnit) const
+{
+    setTexture(program, "mossColors", firstUnit, GL_TEXTURE_2D, moss.colors);
+    setTexture(program, "mossSlopes", firstUnit + 1, GL_TEXTURE_2D, moss.slopes);
+    setTexture(program, "stoneColors", firstUnit + 2, GL_TEXTURE_2D, stone.colors);
+    setTexture(program, "stoneSlopes", firstUnit + 3, GL_TEXTURE_2D, stone.slopes);
 }
 
 void GroundTextures::use(GLuint program, int firstUnit, Look look) const
