@@ -21,7 +21,7 @@ namespace
 
 // These must match terminal.glsl.
 const glm::vec3 screenCenter(0.0f, 1.46f, 0.19f);
-const float screenHeight = 0.36f;  // half of it, like the width
+const float screenHeight = terminalScreenHalf;  // half of it, like the width
 const float screenWidth = screenHeight * terminalScreenShape;
 const float screenTilt = 0.12f;  // radians, leaning back
 
@@ -232,6 +232,40 @@ void addWeeds(MeshData& mesh)
 }
 
 } // namespace
+
+glm::vec3 besideScreen(const glm::vec3& place)
+{
+    return onHead(place);
+}
+
+std::vector<KeyboardBox> keyboardBoxes()
+{
+    std::vector<KeyboardBox> boxes;
+    const auto addBox = [&boxes](const glm::vec3& middle, const glm::vec3& half, std::optional<int> key)
+    {
+        KeyboardBox box{{}, key};
+        for (std::size_t i = 0; i < box.corners.size(); ++i)
+        {
+            box.corners[i] = onShelf(middle + half * glm::vec3(i & 1 ? 1.0f : -1.0f, i & 2 ? 1.0f : -1.0f, i & 4 ? 1.0f : -1.0f));
+        }
+        boxes.push_back(box);
+    };
+    addBox(glm::vec3(0.0f), {0.47f, 0.155f, 0.030f}, std::nullopt);
+    addBox({0.0f, -0.099f, 0.040f}, {0.20f, keySize.y, keySize.z}, std::nullopt);  // the space bar
+    for (int row = 1; row < 4; ++row)
+    {
+        for (int number = 0; number < 13; ++number)
+        {
+            std::optional<int> key;
+            for (std::size_t k = 0; k < colouredKeys.size(); ++k)
+            {
+                key = colouredKeys[k].row == row && colouredKeys[k].number == number ? static_cast<int>(k) : key;
+            }
+            addBox(middleOfKey(row, number), keySize, key);
+        }
+    }
+    return boxes;
+}
 
 static MeshData makeCase(bool withColouredKeys, bool withPost = true)
 {

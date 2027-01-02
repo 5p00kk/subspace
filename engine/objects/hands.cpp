@@ -30,12 +30,13 @@ static void spring(Value& value, Value& speed, const Value& goal, float stiffnes
     }
 }
 
-Hands::Hands(MoldPainter& painter)
+Hands::Hands(MoldPainter& newMoldPainter, LinePainter& newLinePainter)
     : programs({"hand_shape.glsl", "hands.vert"}, natureShader({"moon_noise.glsl", "wool.glsl", "hand_shape.glsl", "hands.frag"}),
                {"atRest", "place", "facing", "open", "sunny"}),
       woolPrograms({"hand_shape.glsl", "hands_wool.vert"}, natureShader({"moon_noise.glsl", "wool.glsl", "hand_shape.glsl", "hands.frag"})),
       woolDepthPrograms({"hand_shape.glsl", "hands_wool.vert"}, {"moon_noise.glsl", "wool.glsl", "wool_depth.frag"}),
-      moldPainter(painter),
+      moldPainter(newMoldPainter),
+      linePainter(newLinePainter),
       newSkin(std::async(std::launch::async, []
       {
           return makeSkin(restingArm());
@@ -184,11 +185,11 @@ void Hands::draw(const Nature& nature, Look look, const Light& light, int width,
 
     const float aspect = static_cast<float>(width) / static_cast<float>(height);
     const glm::mat4 projection = glm::perspective(verticalFieldOfView, aspect, 0.02f, 3.0f);
-    if (look == Look::Dark)
+    if (look == Look::Dark || look == Look::Glitch)
     {
         if (cameraRaised > 0.0f)
         {
-            // One could see through the mold, so there is a black hand in it.
+            // One could see through the mold or the bones, so there is a black hand in it.
             glEnable(GL_BLEND);
             glBlendFunc(GL_ZERO, GL_CONSTANT_ALPHA);
             glBlendColor(0.0f, 0.0f, 0.0f, 1.0f - glm::smoothstep(0.5f, 0.9f, cameraRaised));
@@ -198,7 +199,14 @@ void Hands::draw(const Nature& nature, Look look, const Light& light, int width,
             glDisable(GL_BLEND);
             glEnable(GL_DEPTH_TEST);
         }
-        drawMold(nature, light, projection, height);
+        if (look == Look::Glitch)
+        {
+            drawBones(projection, width, height);
+        }
+        else
+        {
+            drawMold(nature, light, projection, height);
+        }
     }
     else
     {
@@ -239,6 +247,37 @@ void Hands::drawMold(const Nature& nature, const Light& light, const glm::mat4& 
     place.eye = light.world.worldFromCamera[3];
     place.scale = 1.0f / moldHandScale;
     moldPainter.draw(moldMesh, nature, place, light.moldGlow, height);
+}
+
+void Hands::drawBones(const glm::mat4& projection, int width, int height)
+{
+    LineDrawing drawing;
+    for (const bool left : {true, false})
+    {
+        const Arm arm = makeArm(poseOf(left), time, left);
+        const auto addBone = [&drawing](const glm::vec4& from, const glm::vec4& to)
+        {
+            drawing.lines.push_back({glm::vec4(glm::vec3(from), 1.0f), glm::vec4(glm::vec3(to), 1.0f)});
+        };
+        addBone(arm.elbow, arm.wrist);
+        for (int finger = 0; finger < fingerCount; ++finger)
+        {
+            // The first joint of a finger is in the wrist. The thumb has one more on the same bone.
+            const glm::vec4* joints = arm.joints + finger * jointCount;
+            const int first = finger == fingerCount - 1 ? 2 : 1;
+            addBone(arm.wrist, joints[first]);
+            for (int i = first; i + 1 < jointCount; ++i)
+            {
+                addBone(joints[i], joints[i + 1]);
+            }
+        }
+    }
+    bones.upload(drawing, GL_STREAM_DRAW);
+
+    LinePainter::Place place;
+    place.projection = projection;  // the arms are in the camera's frame
+    place.size = glm::vec2(static_cast<float>(width), static_cast<float>(height));
+    linePainter.drawInFront(bones, place, 0.0024f);
 }
 
 // The thick gloves of a space suit. The shader pulls the skin out to them.

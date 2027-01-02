@@ -7,6 +7,7 @@
 #include "engine/core/walker.hpp"
 #include "engine/objects/arm.hpp"
 #include "engine/objects/hand_things.hpp"
+#include "engine/objects/line_painter.hpp"
 #include "engine/objects/mold_painter.hpp"
 #include "engine/objects/nature.hpp"
 
@@ -20,12 +21,12 @@ namespace engine
 
 // Our own two hands in front of the camera, in all but the simple look. One mesh, made
 // once from a formula and then bent by its bones; the left hand is its mirror image. In the
-// dark look they are woven from mold.
+// dark look they are woven from mold, and in the glitch look they are a line for every bone.
 class Hands
 {
 public:
-    // Keeps a reference to "painter".
-    explicit Hands(MoldPainter& painter);
+    // Keeps references to both.
+    Hands(MoldPainter& moldPainter, LinePainter& linePainter);
     ~Hands();
     Hands(const Hands&) = delete;
     Hands& operator=(const Hands&) = delete;
@@ -61,6 +62,7 @@ private:
     ArmPose poseOf(bool left) const;  // with the camera, if there is one
     std::function<void(GLuint)> preparing(const Nature& nature, Look look, const Light& light, const glm::mat4& projection, int height) const;
     void drawMold(const Nature& nature, const Light& light, const glm::mat4& projection, int height);
+    void drawBones(const glm::mat4& projection, int width, int height);
     void bendWool();
     void drawWool(Look look, const Arm& arm, const std::function<void(GLuint)>& prepare);
     void drawSkin(const Nature& nature, Look look, const Light& light, const glm::mat4& projection, int height);
@@ -71,6 +73,8 @@ private:
     HandThings things;
     MoldPainter& moldPainter;
     MoldMesh moldMesh;
+    LinePainter& linePainter;
+    LineMesh bones;
     std::future<MeshData> newSkin;  // being made on another thread
     Mesh skin;
     Mesh sleeve;

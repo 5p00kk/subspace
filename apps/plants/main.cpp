@@ -1,6 +1,6 @@
 // A corridor with two labs. In one of them grows a plant from rules, and in the other one a slime mold.
 //
-//     ./run-nvidia.sh plants [lab1 | lab2 | cinema]
+//     ./run-nvidia.sh plants [lab1 | lab2 | cinema | glitch]
 //
 // We start in the corridor, or right away in one of these places. Esc asks whether to exit.
 //
@@ -14,7 +14,7 @@
 // with the mold. At a computer the keyboard is for its screen then. Tab turns the page, the arrows choose something or move a bar,
 // with Shift in bigger steps, and Enter is like a click. That only sets things: snap the fingers to grow them, once you are back.
 //
-// The small coloured keys on the terminal lead to other places. Pull the cable at the back of it in the lab, and
+// The small coloured keys on the terminal lead to other places. The white one leads to the lab, and from there into the glitch. Pull the cable at the back of it in the lab, and
 // everything slows down and the lamps go out. A cord in the dark turns the light on again.
 //
 // On the wall of the corridor, where a third lab would be, is a light switch. It turns everything off, and then there is a
@@ -80,7 +80,8 @@ enum class Start
     Corridor,
     PlantsLab,
     MoldLab,
-    Cinema
+    Cinema,
+    Glitch
 };
 
 // What the callbacks can reach.
@@ -323,7 +324,7 @@ static void onMouseButton(GLFWwindow* window, int button, int action, int /*mods
         }
         else if (left && app.onKey)
         {
-            app.travel = app.onKey;
+            app.travel = app.onKey == labPlace && app.settings.place == labPlace ? glitchPlace : app.onKey;
         }
         else if (left && app.onSwitch)
         {
@@ -782,6 +783,8 @@ static Ground groundOf(Look look)
     {
     case Look::Lab:
         return Ground::Tiles;
+    case Look::Glitch:
+        return Ground::Grid;
     case Look::Jungle:
         return Ground::Moss;
     case Look::Moon:
@@ -805,6 +808,8 @@ static Mood moodOf(Look look)
         return Mood::Rainy;
     case Look::Moon:
         return Mood::Deep;
+    case Look::Glitch:
+        return Mood::Broken;
     case Look::Mountain:
         return Mood::Temple;
     case Look::Dark:
@@ -894,6 +899,11 @@ static void run(GLFWwindow* window, Start place)
         app.room = app.settings.room = Room::Plants;
         camera = enteringLab();
         walker.stand(camera, groundIn(picture.look));
+    }
+    else if (place == Start::Glitch)
+    {
+        app.room = app.settings.room = Room::Plants;
+        app.settings.place = glitchPlace;
     }
     else if (place == Start::MoldLab)
     {
@@ -1245,7 +1255,8 @@ static void run(GLFWwindow* window, Start place)
             if (placeLooks[*app.travel] != picture.look && !gesture.isWaiting())
             {
                 passage.start(*app.travel, camera, picture, music, app.settings.musicVolume);
-                renderer.prepare(placeLooks[*app.travel]);
+                const Look goal = placeLooks[*app.travel];
+                renderer.prepare(goal, plantPlaces(goal), picture.space);
                 walker.stand(camera, groundIn(picture.look));
             }
             app.travel.reset();
@@ -1382,9 +1393,10 @@ static void run(GLFWwindow* window, Start place)
             key = dark ? -1 : aimsAtKey(camera, terminal).value_or(-1);  // in the dark it has none
             app.onSwitch = app.onSwitch || (picture.look == Look::Lab && aimsAtCable(camera, terminal));
             const bool onScreen = aim && aim->x > 0.0f && aim->x < 1.0f && aim->y > 0.0f && aim->y < 1.0f;
-            if (key >= 0 && (onScreen || placeLooks[key] == picture.look))
+            const bool thereAlready = key >= 0 && placeLooks[key] == picture.look && key != labPlace;  // the key of the lab leads on from there
+            if (onScreen || thereAlready)
             {
-                key = -1;  // the screen comes first, or we are there already
+                key = -1;  // the screen comes first
             }
         }
         app.onKey = key >= 0 ? std::optional(key) : std::nullopt;
@@ -1446,13 +1458,13 @@ static void run(GLFWwindow* window, Start place)
 int main(int argumentCount, char** arguments)
 {
     const std::string_view word = argumentCount > 1 ? arguments[1] : "";
-    const bool known = word.empty() || word == "lab1" || word == "lab2" || word == "cinema";
+    const bool known = word.empty() || word == "lab1" || word == "lab2" || word == "cinema" || word == "glitch";
     if (argumentCount > 2 || !known)
     {
-        std::fprintf(stderr, "usage: plants [lab1 | lab2 | cinema]\n");
+        std::fprintf(stderr, "usage: plants [lab1 | lab2 | cinema | glitch]\n");
         return 1;
     }
-    const Start place = word == "lab1" ? Start::PlantsLab : word == "lab2" ? Start::MoldLab : word == "cinema" ? Start::Cinema : Start::Corridor;
+    const Start place = word == "lab1" ? Start::PlantsLab : word == "lab2" ? Start::MoldLab : word == "cinema" ? Start::Cinema : word == "glitch" ? Start::Glitch : Start::Corridor;
     return runInWindow("plants", [place](GLFWwindow* window)
     {
         run(window, place);

@@ -36,6 +36,7 @@ const Surface surfaces[] = {
     {0.81f, 0.85f, 68.0f, 0.040f, 0.62f, 60.0f, 460.0f, 0.009f, 0.050f, 0.00f, 0.0f, 0.40f, 0.00f, 0.0f},         // carpet
     {0.76f, 0.75f, 58.0f, 0.055f, 0.55f, 110.0f, 620.0f, 0.020f, 0.070f, 0.45f, 700.0f, 0.70f, 0.00f, 0.0f},     // dust
     {0.52f, 0.34f, 72.0f, 0.045f, 0.20f, 480.0f, 3000.0f, 0.045f, 0.085f, 1.05f, 330.0f, 0.90f, 0.00f, 0.0f},      // snow
+    {0.80f, 0.55f, 110.0f, 0.032f, 0.50f, 250.0f, 1500.0f, 0.002f, 0.014f, 0.00f, 0.0f, 0.50f, 0.20f, 0.50f},      // grid
 };
 
 // How much a simple low-pass filter moves with every sample.
@@ -67,6 +68,11 @@ void Footsteps::start(Ground newGround, float volume)
     loudness = 0.9f * volume * between(0.75f, 1.0f);
     pitch = (leftFoot ? 0.97f : 1.03f) * between(0.93f, 1.07f);
     toeDelay = between(0.060f, 0.085f);
+
+    // Low notes that fit the music: A, G, C and D.
+    const float notes[] = {1.0f, 0.891f, 1.189f, 0.667f};
+    note = notes[std::uniform_int_distribution<int>(0, 3)(random)];
+    stutters = between(0.0f, 1.0f) < 0.12f;
 }
 
 float Footsteps::playStep()
@@ -92,11 +98,24 @@ float Footsteps::playStep()
     {
         grain = between(0.3f, 1.0f);
     }
-    const float noise = between(-1.0f, 1.0f) * contact * (surface.rub + surface.grains * grain);
+    const bool grid = ground == Ground::Grid;
+    heldNoise = !grid || sample % 12 == 0 ? between(-1.0f, 1.0f) : heldNoise;
+    const float noise = heldNoise * contact * (surface.rub + surface.grains * grain);
     const float opening = openingOf(surface.rubHigh * pitch);
     high[0] += opening * (noise - high[0]);
     high[1] += opening * (high[0] - high[1]);
     low += openingOf(surface.rubLow * pitch) * (high[1] - low);
+
+    if (grid)
+    {
+        // A short square wave, rounded off a little. Now and then it hangs, and comes three times.
+        const float since = stutters ? std::fmod(seconds, 0.055f) : seconds;
+        const float weaker = stutters ? (seconds < 0.165f ? 1.0f - 4.0f * seconds : 0.0f) : 1.0f;
+        turn += static_cast<double>(surface.thumpPitch * note / rate);
+        const float square = std::fmod(turn, 1.0) < 0.5 ? 1.0f : -1.0f;
+        round += openingOf(900.0f) * (square * weaker * std::min(since / 0.002f, 1.0f) * std::exp(-since / surface.thumpFade) - round);
+        return surface.loudness * loudness * (1.3f * (high[1] - low) + 0.5f * surface.thump * round) * std::min((0.45f - seconds) / 0.05f, 1.0f);
+    }
 
     turn += static_cast<double>(surface.thumpPitch * pitch * (1.0f + 0.5f * std::exp(-seconds / 0.012f)) / rate);
     const float thump = surface.thump * static_cast<float>(std::sin(6.283185307 * turn)) * std::min(seconds / 0.003f, 1.0f) * std::exp(-seconds / surface.thumpFade);
