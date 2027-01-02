@@ -21,6 +21,7 @@ void PhysarumVisit::enter()
 {
     camera = PhysarumLab::entering();
     fullView = FullView();
+    screenLock.drop();
     door = AutoDoor();
     walker.stand(camera, levelFloor);
 }
@@ -32,6 +33,7 @@ void PhysarumVisit::enter(const Visitor& visitor)
     footsteps = visitor.footsteps;
     door = visitor.door;
     fullView = FullView();
+    screenLock.drop();
     aiming = false;
     darkness = 0.0f;  // it was bright out there
 }
@@ -119,16 +121,24 @@ void PhysarumVisit::update(const Input& input, double aspect, double seconds, Re
     }
 
     held = input.held;
-    if ((input.lock && fullView.isInside()) || input.steps.direction != glm::dvec3(0.0))
+    if (input.unlock)
     {
         fullView.leave();
+        screenLock.leave();
     }
-    else if (input.lock)
+    else if (input.lock && !isLocked())
     {
-        fullView.enter(camera, bigScreen);
+        if ((fullView.isFree() && isOn() && looksAtTerminal(camera, PhysarumLab::computer())) || !screenLock.isFree())
+        {
+            screenLock.enter(camera, PhysarumLab::computer());
+        }
+        else
+        {
+            fullView.enter(camera, bigScreen);
+        }
     }
 
-    const bool free = fullView.isFree();
+    const bool free = fullView.isFree() && screenLock.isFree();
     Motion motion;  // none, as long as we glide
     if (free)
     {
@@ -144,15 +154,16 @@ void PhysarumVisit::update(const Input& input, double aspect, double seconds, Re
     else
     {
         fullView.update(camera, aspect, seconds);
+        screenLock.update(camera, input.look, aspect, seconds);
     }
 
-    const std::optional<glm::vec2> aim = free && isOn() ? aimAtTerminal(camera, PhysarumLab::computer()) : std::nullopt;
-    aiming = aim && aim->x > 0.0f && aim->x < 1.0f && aim->y > 0.0f && aim->y < 1.0f;
+    const std::optional<glm::vec2> aim = free && isOn() ? aimAtTerminal(camera, PhysarumLab::computer()) : screenLock.pointer();
+    aiming = screenLock.isInside() || (aim && aim->x > 0.0f && aim->x < 1.0f && aim->y > 0.0f && aim->y < 1.0f);
     const bool near = aim && aim->x > -0.1f && aim->x < 1.1f && aim->y > -0.1f && aim->y < 2.2f;
     const float timeToStart = 0.9f;  // seconds
     power = std::min(power + static_cast<float>(std::min(seconds, 0.05)) / timeToStart, 1.0f);
     room.setPower(power);
-    computer.update(aim, seconds);
+    computer.update(aim, seconds, screenLock.isInside());
 
     motion.lowered = near || !free ? 1.0f : 0.0f;
     renderer.moveHands(motion, glm::vec2(free ? input.look : glm::dvec2(0.0)), static_cast<float>(seconds));
@@ -165,7 +176,7 @@ void PhysarumVisit::update(const Input& input, double aspect, double seconds, Re
 void PhysarumVisit::draw(Renderer& renderer, int width, int height, bool hands)
 {
     room.draw(camera, mold.picture(), computer.color(), computer.picture(), width, height, fullView.share(), door.open(), door.open() > 0.0f);
-    if (hands && (fullView.share() < 0.5f || held))
+    if (hands && (std::max(fullView.share(), screenLock.share()) < 0.5f || held))
     {
         renderer.drawHands(camera, darkness, width, height);
     }
@@ -191,7 +202,23 @@ const Camera& PhysarumVisit::view() const
     return camera;
 }
 
+bool PhysarumVisit::isLocked() const
+{
+    return fullView.isInside() || screenLock.isInside();
+}
+
+bool PhysarumVisit::usesKeyboard() const
+{
+    return screenLock.isInside();
+}
+
+void PhysarumVisit::onKey(int key, int mods)
+{
+    screenLock.hidePointer();
+    computer.onKey(key, mods);
+}
+
 bool PhysarumVisit::watches() const
 {
-    return !fullView.isFree();
+    return !fullView.isFree() || !screenLock.isFree();
 }

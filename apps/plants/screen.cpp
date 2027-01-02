@@ -66,6 +66,34 @@ void Screen::onKey(int key, bool down, int mods)
     }
 }
 
+void Screen::onLockedKey(int key, int mods)
+{
+    if (key == GLFW_KEY_TAB)
+    {
+        turnPage();
+        pressed = Key::Wide;
+    }
+    else if (tube.onKey(key, (mods & GLFW_MOD_SHIFT) != 0))
+    {
+        pressed = key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER ? Key::Wide : Key::Letter;
+    }
+}
+
+void Screen::stopTyping()
+{
+    const UseContext use(tube.context());
+    ImGui::SetWindowFocus(nullptr);
+    typing = false;
+}
+
+void Screen::turnPage()
+{
+    const std::size_t count = photos.plants().size();
+    onPhotos = !onPhotos && count > 0;
+    photo = onPhotos ? count - 1 : 0;
+    sureUntil = 0.0;
+}
+
 // Something to type into. True once that is done and something changed.
 static bool field(const char* id, std::string& text, float size)
 {
@@ -75,11 +103,20 @@ static bool field(const char* id, std::string& text, float size)
     const ImVec2 area(size, static_cast<float>(lines) * ImGui::GetFontSize() + 2.0f);
     const bool aimed = ImGui::IsMouseHoveringRect(corner, ImVec2(corner.x + area.x, corner.y + area.y));
     const ImGuiID own = ImGui::GetID(id);
+    const Focus focus = focusOn(own, corner, ImVec2(corner.x + area.x, corner.y + area.y));
+    if (focus.clicked)
+    {
+        ImGui::SetKeyboardFocusHere();
+    }
     bool* active = ImGui::GetStateStorage()->GetBoolRef(own + 1, false);
     if (aimed || *active)
     {
         ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(corner.x - 3.0f, corner.y), ImVec2(corner.x + area.x, corner.y + area.y),
                                                   bright(*active ? 0.09f : 0.05f));
+    }
+    if (focus.here && !*active)
+    {
+        ImGui::GetWindowDrawList()->AddRect(ImVec2(corner.x - 4.0f, corner.y - 1.0f), ImVec2(corner.x + area.x, corner.y + area.y), bright(1.0f), 0.0f, 0, 1.5f);
     }
     const ImGuiInputTextFlags flags = ImGuiInputTextFlags_WordWrap | ImGuiInputTextFlags_CtrlEnterForNewLine | ImGuiInputTextFlags_EnterReturnsTrue |
                                       ImGuiInputTextFlags_NoHorizontalScroll | ImGuiInputTextFlags_CallbackCharFilter;
@@ -100,7 +137,7 @@ static bool field(const char* id, std::string& text, float size)
     return different;
 }
 
-void Screen::drawContents(Design& design, Settings& settings, const std::string& message, bool failed)
+void Screen::drawContents(Design& design, Settings& settings, const std::string& message, bool failed, bool locked)
 {
     const ImVec2 top = ImGui::GetCursorScreenPos();
     write(top.x, top.y, 1.0f, "FLORA-83");
@@ -108,10 +145,9 @@ void Screen::drawContents(Design& design, Settings& settings, const std::string&
     {
         const std::string name = "PHOTOS " + std::to_string(count);
         ImGui::SetCursorScreenPos(ImVec2(width - margin - ImGui::CalcTextSize(name.c_str()).x - 2.0f * letter, top.y - 2.0f));
-        if (word(name.c_str(), false, true))
+        if (pageName(name.c_str(), false, true))
         {
-            onPhotos = true;
-            photo = count - 1;
+            turnPage();
         }
         ImGui::SetCursorScreenPos(top);
     }
@@ -194,7 +230,7 @@ void Screen::drawContents(Design& design, Settings& settings, const std::string&
                        : failed                ? message
                        : surprise              ? design.randomKind == RandomKind::Wild ? "LMB FOR A WILD PLANT" : "LMB FOR A RANDOM PLANT"
                                                : "READY";
-    writeStatus(text, "LMB GROW  RMB VARY");
+    writeStatus(text, typing ? "ENTER DONE  ESC LEAVE" : !locked ? "LMB GROW  RMB VARY  F KEYBOARD" : photos.plants().empty() ? "ESC LEAVE" : "TAB PHOTOS  ESC LEAVE");
 }
 
 void Screen::drawBoot() const
@@ -343,12 +379,13 @@ void Screen::drawPhotos()
 }
 
 void Screen::draw(Design& design, Settings& settings, const std::optional<glm::vec2>& pointer, double seconds,
-                  const std::string& message, bool failed)
+                  const std::string& message, bool failed, bool locked)
 {
     const UseContext use(tube.context());
+    tube.useKeyboard(locked && !typing);
     const bool inside = tube.begin(pointer, seconds, paper && !loading);
     const ImGuiIO& io = ImGui::GetIO();
-    if (typing && !inside)
+    if (typing && !inside && !locked)
     {
         ImGui::SetWindowFocus(nullptr);
     }
@@ -372,7 +409,7 @@ void Screen::draw(Design& design, Settings& settings, const std::optional<glm::v
     }
     else
     {
-        drawContents(design, settings, message, failed);
+        drawContents(design, settings, message, failed, locked);
     }
 
     // A click is one key. While a slider moves, somebody types very fast.

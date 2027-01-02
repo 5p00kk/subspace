@@ -29,6 +29,7 @@ struct Controls
 
     void onKey(GLFWwindow* window, int key, CommonSettings& settings);
     void onMouseButton(int action);
+    void showOrHideMenu();
 };
 
 // Everything that is done in the same way once per frame, before a program moves its camera.

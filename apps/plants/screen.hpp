@@ -24,9 +24,9 @@ public:
 
     // Draws the picture, once per frame. "pointer" is where we look, from (0, 0) at the upper
     // left to (1, 1), if we are near. "message" says why the last plant could not
-    // grow, if it "failed".
+    // grow, if it "failed". While it is "locked" the keyboard is for this screen.
     void draw(Design& design, Settings& settings, const std::optional<glm::vec2>& pointer, double seconds,
-              const std::string& message, bool failed);
+              const std::string& message, bool failed, bool locked = false);
 
     GLuint picture() const;
 
@@ -36,6 +36,10 @@ public:
     void onKey(int key, bool down, int mods);
     void onText(unsigned int character);
     bool isTyping() const;
+
+    // The keyboard while it is locked and nobody types: the arrows, Enter and Tab.
+    void onLockedKey(int key, int mods);
+    void stopTyping();
 
     // While the computer starts again in another place: which one, and for how many seconds already.
     struct Boot
@@ -67,7 +71,8 @@ private:
     void drawPhotos();
     void drawBoot() const;
     void drawLoading() const;
-    void drawContents(Design& design, Settings& settings, const std::string& message, bool failed);
+    void drawContents(Design& design, Settings& settings, const std::string& message, bool failed, bool locked);
+    void turnPage();
 
     Photos& photos;
     bool onPhotos = false;   // that page is open

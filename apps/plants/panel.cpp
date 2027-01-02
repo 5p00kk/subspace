@@ -169,10 +169,15 @@ bool Panel::drawWorld(Settings& settings, const std::string& message, bool faile
     widgets::volume(settings);
     widgets::gap();
 
-    const widgets::Key keys[] = {{"Grow", "LMB"}, {"Vary", "RMB"}, {"Change space", "LMB + RMB"}, {"Photo", "Wheel button"}, {"Lock view", "L"}, {"Walk", "W A S D"},
-                                 {"Hide computer", "C"}, {"Hide menu", "Tab"}, {"Quit", "Esc"}};
+    const widgets::Key keys[] = {{"Grow", "LMB"}, {"Vary", "RMB"}, {"Change space", "LMB + RMB"}, {"Photo", "Wheel button"}, {"Use a screen", "F"}, {"Leave it", "Esc"}, {"Walk", "W A S D"},
+                                 {"Hide computer", "C"}, {"Next tab", "Tab"}, {"Hide menu", "F12"}, {"Quit", "Esc"}};
     widgets::keys(keys);
     return changed;
+}
+
+void Panel::nextTab()
+{
+    tab = (tab + 1) % 2;
 }
 
 bool Panel::draw(Settings& settings, bool mouseCaptured, double drawingTime, const std::string& message, bool failed)

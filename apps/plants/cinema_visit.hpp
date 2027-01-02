@@ -109,7 +109,8 @@ public:
         engine::Walker::Input steps;
         bool leftClick = false;
         bool rightClick = false;
-        bool lock = false;
+        bool lock = false;    // rest our view on the screen, or
+        bool unlock = false;  // free it again
         bool askToDelete = false;  // what we see, which only works while the view is locked
         bool yes = false;          // the answers to that
         bool no = false;

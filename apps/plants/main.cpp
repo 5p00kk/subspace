@@ -7,21 +7,25 @@
 // The doors open by themselves, but that of the lab stays shut while space is curved. The terminal beside the plant shows its rules. Look at its screen to change them with the
 // mouse and the keyboard, and click anywhere else to grow the result, or with the right button
 // for another one like it. Both buttons together change between flat and hyperbolic space. W, A,
-// S and D walk, and C makes the terminal vanish. Tab opens a menu with everything there is, for
-// debugging. Pressing the mouse wheel or Print Screen takes a photo, which the terminal can show later on.
+// S and D walk, and C makes the terminal vanish. F12 opens a menu with everything there is, for
+// debugging, and Tab leads to its next page. Pressing the mouse wheel or Print Screen takes a photo, which the terminal can show later on.
+//
+// F takes us to the screen that we look at, and Esc back again: those of both computers, that of the cinema and the big one
+// with the mold. At a computer the keyboard is for its screen then. Tab turns the page, the arrows choose something or move a bar,
+// with Shift in bigger steps, and Enter is like a click. That only sets things: snap the fingers to grow them, once you are back.
 //
 // The small coloured keys on the terminal lead to other places. Pull the cable at the back of it in the lab, and
 // everything slows down and the lamps go out. A cord in the dark turns the light on again.
 //
 // Somewhere on the walls of the corridor is a light switch. It turns everything off, and then there is a
 // curtain at the far end. It leads to a cinema that shows all photos and videos of the mold. Click the seat under the
-// lamp to sit down. L rests our view on the screen, or frees it again. Then D deletes what we see, after a question.
+// lamp to sit down. F rests our view on the screen, and Esc frees it again. In between D deletes what we see, after a question.
 // The left and right buttons, the arrows and the wheel change the photo. Walking, while the view is free,
 // stands up again. The gap in the curtain behind you leads back.
 //
 // The slime mold grows on a big screen. Choose one on the computer there. The left
-// button lets it grow, or pause, and the right one starts it again. Press L while you look at the
-// big screen, and it fills the view; L again, or a step, leads back. A photo of it then shows nothing but the mold. F9, or RECORD on the computer, films the mold.
+// button lets it grow, or pause, and the right one starts it again. Press F while you look at the
+// big screen, and it fills the view. A photo of it then shows nothing but the mold. F9, or RECORD on the computer, films the mold.
 
 #include "engine/core/draw_target.hpp"
 #include "engine/engine.hpp"
@@ -42,6 +46,7 @@
 #include "physarum_visit.hpp"
 #include "plants.hpp"
 #include "screen.hpp"
+#include "screen_lock.hpp"
 #include "steps.hpp"
 #include "settings.hpp"
 #include "shared/draw_timer.hpp"
@@ -83,6 +88,7 @@ struct App
     Controls controls;
     Photos photos{PROJECT_FOLDER "/recordings"};
     Screen screen{photos};
+    ScreenLock screenLock;       // to the terminal's screen
     bool aiming = false;         // we look at the terminal's screen
     bool nearKeys = false;       // or anywhere at the terminal
     std::optional<int> onKey;    // or at one of its coloured keys, see placeLooks
@@ -100,11 +106,40 @@ struct App
     bool askToDelete = false;    // see CinemaVisit::Input
     bool yes = false;
     bool no = false;
-    bool lock = false;           // the same for L, which rests our view on the screen of the cinema or the mold
+    bool lock = false;           // the same for F, which takes us to a screen
+    bool unlock = false;         // and for Esc, which leads back
+    bool nextTab = false;        // of the menu
     bool shoot = false;          // so did the wheel, or Print Screen, for a photo
     bool shooting = false;       // the camera is out, and nothing else can be done
     bool askToExit = false;      // the question is on the screen
 };
+
+// Whether our view rests on a screen, wherever we are.
+static bool isLocked(const App& app)
+{
+    return app.cinema.isLocked() || app.screenLock.isInside() || (app.room == Room::Physarum && app.physarum->isLocked());
+}
+
+// Keys for the computer that we are locked to, while nobody types. Returns whether there is one.
+static bool useComputer(App& app, int key, int action, int mods)
+{
+    const bool plants = app.room == Room::Plants && app.screenLock.isInside();
+    const bool mold = app.room == Room::Physarum && app.physarum->usesKeyboard();
+    if ((!plants && !mold) || action == GLFW_RELEASE)
+    {
+        return plants || mold;
+    }
+    if (plants)
+    {
+        app.screenLock.hidePointer();
+        app.screen.onLockedKey(key, mods);
+    }
+    else
+    {
+        app.physarum->onKey(key, mods);
+    }
+    return true;
+}
 
 static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int mods)
 {
@@ -128,10 +163,23 @@ static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int
         }
         return;
     }
-    if (key == GLFW_KEY_L && action == GLFW_PRESS && !app.shooting && !Menu::wantsKeyboard() && (app.cinema.isAway() || app.room == Room::Physarum))
+    if (key == GLFW_KEY_TAB && app.controls.showMenu)
     {
-        app.lock = true;
+        app.nextTab = app.nextTab || action == GLFW_PRESS;
         return;
+    }
+    if (action == GLFW_PRESS && !app.shooting && !Menu::wantsKeyboard())
+    {
+        if (key == GLFW_KEY_F && !isLocked(app) && !app.screen.isTyping())
+        {
+            app.lock = true;
+            return;
+        }
+        if (key == GLFW_KEY_ESCAPE && !app.cinema.isAsking() && isLocked(app))
+        {
+            app.unlock = true;
+            return;
+        }
     }
     if (app.cinema.isAway() && action == GLFW_PRESS && !Menu::wantsKeyboard())
     {
@@ -147,7 +195,7 @@ static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int
             return;
         }
     }
-    const bool busy = app.shooting || app.travelling || app.failing || (app.cinema.isUnderWay() && key != GLFW_KEY_TAB);
+    const bool busy = app.shooting || app.travelling || app.failing || (app.cinema.isUnderWay() && key != GLFW_KEY_F12);
     if (busy && action != GLFW_RELEASE && key != GLFW_KEY_ESCAPE)
     {
         return;
@@ -157,13 +205,25 @@ static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int
         app.physarum->startOrStopFilm();
         return;
     }
-    if (app.room != Room::Plants && key != GLFW_KEY_TAB && key != GLFW_KEY_ESCAPE && key != GLFW_KEY_PRINT_SCREEN)
+    if (key == GLFW_KEY_F12)
     {
+        if (action == GLFW_PRESS)
+        {
+            app.controls.showOrHideMenu();
+        }
         return;
     }
     if (key == GLFW_KEY_PRINT_SCREEN && action == GLFW_PRESS)
     {
         app.shoot = app.controls.steering;
+        return;
+    }
+    if (!app.screen.isTyping() && !Menu::wantsKeyboard() && action != GLFW_RELEASE && useComputer(app, key, action, mods))
+    {
+        return;
+    }
+    if (app.room != Room::Plants && key != GLFW_KEY_ESCAPE)
+    {
         return;
     }
     const bool typing = app.screen.isTyping();
@@ -184,9 +244,6 @@ static void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int
     {
     case GLFW_KEY_C:
         app.settings.showTerminal = !app.settings.showTerminal;
-        break;
-    case GLFW_KEY_TAB:
-        app.controls.onKey(window, key, app.settings);
         break;
     case GLFW_KEY_ESCAPE:
         app.askToExit = true;
@@ -247,7 +304,7 @@ static void onMouseButton(GLFWwindow* window, int button, int action, int /*mods
             {
                 app.physarum->onMouseButton(true);
             }
-            else
+            else if (app.room != Room::Physarum || !app.physarum->usesKeyboard())
             {
                 app.leftSnap = app.leftSnap || left;
                 app.rightSnap = app.rightSnap || button == GLFW_MOUSE_BUTTON_RIGHT;
@@ -885,6 +942,11 @@ static void run(GLFWwindow* window, Start place)
     {
         glfwPollEvents();
         const FrameStart::Input input = frameStart.update(app.settings, app.controls);
+        if (app.nextTab)
+        {
+            panel.nextTab();
+            app.nextTab = false;
+        }
 
         if (const auto film = app.physarum ? app.physarum->takeFilm() : std::nullopt)
         {
@@ -912,11 +974,12 @@ static void run(GLFWwindow* window, Start place)
             visit.leftClick = app.leftSnap;
             visit.rightClick = app.rightSnap;
             visit.lock = app.lock;
+            visit.unlock = app.unlock;
             visit.wheel = app.wheel;
             visit.askToDelete = app.askToDelete;
             visit.yes = app.yes;
             visit.no = app.no;
-            app.leftSnap = app.rightSnap = app.lock = app.askToDelete = app.yes = app.no = false;
+            app.leftSnap = app.rightSnap = app.lock = app.unlock = app.askToDelete = app.yes = app.no = false;
             app.photos.update();
             app.cinema.update(visit, input.seconds, music, app.settings.musicVolume);
         }
@@ -958,6 +1021,12 @@ static void run(GLFWwindow* window, Start place)
         {
             const Room before = app.room;
             app.room = app.settings.room;
+            if (!app.screenLock.isFree())
+            {
+                app.screen.stopTyping();
+                app.screenLock.drop();
+                walker.stand(camera, groundIn(picture.look));
+            }
             if (before == Room::Physarum)
             {
                 app.physarum->stopFilm();
@@ -1004,13 +1073,14 @@ static void run(GLFWwindow* window, Start place)
             snap = heard ? Magic::None : snap;
             app.shooting = shoot.update(input.seconds, renderer, music, volume);
             visit.lock = app.lock;
+            visit.unlock = app.unlock;
             visit.held = app.shooting;
             if (app.shooting)
             {
                 visit.look = glm::dvec2(0.0);
                 visit.steps = Walker::Input();
             }
-            app.leftSnap = app.rightSnap = app.controls.jump = app.lock = false;
+            app.leftSnap = app.rightSnap = app.controls.jump = app.lock = app.unlock = false;
             app.photos.update();
             std::optional<Room> next;
             if (app.room == Room::Physarum)
@@ -1196,17 +1266,45 @@ static void run(GLFWwindow* window, Start place)
         music.setVolume(app.settings.music ? app.settings.musicVolume * musicShareOf(picture.look) : 0.0f);
 
         const bool held = app.shooting || lights.holdsUs() || passage.isUnderWay();
-        const glm::dvec2 look = held ? glm::dvec2(0.0) : input.look;
+        int width, height;
+        glfwGetFramebufferSize(window, &width, &height);
+        width = std::max(width, 1);
+        height = std::max(height, 1);
+        const double aspect = static_cast<double>(width) / static_cast<double>(height);
+
+        // F takes us to the screen, and Esc back. If the computer is gone, or in another place, we stand before it again.
+        const Tree computerPlace = terminalPlace(picture.look);
+        const bool canLock = picture.showTerminals && !passage.isUnderWay() && !crossing.isUnderWay() && !lights.isFailing();
+        if (!app.screenLock.isFree() && (!canLock || !app.screenLock.fits(camera, computerPlace)))
+        {
+            app.screen.stopTyping();
+            app.screenLock.drop();
+            walker.stand(camera, groundIn(picture.look));
+        }
+        else if (app.unlock && app.screenLock.isInside())
+        {
+            app.screen.stopTyping();
+            app.screenLock.leave();
+        }
+        else if (app.lock && canLock && !held && (looksAtTerminal(camera, computerPlace) || !app.screenLock.isFree()))
+        {
+            app.screenLock.enter(camera, computerPlace);
+        }
+        app.lock = app.unlock = false;
+        const bool locked = !app.screenLock.isFree();
+        app.screenLock.update(camera, held ? glm::dvec2(0.0) : input.look, aspect, input.seconds);
+
+        const glm::dvec2 look = held || locked ? glm::dvec2(0.0) : input.look;
         camera.turn(look.x, look.y);
         lights.turnUs(camera, terminalPlace(picture.look), input.seconds);
-        Walker::Input steps = app.screen.isTyping() || held ? Walker::Input() : readWalkKeys(window, app.controls.jump);
+        Walker::Input steps = app.screen.isTyping() || held || locked ? Walker::Input() : readWalkKeys(window, app.controls.jump);
         steps.run = false;  // only walking here
         steps.gait = app.settings.comfort.gait();
-        if (!passage.isUnderWay())
+        if (!passage.isUnderWay() && !locked)
         {
             walker.update(camera, steps, groundIn(picture.look), slowly);
         }
-        if (picture.look == Look::Lab && !held)
+        if (picture.look == Look::Lab && !held && !locked)
         {
             const bool usable = picture.space == Space::Flat && !lights.isFailing() && !crossing.isUnderWay();
             labDoor.update(usable && isNearLabDoor(camera), input.seconds);
@@ -1246,26 +1344,27 @@ static void run(GLFWwindow* window, Start place)
         app.controls.jump = false;
         picture.black = doorway.black();
         picture.doorOpen = labDoor.open();
-        int width, height;
-        glfwGetFramebufferSize(window, &width, &height);
-        width = std::max(width, 1);
-        height = std::max(height, 1);
-        passage.show(camera, static_cast<double>(width) / static_cast<double>(height), picture, terminals, app.screen, music, app.settings.musicVolume);
+        passage.show(camera, aspect, picture, terminals, app.screen, music, app.settings.musicVolume);
         if (app.travelling && !passage.isUnderWay())
         {
             walker.stand(camera, groundIn(picture.look));  // the ground is not as high as where we came from
         }
         app.travelling = passage.isUnderWay();
-        Motion motion = walker.motion();
+        Motion motion = locked ? Motion() : walker.motion();
         footsteps.update(motion, slowly, groundOf(picture.look), music, app.settings.musicVolume);
+        picture.showHands = app.screenLock.share() < 0.5f || app.shooting;
         motion.lowered = app.nearKeys || passage.isUnderWay() ? 1.0f : 0.0f;
         renderer.moveHands(motion, glm::vec2(look), static_cast<float>(slowly));
 
         std::optional<glm::vec2> aim;
         int key = -1;  // as in onKey
         const bool dark = picture.look == Look::Dark;
-        app.onSwitch = dark && aimsAtCord(camera, cordPlace());
-        if (!passage.isUnderWay() && picture.showTerminals && !app.shooting && !lights.isFailing())
+        app.onSwitch = dark && !locked && aimsAtCord(camera, cordPlace());
+        if (locked)
+        {
+            aim = app.screenLock.pointer();
+        }
+        else if (!passage.isUnderWay() && picture.showTerminals && !app.shooting && !lights.isFailing())
         {
             const Tree terminal = terminalPlace(picture.look);
             aim = aimAtTerminal(camera, terminal);
@@ -1278,8 +1377,8 @@ static void run(GLFWwindow* window, Start place)
             }
         }
         app.onKey = key >= 0 ? std::optional(key) : std::nullopt;
-        app.nearKeys = aim && aim->x > -0.1f && aim->x < 1.1f && aim->y > -0.1f && aim->y < 2.2f;
-        app.aiming = aim && aim->x > -0.1f && aim->x < 1.1f && aim->y > -0.1f && aim->y < 1.1f && key < 0;
+        app.nearKeys = locked || (aim && aim->x > -0.1f && aim->x < 1.1f && aim->y > -0.1f && aim->y < 2.2f);
+        app.aiming = locked || (aim && aim->x > -0.1f && aim->x < 1.1f && aim->y > -0.1f && aim->y < 1.1f && key < 0);
         const float quickly = 1.0f - std::exp(-14.0f * static_cast<float>(input.seconds));
         for (std::size_t i = 0; i < terminals.keys.size(); ++i)
         {
@@ -1292,7 +1391,7 @@ static void run(GLFWwindow* window, Start place)
         const float cordGlow = dark ? (app.onSwitch ? 1.0f : 0.35f) * picture.terminalGlow : 0.0f;
         picture.cordGlow += (cordGlow - picture.cordGlow) * quickly;
         app.screen.paper = picture.look == Look::Mountain || picture.look == Look::Pretty;
-        app.screen.draw(design, app.settings, aim, slowly, gardener.message(), gardener.failed());
+        app.screen.draw(design, app.settings, aim, slowly, gardener.message(), gardener.failed(), app.screenLock.isInside());
         terminals.screen = app.screen.picture();
         renderer.setTerminals(terminals);
         if (app.screen.pressed)

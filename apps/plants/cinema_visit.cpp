@@ -483,7 +483,7 @@ void CinemaVisit::sit(const Input& input, double seconds, Music& music, float vo
 {
     const double timeToSit = 1.2;
     sitting += seconds;
-    if (input.lock)
+    if (locked ? input.unlock : input.lock)
     {
         locked = !locked;
         asking = false;

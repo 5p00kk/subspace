@@ -167,9 +167,39 @@ void PhysarumComputer::choose(std::size_t number)
     waitForStart();
 }
 
-void PhysarumComputer::update(const std::optional<glm::vec2>& pointer, double seconds)
+void PhysarumComputer::onKey(int key, int mods)
 {
-    draw(pointer, seconds);
+    const bool shift = (mods & GLFW_MOD_SHIFT) != 0;
+    if (key == GLFW_KEY_TAB)
+    {
+        const int pages = 3;
+        openPage(static_cast<Page>((static_cast<int>(page) + (shift ? pages - 1 : 1)) % pages));
+    }
+    else
+    {
+        tube.onKey(key, shift);
+    }
+}
+
+void PhysarumComputer::openPage(Page other)
+{
+    takeSize();  // the bar may not have come to rest yet
+    page = other;
+}
+
+// Each size begins anew.
+void PhysarumComputer::takeSize()
+{
+    if (sizeForMillions(millions) != size && page == Page::Rules && !preset)
+    {
+        size = sizeForMillions(millions);
+        waitForStart();
+    }
+}
+
+void PhysarumComputer::update(const std::optional<glm::vec2>& pointer, double seconds, bool locked)
+{
+    draw(pointer, seconds, locked);
     if (!paused)
     {
         const double most = 1e5;  // more than there is time for
@@ -178,9 +208,10 @@ void PhysarumComputer::update(const std::optional<glm::vec2>& pointer, double se
     film.update(mold, moldColors()[colorNumber].color, seconds);
 }
 
-void PhysarumComputer::draw(const std::optional<glm::vec2>& pointer, double seconds)
+void PhysarumComputer::draw(const std::optional<glm::vec2>& pointer, double seconds, bool locked)
 {
     const UseContext use(tube.context());
+    tube.useKeyboard(locked);
     tube.begin(pointer, seconds);
 
     const ImVec2 top = ImGui::GetCursorScreenPos();
@@ -193,9 +224,9 @@ void PhysarumComputer::draw(const std::optional<glm::vec2>& pointer, double seco
     } pages[] = {{"PRESETS", Page::Presets}, {"RULES", Page::Rules}, {"MORE", Page::More}};
     for (const auto& [name, other] : pages)
     {
-        if (word(name, page == other, other == Page::More))
+        if (pageName(name, page == other, other == Page::More))
         {
-            page = other;
+            openPage(other);
         }
     }
     ImGui::SetCursorScreenPos(ImVec2(top.x, top.y + row));
@@ -347,12 +378,13 @@ void PhysarumComputer::drawRules()
     line();
 
     // Each size begins anew, so this waits until the bar is released.
-    slider("CELLS", millions, 0.3f, 16.0f, 0.1f, "%.1fM", true);
-    if (ImGui::IsItemDeactivated() && sizeForMillions(millions) != size)
+    if (slider("CELLS", millions, 0.3f, 16.0f, 0.1f, "%.1fM", true))
     {
         preset.reset();
-        size = sizeForMillions(millions);
-        waitForStart();
+    }
+    if (isReleased())
+    {
+        takeSize();
     }
 
     // All others change the mold while it grows.

@@ -7,6 +7,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 // What the tube of an old computer shows, see terminal.hpp. It is a Dear ImGui of its own that draws into a
 // picture instead of the window.
@@ -22,6 +23,11 @@ public:
     ImGuiContext* context() const;
     void onMouseButton(bool down);
 
+    // While the keyboard belongs to it, something on the screen is chosen. The arrows choose something else, or move a bar, and
+    // Enter is like a click. onKey() is for these, returns whether it was one of them, and makes bigger steps if "large".
+    void useKeyboard(bool wanted);
+    bool onKey(int key, bool large);
+
     // Everything on the screen is drawn between these two, once per frame and with a UseContext around it.
     // "pointer" is where we look, from (0, 0) at the upper left to (1, 1), if we are near. Returns
     // whether that is on the screen. "paper" is for dark letters on a light screen, instead of the other way around.
@@ -34,6 +40,38 @@ private:
     GLuint framebuffer = 0;
     bool inside = false;
     glm::vec2 place{0.0f};
+
+public:
+    // What the widgets below need to know about the keyboard.
+    struct Keyboard
+    {
+        struct Item
+        {
+            ImGuiID id;
+            ImVec2 low;
+            ImVec2 high;
+            bool bar;
+        };
+        struct Press
+        {
+            int key;
+            bool large;
+        };
+        bool on = false;
+        std::vector<Press> waiting;
+        std::vector<Item> before;  // everything that was on the screen in the last frame
+        std::vector<Item> items;   // and in this one
+        ImGuiID chosen = 0;
+        bool enter = false;  // it is clicked now
+        int steps = 0;       // or moved that far
+        ImGuiID moved = 0;   // the last bar that was
+        double movedAt = 0.0;
+    };
+
+private:
+    void readKeys();
+
+    Keyboard keyboard;
 };
 
 // The letters and buttons on it.
@@ -63,8 +101,22 @@ void label(const char* text);
 // A word to click. It is dark on light if it is chosen, or if we look at it.
 bool word(const char* text, bool chosen = false, bool last = false);
 
+// The same for the name of a page. The arrows pass it by, as there is another key for these.
+bool pageName(const char* text, bool chosen = false, bool last = false);
+
+// For widgets of your own: whether the keyboard is at the last item, and whether Enter was pressed there.
+struct Focus
+{
+    bool here = false;
+    bool clicked = false;
+};
+Focus focusOn(ImGuiID id, const ImVec2& low, const ImVec2& high, bool bar = false);
+
 // A bar of blocks to drag. "even" makes equal steps multiply the value.
 bool slider(const char* name, float& value, float low, float high, float step, const char* format, bool even = false);
+
+// Whether the last bar was released, or not moved by keys for a moment.
+bool isReleased();
 
 std::string upper(std::string text);
 

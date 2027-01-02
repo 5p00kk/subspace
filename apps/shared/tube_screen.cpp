@@ -16,6 +16,7 @@ using namespace tube;
 static const int sharpness = 3;  // pixels of the picture for each of these
 static const float labelWidth = 13.0f * letter;
 
+static TubeScreen::Keyboard* keys = nullptr;  // the same for this one
 static bool onPaper = false;  // of the screen that is being drawn, see TubeScreen::begin()
 
 static ImVec4 shade(float part)
@@ -93,9 +94,100 @@ void TubeScreen::onMouseButton(bool down)
     ImGui::GetIO().AddMouseButtonEvent(0, down);
 }
 
+void TubeScreen::useKeyboard(bool wanted)
+{
+    keyboard.on = wanted;
+    if (!wanted)
+    {
+        keyboard.waiting.clear();
+    }
+}
+
+bool TubeScreen::onKey(int key, bool large)
+{
+    for (const int known : {GLFW_KEY_UP, GLFW_KEY_DOWN, GLFW_KEY_LEFT, GLFW_KEY_RIGHT, GLFW_KEY_ENTER, GLFW_KEY_KP_ENTER})
+    {
+        if (key == known)
+        {
+            keyboard.waiting.push_back({key, large});
+            return true;
+        }
+    }
+    return false;
+}
+
+// The nearest item in the direction of an arrow, or the same one again if there is none.
+static ImGuiID nextItem(const std::vector<TubeScreen::Keyboard::Item>& items, const TubeScreen::Keyboard::Item& from, int key)
+{
+    const bool upright = key == GLFW_KEY_UP || key == GLFW_KEY_DOWN;
+    const float sign = key == GLFW_KEY_UP || key == GLFW_KEY_LEFT ? -1.0f : 1.0f;
+    ImGuiID nearest = from.id;
+    float shortest = FLT_MAX;
+    for (const auto& item : items)
+    {
+        const float apartX = std::max({item.low.x - from.high.x, from.low.x - item.high.x, 0.0f});
+        const float apartY = std::max({item.low.y - from.high.y, from.low.y - item.high.y, 0.0f});
+        const float right = 0.5f * (item.low.x + item.high.x - from.low.x - from.high.x);
+        const float down = 0.5f * (item.low.y + item.high.y - from.low.y - from.high.y);
+        const float ahead = sign * (upright ? down : right);
+        if (ahead < 4.0f || (!upright && std::abs(down) > 1.5f * row))
+        {
+            continue;
+        }
+
+        // Straight on comes first, and among those in a row below each other the one that starts at the same place.
+        const float away = upright ? 4.0f * ahead + 2.0f * apartX + 0.02f * std::abs(item.low.x - from.low.x) : ahead + 4.0f * apartY + 2.0f * std::abs(down);
+        if (away < shortest)
+        {
+            shortest = away;
+            nearest = item.id;
+        }
+    }
+    return nearest;
+}
+
+void TubeScreen::readKeys()
+{
+    keyboard.before.swap(keyboard.items);
+    keyboard.items.clear();
+    keyboard.enter = false;
+    keyboard.steps = 0;
+    if (!keyboard.on || keyboard.before.empty())
+    {
+        return;
+    }
+    const auto find = [&]()
+    {
+        return std::find_if(keyboard.before.begin(), keyboard.before.end(), [&](const Keyboard::Item& item) { return item.id == keyboard.chosen; });
+    };
+    if (find() == keyboard.before.end())
+    {
+        keyboard.chosen = keyboard.before.front().id;
+    }
+    for (const auto& [key, large] : keyboard.waiting)
+    {
+        const Keyboard::Item item = *find();
+        if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER)
+        {
+            keyboard.enter = true;
+        }
+        else if (item.bar && (key == GLFW_KEY_LEFT || key == GLFW_KEY_RIGHT))
+        {
+            keyboard.steps += (key == GLFW_KEY_LEFT ? -1 : 1) * (large ? 10 : 1);
+        }
+        else
+        {
+            keyboard.chosen = nextItem(keyboard.before, item, key);
+        }
+    }
+    keyboard.waiting.clear();
+}
+
 bool TubeScreen::begin(const std::optional<glm::vec2>& pointer, double seconds, bool paper)
 {
     onPaper = paper;
+    keys = &keyboard;
+    readKeys();
     ImGuiStyle& style = ImGui::GetStyle();
     style.Colors[ImGuiCol_WindowBg] = shade(0.0f);
     style.Colors[ImGuiCol_Text] = shade(normal);
@@ -172,33 +264,87 @@ void label(const char* text)
     ImGui::SetCursorScreenPos(ImVec2(corner.x + labelWidth, corner.y));
 }
 
-bool word(const char* text, bool chosen, bool last)
+Focus focusOn(ImGuiID id, const ImVec2& low, const ImVec2& high, bool bar)
+{
+    keys->items.push_back({id, low, high, bar});
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && ImGui::IsMouseHoveringRect(low, high))
+    {
+        keys->chosen = id;
+    }
+    const bool here = keys->on && keys->chosen == id;
+    return {here, here && keys->enter};
+}
+
+static bool drawWord(const char* text, bool chosen, bool last, bool byKeys)
 {
     const ImVec2 corner = ImGui::GetCursorScreenPos();
     const float size = ImGui::CalcTextSize(text).x + 2.0f * letter;
+    const ImVec2 end(corner.x + size, corner.y + row - 1.0f);
     const bool clicked = ImGui::InvisibleButton(text, ImVec2(size, row));
     const bool aimed = ImGui::IsItemHovered();
+    const Focus focus = byKeys ? focusOn(ImGui::GetItemID(), corner, end) : Focus();
     if (chosen || aimed)
     {
-        ImGui::GetWindowDrawList()->AddRectFilled(corner, ImVec2(corner.x + size, corner.y + row - 1.0f), bright(chosen ? 0.5f : 0.22f));
+        ImGui::GetWindowDrawList()->AddRectFilled(corner, end, bright(chosen ? 0.5f : 0.22f));
+    }
+    if (focus.here)
+    {
+        ImGui::GetWindowDrawList()->AddRect(ImVec2(corner.x - 1.0f, corner.y - 1.0f), ImVec2(end.x + 1.0f, end.y + 1.0f), bright(1.0f), 0.0f, 0, 1.5f);
     }
     write(corner.x + letter, corner.y + 1.0f, chosen ? 0.0f : normal, text);
     if (!last)
     {
         ImGui::SameLine(0.0f, letter);
     }
-    return clicked;
+    return clicked || focus.clicked;
+}
+
+bool word(const char* text, bool chosen, bool last)
+{
+    return drawWord(text, chosen, last, true);
+}
+
+bool pageName(const char* text, bool chosen, bool last)
+{
+    return drawWord(text, chosen, last, false);
+}
+
+// Keys move a bar by one step, or by a fiftieth of the value if that is more and equal steps multiply it.
+static float moveByKeys(float value, int steps, float low, float high, float step, bool even)
+{
+    for (int i = 0; i < std::abs(steps); ++i)
+    {
+        const float size = even ? std::max(step, std::round(0.02f * value / step) * step) : step;
+        value = std::clamp(std::round((value + (steps < 0 ? -size : size)) / step) * step, low, high);
+    }
+    return value;
 }
 
 bool slider(const char* name, float& value, float low, float high, float step, const char* format, bool even)
 {
+    const ImVec2 start = ImGui::GetCursorScreenPos();
     label(name);
     const int blocks = 29;
     const float block = 6.0f;
     const ImVec2 corner = ImGui::GetCursorScreenPos();
     ImGui::InvisibleButton(name, ImVec2(blocks * block, row));
+    const Focus focus = focusOn(ImGui::GetItemID(), start, ImVec2(corner.x + blocks * block, corner.y + row - 1.0f), true);
     const bool held = ImGui::IsItemActive();
     bool moved = false;
+    if (focus.here)
+    {
+        // A mark before its name, which is as bright as the bar.
+        write(start.x - 8.0f, start.y + 1.0f, 1.0f, ">");
+        write(start.x, start.y + 1.0f, 1.0f, name);
+    }
+    if (focus.here && keys->steps != 0)
+    {
+        const float wanted = moveByKeys(value, keys->steps, low, high, step, even);
+        moved = wanted != value;
+        value = wanted;
+        keys->moved = ImGui::GetItemID();
+        keys->movedAt = ImGui::GetTime();
+    }
     if (held)
     {
         const float part = std::clamp((ImGui::GetIO().MousePos.x - corner.x) / (blocks * block), 0.0f, 1.0f);
@@ -208,7 +354,7 @@ bool slider(const char* name, float& value, float low, float high, float step, c
         value = rounded;
     }
     const float part = std::clamp(even ? std::log(value / low) / std::log(high / low) : (value - low) / (high - low), 0.0f, 1.0f);
-    const float light = held ? 1.0f : ImGui::IsItemHovered() ? 0.9f : 0.62f;
+    const float light = held || focus.here ? 1.0f : ImGui::IsItemHovered() ? 0.9f : 0.62f;
     const int filled = static_cast<int>(std::lround(part * blocks));
     for (int i = 0; i < blocks; ++i)
     {
@@ -219,8 +365,19 @@ bool slider(const char* name, float& value, float low, float high, float step, c
     }
     char number[32];
     std::snprintf(number, sizeof(number), format, static_cast<double>(value));
-    write(corner.x + blocks * block + letter, corner.y + 1.0f, held ? 1.0f : normal, number);
+    write(corner.x + blocks * block + letter, corner.y + 1.0f, held || focus.here ? 1.0f : normal, number);
     return moved;
+}
+
+bool isReleased()
+{
+    const double pause = 0.7;  // seconds
+    const bool settled = keys->moved != 0 && keys->moved == ImGui::GetItemID() && ImGui::GetTime() - keys->movedAt > pause;
+    if (settled)
+    {
+        keys->moved = 0;
+    }
+    return settled || ImGui::IsItemDeactivated();
 }
 
 std::string upper(std::string text)
