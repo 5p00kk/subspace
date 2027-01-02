@@ -6,6 +6,7 @@
 #include <glm/glm.hpp>
 
 #include <functional>
+#include <vector>
 
 namespace engine
 {
@@ -23,11 +24,19 @@ struct SunMap
 // "noise" is left empty.
 SunMap makeSunMap(Look look, const std::function<void(GLuint)>& drawAll);
 
-// The pictures of noise for moon_noise.glsl.
+// The noise for moon_noise.glsl: how high it is, and how steep along each axis. Takes a moment, so make it on another thread.
+struct NoiseMaps
+{
+    std::vector<glm::vec4> flat;
+    std::vector<glm::vec4> cube;
+};
+NoiseMaps makeNoiseMaps();
+
+// The same on the GPU.
 class NoiseTextures
 {
 public:
-    NoiseTextures();
+    explicit NoiseTextures(const NoiseMaps& maps);
     ~NoiseTextures();
     NoiseTextures(const NoiseTextures&) = delete;
     NoiseTextures& operator=(const NoiseTextures&) = delete;

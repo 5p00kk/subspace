@@ -43,6 +43,7 @@ public:
     // For a look that we are about to go to, with these trees but the same models. It is made ready bit by bit over the next
     // frames, while the old one is still shown, and setTrees() without models then takes what is there.
     void prepare(Look look, std::vector<Tree> trees, Space space);
+    bool isPreparing() const;  // still at it
 
     // Changes which trees there are, from the next frame on. Without models of your own, they
     // choose from the same ones as before. The light on the trees is worked out anew, so this

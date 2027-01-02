@@ -10,10 +10,11 @@ static std::size_t indexOf(Geometry geometry)
     return geometry == Geometry::Flat ? 0 : 1;
 }
 
-MountainLand::MountainLand(const MountainMeshes& meshes, const std::vector<float>& cloudMap)
+MountainLand::MountainLand(const MountainMeshes& meshes, const std::vector<float>& cloudMap, const NoiseTextures& sharedNoise)
     : ground(uploadMesh(meshes.land)),
       standing{uploadMesh(meshes.things), uploadMesh(meshes.curvedThings)},
-      far(uploadMesh(meshes.peaks))
+      far(uploadMesh(meshes.peaks)),
+      noise(sharedNoise)
 {
     glActiveTexture(GL_TEXTURE0);
     glGenTextures(1, &clouds);
@@ -21,8 +22,21 @@ MountainLand::MountainLand(const MountainMeshes& meshes, const std::vector<float
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R16F, cloudMapSize, cloudMapSize, 0, GL_RED, GL_FLOAT, cloudMap.data());
     glGenerateMipmap(GL_TEXTURE_2D);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    mandala = paint("mandala.frag", 6.0f);  // as in mountain_place.glsl
-    court = paint("court.frag", 11.0f);
+}
+
+bool MountainLand::paintABit()
+{
+    if (mandala.colors == 0)
+    {
+        mandala = paint("mandala.frag", 6.0f);  // as in mountain_place.glsl
+        return false;
+    }
+    if (court.colors == 0)
+    {
+        court = paint("court.frag", 11.0f);
+        return false;
+    }
+    return true;
 }
 
 MountainLand::~MountainLand()

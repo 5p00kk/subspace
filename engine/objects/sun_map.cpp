@@ -65,16 +65,21 @@ static std::vector<glm::vec4> makeNoise(int cells, int perCell, bool deep)
     return noise;
 }
 
-NoiseTextures::NoiseTextures()
+// These sizes must match moon_noise.glsl.
+NoiseMaps makeNoiseMaps()
 {
-    // These sizes must match moon_noise.glsl.
+    return {makeNoise(64, 8, false), makeNoise(16, 6, true)};
+}
+
+NoiseTextures::NoiseTextures(const NoiseMaps& maps)
+{
     glActiveTexture(GL_TEXTURE0);
     glGenTextures(2, textures);
     glBindTexture(GL_TEXTURE_2D, textures[0]);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB16F, 512, 512, 0, GL_RGBA, GL_FLOAT, makeNoise(64, 8, false).data());
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB16F, 512, 512, 0, GL_RGBA, GL_FLOAT, maps.flat.data());
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glBindTexture(GL_TEXTURE_3D, textures[1]);
-    glTexImage3D(GL_TEXTURE_3D, 0, GL_RGBA16F, 96, 96, 96, 0, GL_RGBA, GL_FLOAT, makeNoise(16, 6, true).data());
+    glTexImage3D(GL_TEXTURE_3D, 0, GL_RGBA16F, 96, 96, 96, 0, GL_RGBA, GL_FLOAT, maps.cube.data());
     glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 }
 

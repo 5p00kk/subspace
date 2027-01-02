@@ -5,11 +5,6 @@
 namespace engine
 {
 
-float fastestWind(const Whirlpool& whirlpool)
-{
-    return std::hypot(whirlpool.swirl, whirlpool.pull);
-}
-
 OneWayRing findOneWayRing(const Whirlpool& whirlpool)
 {
     // Solve  pull * 2 * core * r / (r^2 + core^2) = 1  for r.

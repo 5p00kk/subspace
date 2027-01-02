@@ -1,6 +1,7 @@
 #include "engine/objects/mountain.hpp"
 
 #include "engine/core/geometry.hpp"
+#include "engine/core/side_work.hpp"
 #include "engine/objects/ground.hpp"
 
 #include <glm/gtc/constants.hpp>
@@ -9,7 +10,6 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
-#include <future>
 #include <random>
 #include <utility>
 
@@ -44,8 +44,8 @@ float ridges(float x, float z, unsigned seed, int sizes)
 MeshData makeRings(const std::vector<float>& radii, std::uint32_t around, const HeightAt& heightAt)
 {
     MeshData mesh;
-    mesh.vertices.reserve(radii.size() * around);
-    for (std::size_t ring = 0; ring < radii.size(); ++ring)
+    mesh.vertices.resize(radii.size() * around);
+    shareWork(radii.size(), [&](std::size_t ring)
     {
         const float step = 0.6f * std::max(radii[std::min(ring + 1, radii.size() - 1)] - radii[ring], 0.05f);
         for (std::uint32_t i = 0; i < around; ++i)
@@ -54,9 +54,9 @@ MeshData makeRings(const std::vector<float>& radii, std::uint32_t around, const 
             const float x = radii[ring] * std::cos(angle);
             const float z = radii[ring] * std::sin(angle);
             const glm::vec3 normal(heightAt(x - step, z) - heightAt(x + step, z), 2.0f * step, heightAt(x, z - step) - heightAt(x, z + step));
-            mesh.vertices.push_back({{x, heightAt(x, z), z}, 1.0f, glm::normalize(normal), 0.0f});
+            mesh.vertices[ring * around + i] = {{x, heightAt(x, z), z}, 1.0f, glm::normalize(normal), 0.0f};
         }
-    }
+    });
     for (std::uint32_t ring = 0; ring + 1 < radii.size(); ++ring)
     {
         for (std::uint32_t i = 0; i < around; ++i)
@@ -448,10 +448,9 @@ const std::vector<MountainObstacle>& mountainObstacles()
 MountainMeshes makeMountainMeshes()
 {
     MountainMeshes meshes;
-    std::future<MeshData> peaks = std::async(std::launch::async, makePeaks);
     meshes.land = makeLand();
     addThings(meshes);
-    meshes.peaks = peaks.get();
+    meshes.peaks = makePeaks();
     return meshes;
 }
 
@@ -470,11 +469,11 @@ std::vector<float> makeCloudMap()
     }
 
     // Round heads with sharp folds in between, in many sizes.
-    std::vector<float> map;
-    map.reserve(static_cast<std::size_t>(cloudMapSize) * cloudMapSize);
-    for (int y = 0; y < cloudMapSize; ++y)
+    const std::size_t size = static_cast<std::size_t>(cloudMapSize);
+    std::vector<float> map(size * size);
+    shareWork(size, [&](std::size_t y)
     {
-        for (int x = 0; x < cloudMapSize; ++x)
+        for (std::size_t x = 0; x < size; ++x)
         {
             const glm::vec2 place = (glm::vec2(x, y) + 0.5f) / static_cast<float>(cloudMapSize);
             float sum = 0.30f + 0.62f * repeatingNoise(4.0f * place.x, 4.0f * place.y, 4, ways) + 0.30f * repeatingNoise(9.0f * place.x, 9.0f * place.y, 9, ways);
@@ -484,9 +483,9 @@ std::vector<float> makeCloudMap()
                 sum += share * roundHeads(static_cast<float>(cells) * place, cells, heads);
                 share *= 0.50f;
             }
-            map.push_back(std::clamp(sum, 0.0f, 1.0f));
+            map[y * size + x] = std::clamp(sum, 0.0f, 1.0f);
         }
-    }
+    });
     return map;
 }
 

@@ -44,6 +44,7 @@ add_engine_part(core
   core/screenshot.cpp
   core/shader.cpp
   core/shape_mesh.cpp
+  core/side_work.cpp
   core/uniforms.cpp
   core/video_player.cpp
   core/view.cpp
@@ -95,6 +96,9 @@ add_engine_part(rendering
   rendering/film.cpp
   rendering/physarum_lab.cpp
   rendering/mold_film.cpp
+  rendering/raster_lab.cpp
+  rendering/raster_moon.cpp
+  rendering/raster_mountain.cpp
   rendering/raster_renderer.cpp
   rendering/ray_renderer.cpp
   rendering/renderer.cpp

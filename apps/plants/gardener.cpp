@@ -70,9 +70,9 @@ void Gardener::update(Settings& settings, bool hold, double seconds, Renderer& r
         picture.terminalGlow = static_cast<float>(glm::smoothstep(timeToTerminal, timeToTerminal + 0.4, sinceDark));
         picture.moldGlow = static_cast<float>(glm::smoothstep(0.0, 8.7, sinceGlow));
     }
-    else if (picture.look != place && picture.space == kind.space)
+    else if (picture.look != place && picture.space == kind.space && !renderer.isPreparing())
     {
-        // In another space we wait for the plant that belongs there.
+        // In another space we wait for the plant that belongs there, and always for the place itself.
         picture.look = place;
         standing.place = settings.place;  // the same plant, but photos of it are from here
         renderer.setTrees(plantPlaces(place));
