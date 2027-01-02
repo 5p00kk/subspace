@@ -71,8 +71,11 @@ void Walker::update(Camera& camera, const Input& input, const GroundShape& groun
     }
 
     const double floor = groundUnder(camera, ground);
+    smoothed *= 1.0 - approach(5.0, seconds);
     if (grounded)
     {
+        const double most = 0.3;
+        smoothed = std::clamp(smoothed + (1.0 - input.gait.bumps) * (feet - floor), -most, most);
         feet = floor;  // also sticks to the ground when walking downhill
         rise = 0.0;
     }
@@ -120,6 +123,7 @@ void Walker::update(Camera& camera, const Input& input, const GroundShape& groun
     follow(state.airborne, grounded ? 0.0 : 1.0, grounded ? 14.0 : 9.0);
     follow(state.rising, rise, 14.0);
     state.landing = static_cast<float>(bend);
+    state.swing = static_cast<float>(input.gait.hands);
     if (state.walking < 1e-3f)
     {
         state.walking = 0.0f;
@@ -128,7 +132,7 @@ void Walker::update(Camera& camera, const Input& input, const GroundShape& groun
     // The head dips a little with every step.
     const double bob = input.gait.bobbing * (0.022 + 0.022 * static_cast<double>(state.running)) *
                        static_cast<double>(state.walking) * std::cos(2.0 * state.stride);
-    camera.setEyeHeight(feet + eyeHeight + bob - input.gait.knees * bend);
+    camera.setEyeHeight(feet + eyeHeight + smoothed + bob - input.gait.knees * bend);
 }
 
 const Motion& Walker::motion() const

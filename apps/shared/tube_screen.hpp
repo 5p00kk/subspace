@@ -84,7 +84,7 @@ constexpr float width = 340.0f;  // height times terminalScreenShape
 constexpr float margin = 15.0f;
 constexpr float letter = 7.0f;   // the font's width
 constexpr float row = 15.0f;
-constexpr float dim = 0.42f;
+constexpr float dim = 0.36f;
 constexpr float normal = 0.80f;
 
 // Only green reaches the screen, and how bright it is. On paper, how dark.
@@ -93,7 +93,7 @@ ImU32 bright(float part);
 // Text that takes no input, at a place within the line.
 void write(float x, float y, float light, const char* text);
 
-// Every screen looks the same: the computer's name and its pages on top, sections with a heading below, and what goes on in the last
+// Every screen looks the same: the computer's name and its pages on top, sections with a dim heading below, and what goes on in the last
 // line, with a key that helps at its end. tabs() returns the page that is open from now on.
 int tabs(const char* computer, std::span<const char* const> names, int open);
 void heading(const char* text);
@@ -125,7 +125,7 @@ struct Focus
 };
 Focus focusOn(ImGuiID id, const ImVec2& low, const ImVec2& high, bool bar = false);
 
-// A bar of blocks to drag. "even" makes equal steps multiply the value.
+// A bar to drag. "even" makes equal steps multiply the value.
 bool slider(const char* name, float& value, float low, float high, float step, const char* format, bool even = false);
 
 // Whether the last bar was released, or not moved by keys for a moment.

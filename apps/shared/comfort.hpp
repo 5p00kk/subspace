@@ -13,6 +13,8 @@ struct Comfort
 {
     float bobbing = 1.0f;       // from 0 to 1, how much the head dips with every step
     float knees = 1.0f;         // the same for how far we go down after a jump
+    float bumps = 1.0f;         // how much of uneven ground we feel at once
+    float hands = 1.0f;         // how much they swing and lag behind
     float walkingSpeed = 5.0f;  // units per second
     float turning = 1.0f;       // how far the mouse turns us, compared to the usual
     float dot = 0.0f;           // from 0 to 1, how bright the dot in the middle of the picture is
@@ -21,6 +23,20 @@ struct Comfort
     bool operator==(const Comfort&) const = default;
 
     engine::Gait gait() const;
+};
+
+// Remembers the settings from one run to the next, in a small text file where the desktop keeps such things.
+class ComfortFile
+{
+public:
+    explicit ComfortFile(Comfort& comfort);  // reads it
+    ~ComfortFile();                          // writes it, if anything has changed
+    ComfortFile(const ComfortFile&) = delete;
+    ComfortFile& operator=(const ComfortFile&) = delete;
+
+private:
+    Comfort& comfort;
+    Comfort before;
 };
 
 // The part of the menu that changes it. Where nobody can jump, the knees are left out.

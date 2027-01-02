@@ -19,7 +19,6 @@ struct TerminalState
     GLuint screen = 0;      // a picture with mipmaps, or 0 while it is off
     std::array<float, 5> keys{};  // from 0 to 1, see aimsAtKey()
     float cable = 0.0f;     // the same for the cable
-    float nearScreen = 0.0f;    // from 0 to 1, how far someone has come to read the screen. It bulges less then
     glm::vec3 unplugged{0.0f};  // how far its plug is from the socket, in the terminal's own frame. The cable follows
     float sinceSparks = -1.0f;  // seconds since they flew out of the socket, or below 0
     float glitch = 0.0f;    // from 0 to 1, how badly the picture is torn apart

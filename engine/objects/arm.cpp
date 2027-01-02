@@ -33,13 +33,13 @@ ArmPose makePose(const Motion& motion, const glm::vec2& sway, double time, bool 
     // The arms swing against each other, one forward while the other goes back.
     const float side = left ? glm::pi<float>() : 0.0f;
     const float phase = static_cast<float>(motion.stride) + side;
-    const float swing = motion.walking * glm::mix(0.030f, 0.075f, motion.running);
+    const float swing = motion.swing * motion.walking * glm::mix(0.030f, 0.075f, motion.running);
     const float lift = 0.45f * swing;
     pose.wrist += glm::vec3(-0.45f * swing * std::sin(phase - 0.3f),
                             lift * (std::sin(phase + 0.4f) - 0.35f * std::cos(2.0f * phase)),
                             -swing * std::sin(phase));
     pose.elbow += glm::vec3(0.0f, 0.3f * lift * std::sin(phase), -0.8f * swing * std::sin(phase));
-    pose.wrist.y += 0.006f * motion.walking * std::cos(2.0f * phase);
+    pose.wrist.y += 0.006f * motion.swing * motion.walking * std::cos(2.0f * phase);
     pose.pointing.y += 2.0f * swing * std::sin(phase - 0.6f);
 
     // Breathing, and never holding perfectly still.

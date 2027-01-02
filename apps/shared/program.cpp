@@ -101,14 +101,15 @@ void Controls::onMouseButton(int action)
 
 FrameStart::FrameStart(GLFWwindow* ownWindow)
     : window(ownWindow),
-      lastTime(glfwGetTime())
+      clock(glfwGetTime())
 {
 }
 
 void FrameStart::waitForTurn()
 {
-    // A little faster than a screen with 60 pictures per second, so that the screen sets the pace if it can.
-    const double shortest = 1.0 / 60.5;
+    // Where vsync works the screen makes us wait anyway. Where it does not, this is as close as we get to its pace: any faster, and
+    // some pictures would never be seen.
+    const double shortest = 1.0 / 60.0;
     nextTurn = std::max(nextTurn + shortest, glfwGetTime());
     const double early = 0.001;  // sleeping is not exact
     const double left = nextTurn - glfwGetTime();
@@ -126,14 +127,15 @@ FrameStart::Input FrameStart::update(const CommonSettings& settings, const Contr
 {
     fullscreenSwitch.update(window, settings.fullscreen);
     waitForTurn();
+
+    // Only after the wait, so that the picture follows the mouse as closely as it can.
+    glfwPollEvents();
     const double now = glfwGetTime();
     mouseCapture.update(window, controls.steering, now);
 
-    // Movement is scaled by this, so that speed does not depend on the frame rate. The cap
-    // prevents a big jump after the program stalls.
+    // Movement is scaled by this, so that speed does not depend on the frame rate.
     Input input;
-    input.seconds = std::min(now - lastTime, 0.1);
-    lastTime = now;
+    input.seconds = clock.step(now);
     input.look = static_cast<double>(settings.comfort.turning) * mouseLook.update(window);
     return input;
 }

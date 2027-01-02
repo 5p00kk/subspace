@@ -844,6 +844,7 @@ static void run(GLFWwindow* window, Start place)
 {
     const LSystem start = roundPlant();
     App app;
+    const ComfortFile comfortFile(app.settings.comfort);
     app.controls.showMenu = false;
     app.controls.steering = true;
     glfwSetWindowUserPointer(window, &app);
@@ -947,7 +948,6 @@ static void run(GLFWwindow* window, Start place)
     FrameStart frameStart(window);
     while (!glfwWindowShouldClose(window))
     {
-        glfwPollEvents();
         const FrameStart::Input input = frameStart.update(app.settings, app.controls);
         if (app.nextTab)
         {
@@ -1364,7 +1364,6 @@ static void run(GLFWwindow* window, Start place)
         Motion motion = locked ? Motion() : walker.motion();
         footsteps.update(motion, slowly, groundOf(picture.look), music, app.settings.musicVolume);
         picture.showHands = app.screenLock.share() < 0.5f || app.shooting;
-        terminals.nearScreen = app.screenLock.share();
         motion.lowered = app.nearKeys || passage.isUnderWay() ? 1.0f : 0.0f;
         renderer.moveHands(motion, glm::vec2(look), static_cast<float>(slowly));
 

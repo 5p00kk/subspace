@@ -18,6 +18,7 @@ struct Motion
     float airborne = 0.0f;  // 0 on the ground to 1 in the air
     float rising = 0.0f;    // speed upwards, in units per second
     float landing = 0.0f;   // how far the knees are bent after a fall, in units
+    float swing = 1.0f;     // from 0 to 1, how much the hands swing as we walk, and lag behind as we turn
     float lowered = 0.0f;   // 1 to keep the hands down, out of sight; the walker leaves it at 0
 };
 
@@ -31,6 +32,8 @@ struct Gait
     double speed = 5.0;    // units per second; running is faster in proportion
     double bobbing = 1.0;  // from 0 to 1, how much the head dips with every step
     double knees = 1.0;    // the same for how far we go down after a jump
+    double bumps = 1.0;    // how much of uneven ground we feel at once; the rest comes slowly
+    double hands = 1.0;    // see Motion::swing
 };
 
 // Moves a camera around on foot: walking, running, jumping and falling.
@@ -58,6 +61,7 @@ public:
 private:
     glm::dvec3 velocity{0.0};  // along the floor, in our own frame
     double feet = 0.0;         // height of the feet
+    double smoothed = 0.0;     // how far our eyes are above where the ground wants them, because of Gait::bumps
     double rise = 0.0;         // speed upwards
     double jumpWanted = 0.0;   // seconds for which a jump key press still counts
     double sinceGround = 0.0;  // seconds since we last stood on something
