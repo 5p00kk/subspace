@@ -2,6 +2,7 @@
 
 #include "engine/core/geometry.hpp"
 #include "engine/core/mesh.hpp"
+#include "engine/core/painting.hpp"
 #include "engine/objects/mountain.hpp"
 #include "engine/objects/sun_map.hpp"
 
@@ -27,13 +28,7 @@ public:
 
 private:
     // Something that is worked out once, because it has far too many small parts for every frame.
-    struct Painting
-    {
-        GLuint colors = 0;
-        GLuint slopes = 0;
-    };
     Painting paint(const char* file, float reach) const;
-
 
     Mesh ground;
     Mesh standing[2];  // in flat and hyperbolic space

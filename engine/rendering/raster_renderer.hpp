@@ -6,6 +6,7 @@
 #include "engine/core/gl.hpp"
 #include "engine/core/look.hpp"
 #include "engine/core/mesh.hpp"
+#include "engine/core/painting.hpp"
 #include "engine/core/view.hpp"
 #include "engine/objects/mold_painter.hpp"
 #include "engine/objects/mountain_land.hpp"
@@ -97,6 +98,7 @@ private:
     void drawRocks(const Frame& frame, World& world);
     void drawSky(const Frame& frame);
     void drawLab(const Frame& frame);
+    void drawPlanter(const Frame& frame);
     void drawCurvedLab(const Frame& frame);
     void drawSparks(const Frame& frame, int width);  // out of the socket of a terminal
     void drawMold(const Frame& frame);
@@ -119,6 +121,8 @@ private:
     LookProgram rockPrograms;
     LookProgram roomPrograms;
     LookProgram curvedRoomPrograms;  // the same in hyperbolic space
+    LookProgram planterPrograms;
+    Painting soil;  // in the planter
     Mesh curvedRoom;                // made once it is needed
     LookProgram sparkPrograms;
     LookProgram moonSkyPrograms;

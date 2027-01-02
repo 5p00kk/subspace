@@ -204,26 +204,22 @@ void floorAt(vec2 place, float pixel, inout vec3 color, inout float gloss)
     paintFloor(place, gap, randomIn(round(place / 1.2 - 0.5) + 40.0), pixel, color, gloss);
 }
 
+// As mirrors show it. What we see directly is in planter.frag.
 void planterAt(vec3 position, vec3 normal, float pixel, inout vec3 color, inout float gloss)
 {
-    gloss = 0.25;
+    gloss = 0.0;
     if (normal.y < 0.5)
     {
-        color = vec3(0.42, 0.435, 0.45) * (1.0 - 0.5 * exp(-16.0 * position.y));  // steel
+        // Steel with a dark base.
+        color = vec3(0.55, 0.565, 0.58) * (1.0 - 0.5 * exp(-13.0 * max(position.y - 0.055, 0.0)));
+        color *= mix(0.16, 1.0, smoothstep(-pixel, pixel, position.y - 0.055)) * (1.0 - 0.5 * lineAt(position.y - 0.272, 0.011, pixel));
         return;
     }
-
-    // Dark soil with moss on it, and a white rim around it.
     vec2 place = position.xz;
-    float grit = 0.45 * softNoise(place * 24.0) + 0.55 * softNoise(place * 67.0);
-    float moss = smoothstep(0.40, 0.62, mossNoise(place * 1.6 + 4.0));
-    vec3 soil = mix(vec3(0.060, 0.042, 0.030) * (0.4 + 1.2 * grit), 1.5 * mossColor(place * 2.0, grit), moss);
+    vec3 soil = mix(vec3(0.055, 0.038, 0.026), vec3(0.060, 0.090, 0.020), mossShare(place));
+    soil = mix(soil, vec3(0.085, 0.145, 0.028), 0.7 * grassShare(place));
     vec2 toRim = planterSize - abs(place);
-    float inside = min(toRim.x, toRim.y);
-    soil *= 1.0 - 0.55 * exp(-9.0 * max(inside, 0.0));
-    float share = smoothstep(-pixel, pixel, inside);
-    color = mix(vec3(0.72, 0.73, 0.74), soil, share);
-    gloss *= 1.0 - share;
+    color = mix(vec3(0.60, 0.615, 0.63), soil, smoothstep(-pixel, pixel, min(toRim.x, toRim.y)));
 }
 
 // The light that a surface sends back, without reflections.

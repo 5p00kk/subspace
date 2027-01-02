@@ -17,7 +17,7 @@ vec3 groundColor(Sand sand, vec2 place, vec2 pixel, vec2 tile, vec2 tilePixel, v
     }
     if (jungle)
     {
-        return drawGrid(mossAt(place, pixel, groundAt(place), toSun, lit, open), tile, tilePixel);
+        return drawGrid(mossAt(place, sand.across, sand.down, groundAt(place), toSun, lit, open), tile, tilePixel);
     }
     float facingSun = dot(sand.normal, toSun);
     if (dark)

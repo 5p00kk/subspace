@@ -19,8 +19,7 @@ enum Part
 {
     Floor,
     Wall,
-    Ceiling,
-    Planter
+    Ceiling
 };
 
 std::vector<Vertex> makeCurvedLab()
@@ -78,15 +77,6 @@ std::vector<Vertex> makeCurvedLab()
             }
         }
     }
-
-    // The planter, seen from outside.
-    const float w = std::tanh(planterWidth * unit);
-    const float h = std::tanh(labPlanterTop * unit);
-    addQuad({glm::vec3(w, 0.0f, w), glm::vec3(w, 0.0f, -w), glm::vec3(w, h, -w), glm::vec3(w, h, w)}, Planter, 0);
-    addQuad({glm::vec3(-w, 0.0f, -w), glm::vec3(-w, 0.0f, w), glm::vec3(-w, h, w), glm::vec3(-w, h, -w)}, Planter, 1);
-    addQuad({glm::vec3(-w, 0.0f, w), glm::vec3(w, 0.0f, w), glm::vec3(w, h, w), glm::vec3(-w, h, w)}, Planter, 2);
-    addQuad({glm::vec3(w, 0.0f, -w), glm::vec3(-w, 0.0f, -w), glm::vec3(-w, h, -w), glm::vec3(w, h, -w)}, Planter, 3);
-    addQuad({glm::vec3(-w, h, w), glm::vec3(w, h, w), glm::vec3(w, h, -w), glm::vec3(-w, h, -w)}, Planter, 4);
     return vertices;
 }
 

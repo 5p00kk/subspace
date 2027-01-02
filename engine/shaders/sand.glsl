@@ -10,6 +10,8 @@ struct Sand
 {
     vec3 color;
     vec3 normal;  // y is up
+    vec2 across;  // see sandAt()
+    vec2 down;
 };
 
 // "across" and "down" are how much the position changes from one pixel to the next, so
@@ -17,6 +19,11 @@ struct Sand
 // "slope" is that of the dune underneath, along x and z.
 Sand sandAt(vec2 position, vec2 across, vec2 down, vec2 slope)
 {
+    Sand sand = Sand(vec3(0.0), vec3(0.0, 1.0, 0.0), across, down);
+    if (jungle)
+    {
+        return sand;  // there is moss on all of it
+    }
     vec4 waves = textureGrad(sandRipples, position / 12.0, across / 12.0, down / 12.0);
     vec4 grains = textureGrad(sandGrains, position / 1.5, across / 1.5, down / 1.5);
 
@@ -26,7 +33,6 @@ Sand sandAt(vec2 position, vec2 across, vec2 down, vec2 slope)
 
     vec2 tilt = 1.9 * (waves.rg - 0.5) * 2.0 + 0.8 * (grains.rg - 0.5) * 2.0;
 
-    Sand sand;
     sand.normal = normalize(vec3(tilt.x - slope.x, 1.0, tilt.y - slope.y));
     sand.color = mix(vec3(0.42, 0.25, 0.125), vec3(0.66, 0.46, 0.27), smoothstep(0.2, 0.8, patches));
     sand.color *= 0.55 + 0.9 * grains.b;

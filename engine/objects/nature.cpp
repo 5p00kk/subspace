@@ -48,7 +48,7 @@ static void uploadNumbers(GLuint buffer, GLuint texture, GLenum format, const vo
 }
 
 Nature::Nature(const std::vector<Tree>& trees, const std::vector<TreeModel>& treeModels,
-               const GroundTextures& sharedGround, Look ownLook)
+               GroundTextures& sharedGround, Look ownLook)
     : ground(sharedGround),
       look(ownLook),
       placed(trees)
@@ -56,6 +56,10 @@ Nature::Nature(const std::vector<Tree>& trees, const std::vector<TreeModel>& tre
     if (placed.size() > maxTrees)
     {
         throw std::runtime_error("trees.glsl takes at most 16 trees");
+    }
+    if (look == Look::Jungle)
+    {
+        sharedGround.paintMoss();
     }
 
     // Join all models into one list, shifting their indices to match.
@@ -423,6 +427,11 @@ void Nature::use(GLuint program, Geometry geometry) const
         setTexture(program, "sunMap", unit++, GL_TEXTURE_2D, sunMap.texture);
         setUniform(program, "sunFrame", sunMap.frame);
         setTexture(program, "moonNoiseCube", unit++, GL_TEXTURE_3D, sunMap.noise);
+    }
+    if (look == Look::Jungle)
+    {
+        ground.useMoss(program, unit);
+        unit += GroundTextures::mossUnitCount;
     }
     setUniform(program, "screenIsOn", terminals.screen != 0 && terminals.power > 0.0f);
     setUniform(program, "screenGlitch", terminals.glitch);

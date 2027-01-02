@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/core/gl.hpp"
+#include "engine/core/painting.hpp"
 #include "engine/objects/ground.hpp"
 #include "engine/objects/sand_texture.hpp"
 
@@ -20,11 +21,18 @@ public:
     static constexpr int unitCount = 3;
     void use(GLuint program, int firstUnit, Look look) const;
 
+    // The same for moss.glsl. They are painted when the first jungle is made, as nothing else needs them.
+    static constexpr int mossUnitCount = 4;
+    void paintMoss();
+    void useMoss(GLuint program, int firstUnit) const;
+
 private:
     // Ripples, grains, dunes, and the craters and the mountain, which take the place of the dunes.
     static constexpr int textureCount = unitCount + 2;
     GLuint textures[textureCount] = {};
     float reach = 0.0f;
+    Painting moss;
+    Painting stone;
 };
 
 } // namespace engine

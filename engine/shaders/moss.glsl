@@ -5,11 +5,25 @@ float mossNoise(vec2 position)
     return 0.55 * softNoise(position) + 0.30 * softNoise(position * 2.3 + 7.0) + 0.15 * softNoise(position * 5.1 + 3.0);
 }
 
-// Soft cushions with fine tufts on them.
+// See moss_picture.frag for what is in these. They must be as large as in ground_textures.cpp.
+uniform sampler2D mossColors;
+uniform sampler2D mossSlopes;
+uniform sampler2D stoneColors;
+uniform sampler2D stoneSlopes;
+const float mossTile = 3.0;  // units
+const float stoneTile = 2.4;
+
+// What a picture adds to the plain colour, and its height from 0 to 1.
+vec4 detailAt(sampler2D picture, vec2 place, vec2 across, vec2 down)
+{
+    vec4 seen = textureGrad(picture, place, across, down);
+    return vec4(3.0 * seen.rgb * seen.rgb, seen.a);
+}
+
+// Soft hills under the moss.
 float mossLumps(vec2 position)
 {
-    return 0.22 * softNoise(position * 1.3) + 0.085 * softNoise(position * 3.7 + 5.0) +
-           0.022 * softNoise(position * 11.0) + 0.008 * softNoise(position * 34.0);
+    return 0.22 * softNoise(position * 1.3) + 0.085 * softNoise(position * 3.7 + 5.0) + 0.015;
 }
 
 // From dark green to a light, grayish green. "grit" is fine noise from 0 to 1.
@@ -26,26 +40,49 @@ vec3 stoneColor(vec2 position, float grit)
     return color * (0.65 + 0.7 * grit);
 }
 
-// The finished colour. See ashAt() for what the arguments mean.
-vec3 mossAt(vec2 position, vec2 pixel, vec3 ground, vec3 sun, float lit, float open)
+// The finished colour. See ashAt() for what the arguments mean, and Sand for "across" and "down".
+vec3 mossAt(vec2 position, vec2 across, vec2 down, vec3 ground, vec3 sun, float lit, float open)
 {
     breakLight = jungle ? breakAt(vec3(position.x, ground.x, position.y)) : breakLight;
-    float detail = 1.0 - smoothstep(0.04, 0.40, max(pixel.x, pixel.y));  // too small to see far away
+    float size = max(length(across), length(down));
+    float detail = 1.0 - smoothstep(0.04, 0.40, size);  // too small to see far away
     const float e = 0.02;
     float here = mossLumps(position);
     vec2 slope = vec2(mossLumps(position + vec2(e, 0.0)), mossLumps(position + vec2(0.0, e))) - here;
     slope *= detail / e;
 
-    // Stones lie where this is high. Moss grows over their edges.
-    float stone = smoothstep(0.63, 0.68, mossNoise(position * 0.55 + 50.0) + 0.05 * (softNoise(position * 6.0) - 0.5));
-    slope *= mix(1.0, 0.25, stone);
-    vec3 normal = normalize(vec3(-ground.y - slope.x, 1.0, -ground.z - slope.y));
+    // The same picture twice, once turned and larger, so that nobody sees it repeat.
+    const mat2 turn = mat2(0.57, 0.62, -0.62, 0.57);
+    float second = smoothstep(0.38, 0.62, softNoise(position * 0.8 + 90.0));
+    vec4 moss = vec4(0.0);
+    vec2 mossSlope = vec2(0.0);
+    if (second < 1.0)
+    {
+        moss += (1.0 - second) * detailAt(mossColors, position / mossTile, across / mossTile, down / mossTile);
+        mossSlope += (1.0 - second) * textureGrad(mossSlopes, position / mossTile, across / mossTile, down / mossTile).rg;
+    }
+    if (second > 0.0)
+    {
+        vec2 place = turn * position / mossTile;
+        moss += second * detailAt(mossColors, place, turn * across / mossTile, turn * down / mossTile);
+        mossSlope += second * (textureGrad(mossSlopes, place, turn * across / mossTile, turn * down / mossTile).rg * turn);
+    }
 
-    float fine = 1.0 - smoothstep(0.003, 0.018, max(pixel.x, pixel.y));
-    float grit = mix(0.5, 0.45 * softNoise(position * 24.0) + 0.55 * softNoise(position * 67.0), detail);
-    float threads = softNoise(position * 190.0) * softNoise(position * mat2(0.8, 0.6, -0.6, 0.8) * 120.0);
-    grit = mix(grit, grit * (0.45 + 2.2 * threads), 0.75 * fine * (1.0 - 0.6 * stone));
-    vec3 color = mix(mossColor(position, grit), stoneColor(position, grit), stone);
+    // Stones lie where this is high. Moss grows over their edges, tuft by tuft.
+    float bare = mossNoise(position * 0.55 + 50.0) - 0.06 * (moss.a - 0.5);
+    float stone = smoothstep(0.645, 0.662 + 0.04 * min(size, 1.0), bare);
+    vec3 color = mossColor(position, 0.5) * moss.rgb;
+    color *= 1.0 - 0.45 * detail * smoothstep(0.615, 0.650, bare);  // little light gets to the moss beside them
+    if (stone > 0.0)
+    {
+        vec4 rock = detailAt(stoneColors, position / stoneTile, across / stoneTile, down / stoneTile);
+        vec2 rockSlope = textureGrad(stoneSlopes, position / stoneTile, across / stoneTile, down / stoneTile).rg;
+        vec3 rockColor = stoneColor(position, 0.5) * rock.rgb * (1.0 - 0.5 * detail * (1.0 - smoothstep(0.655, 0.700, bare)));
+        color = mix(color, rockColor, stone);
+        mossSlope = mix(mossSlope, rockSlope, stone);
+    }
+    slope = mix(1.0, 0.25, stone) * slope + 0.9 * mossSlope;
+    vec3 normal = normalize(vec3(-ground.y - slope.x, 1.0, -ground.z - slope.y));
     color *= 0.60 + 0.40 * smoothstep(0.07, 0.25, here);  // dark and wet in the dips
     if (!jungle)
     {
